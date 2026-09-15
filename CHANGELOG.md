@@ -1,3 +1,14 @@
+## 0.5.15.9
+- Corrigido o reprocessamento forçado por fase: antes de importar uma fase, o sistema limpa somente os dados daquela fase para a UG/Gestão selecionada, evitando somar registros antigos aos novos retornados pela API.
+- Fase 1 reconstrói os movimentos de histórico da UG/Gestão, pois a data da operação pode ser diferente da data de emissão do NE.
+- Fases 2 e 3 limpam documentos, impactos e marcadores apenas dentro do período solicitado.
+- Mantida a apuração do Empenhado exclusivamente por `EmpenhoMovimento`; o valor vigente retornado por `/despesas/documentos` não entra no cálculo.
+
+## 0.5.15.8
+- Corrigida regressão da Fase 2: o resumo mensal de Liquidação volta a usar `valorLiquidado` dos impactos da API, como na versão conferida anterior.
+- Adicionado reprocessamento independente por fase (Empenho, Liquidação e Pagamento), sem obrigar a reimportar as demais fases.
+- Mantida a importação completa como opção separada.
+
 # CHANGELOG
 
 ## 0.5.15.7

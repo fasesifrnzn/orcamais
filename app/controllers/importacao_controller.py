@@ -50,13 +50,13 @@ def datas():
         raise ValueError("fim não pode ser anterior ao início.")
     return inicio, fim, di, df
 
-def _executar_job(app, job_id, campus, di, df, forcar):
+def _executar_job(app, job_id, campus, di, df, forcar, fase_somente=None):
     with app.app_context():
         try:
             job = JOBS[job_id]
             service = ExecucaoService(campus["ug"], campus["gestao"])
             resultado = service.importar_incremental(
-                di, df, forcar=forcar,
+                di, df, forcar=forcar, fase_somente=fase_somente,
                 progress_callback=lambda **p: _atualizar_job(job_id, **p)
             )
             _atualizar_job(job_id, status="concluida", progresso=100, mensagem="Importação concluída", resultado=resultado)
@@ -77,15 +77,19 @@ def importar():
         campus = selecionar_campus()
         inicio, fim, di, df = datas()
         forcar = request.args.get("forcar", "0") == "1"
+        fase_param = request.args.get("fase")
+        fase_somente = int(fase_param) if fase_param not in (None, "") else None
+        if fase_somente not in (None, 1, 2, 3):
+            raise ValueError("Fase inválida. Use 1, 2 ou 3.")
         job_id = uuid.uuid4().hex
         with JOBS_LOCK:
             JOBS[job_id] = {
                 "status": "iniciando", "progresso": 0, "mensagem": "Preparando importação...",
                 "campus": campus["nome"], "ug": campus["ug"], "inicio": inicio, "fim": fim,
-                "forcar": forcar, "documentos": 0, "impactos": 0,
+                "forcar": forcar, "fase_somente": fase_somente, "documentos": 0, "impactos": 0,
             }
         app = current_app._get_current_object()
-        threading.Thread(target=_executar_job, args=(app, job_id, campus, di, df, forcar), daemon=True).start()
+        threading.Thread(target=_executar_job, args=(app, job_id, campus, di, df, forcar, fase_somente), daemon=True).start()
         return jsonify({"job_id": job_id, "status": "iniciando"}), 202
     except Exception as exc:
         return jsonify({"erro": str(exc)}), 500

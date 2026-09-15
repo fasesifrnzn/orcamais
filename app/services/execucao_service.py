@@ -475,7 +475,56 @@ class ExecucaoService:
 
         return True
 
-    def importar_incremental(self, inicio: date, fim: date, forcar=False, progress_callback=None):
+    def _limpar_fase_para_reprocessamento(self, inicio: date, fim: date, fase: int):
+        """Limpa somente os dados da fase solicitada antes de um reprocessamento forçado.
+
+        Isso é importante durante a homologação: versões anteriores podem ter
+        deixado movimentos/impactos incorretos no banco. Reprocessar sem limpar
+        faria o novo retorno da API ser somado aos registros antigos.
+        """
+        ug = str(self.portal.ug)
+        gestao = str(self.portal.gestao)
+
+        if fase == FASE_EMPENHO:
+            # Os movimentos de histórico podem ter datas diferentes da data de
+            # emissão do NE. A descoberta da fase 1 percorre inicio..hoje; por
+            # isso, quando o usuário pede reprocessamento dos empenhos,
+            # reconstruímos todos os movimentos dessa UG/Gestão.
+            db.session.query(EmpenhoMovimento).filter(
+                EmpenhoMovimento.ug == ug,
+                EmpenhoMovimento.gestao == gestao,
+            ).delete(synchronize_session=False)
+
+        elif fase in (FASE_LIQUIDACAO, FASE_PAGAMENTO):
+            # Remove impactos e documentos somente da competência solicitada.
+            # Assim as outras fases e competências permanecem intactas.
+            codigos = [x[0] for x in db.session.query(Documento.codigo).filter(
+                Documento.ug == ug, Documento.gestao == gestao,
+                Documento.fase == fase,
+                Documento.data_emissao >= inicio, Documento.data_emissao <= fim,
+            ).all()]
+            if codigos:
+                db.session.query(EmpenhoImpactado).filter(
+                    EmpenhoImpactado.fase == fase,
+                    EmpenhoImpactado.codigo_documento.in_(codigos),
+                ).delete(synchronize_session=False)
+                db.session.query(Documento).filter(
+                    Documento.ug == ug, Documento.gestao == gestao,
+                    Documento.fase == fase,
+                    Documento.data_emissao >= inicio, Documento.data_emissao <= fim,
+                ).delete(synchronize_session=False)
+
+        # Os marcadores de dia da fase também precisam ser removidos; caso
+        # contrário o importador poderia considerar o dia já conferido e pular
+        # a chamada à API.
+        db.session.query(DiaImportado).filter(
+            DiaImportado.ug == ug, DiaImportado.gestao == gestao,
+            DiaImportado.fase == fase,
+            DiaImportado.data >= inicio, DiaImportado.data <= fim,
+        ).delete(synchronize_session=False)
+        db.session.commit()
+
+    def importar_incremental(self, inicio: date, fim: date, forcar=False, progress_callback=None, fase_somente=None):
         """Importa por dia/fase com retomada segura.
 
         A fase 1 possui uma janela de descoberta independente da janela
@@ -502,12 +551,25 @@ class ExecucaoService:
         fim_descoberta = max(fim, hoje)
         dias_contabeis = (fim - inicio).days + 1
         dias_fase1 = (fim_descoberta - inicio).days + 1
-        total_etapas = max(1, dias_fase1 + dias_contabeis * 2)
+        if fase_somente is None:
+            total_etapas = max(1, dias_fase1 + dias_contabeis * 2)
+        elif int(fase_somente) == FASE_EMPENHO:
+            total_etapas = max(1, dias_fase1)
+        else:
+            total_etapas = max(1, dias_contabeis)
         etapas_concluidas = 0
         total_docs = 0
         total_impactos = 0
 
-        for fase in (FASE_EMPENHO, FASE_LIQUIDACAO, FASE_PAGAMENTO):
+        fases = (FASE_EMPENHO, FASE_LIQUIDACAO, FASE_PAGAMENTO) if fase_somente is None else (int(fase_somente),)
+        # "forcar" agora significa reconstruir somente a(s) fase(s) que serão
+        # executadas. Isso evita acumular registros de versões anteriores e
+        # permite corrigir/testar uma fase sem reprocessar as demais.
+        if forcar:
+            for fase in fases:
+                self._limpar_fase_para_reprocessamento(inicio, fim, fase)
+
+        for fase in fases:
             atual = inicio
             limite = fim_descoberta if fase == FASE_EMPENHO else fim
             while atual <= limite:
@@ -641,11 +703,16 @@ class ExecucaoService:
                         resumo[chave_mes]["Empenhado"] -= float(movimento.valor or 0)
 
             elif documento.fase == FASE_LIQUIDACAO:
-                # A competência mensal da liquidação é o documento de liquidação
-                # retornado pela API. Os impactos servem para o vínculo com o NE
-                # e para o detalhamento, mas não devem multiplicar o total quando
-                # houver várias linhas de item/subitem para o mesmo documento.
-                resumo[mes]["Liquidado"] += float(documento.valor or 0)
+                # Liquidação mensal deve usar os impactos retornados pela API.
+                # Um documento de liquidação pode afetar vários empenhos/itens,
+                # e o valorLiquidado de cada linha é a unidade de vínculo com o NE.
+                # Esta é a lógica que já estava conferida antes da regressão 0.5.15.7.
+                impactos = EmpenhoImpactado.query.filter_by(
+                    codigo_documento=documento.codigo, fase=FASE_LIQUIDACAO
+                ).all()
+                resumo[mes]["Liquidado"] += sum(
+                    float(i.valor_liquidado or 0) for i in impactos
+                )
 
             elif documento.fase == FASE_PAGAMENTO:
                 # A classificação do pagamento vem diretamente dos campos
