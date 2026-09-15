@@ -13,6 +13,6 @@ COPY . .
 
 RUN chmod +x docker-entrypoint.sh
 
-EXPOSE 5000
+EXPOSE 5001
 
 ENTRYPOINT ["./docker-entrypoint.sh"]

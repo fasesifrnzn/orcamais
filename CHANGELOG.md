@@ -1,3 +1,8 @@
+# 0.5.3.4
+- Docker: aplicação na porta 5001.
+- Uso das redes externas database_network e proxy_network.
+- Removido MySQL do Compose; schema inicializado pela aplicação na instância MySQL existente via DATABASE_URL.
+
 ## 0.5.15.3
 
 - Adicionado Dockerfile e docker-compose.yml com MySQL 8.4.
