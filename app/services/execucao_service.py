@@ -249,7 +249,24 @@ class ExecucaoService:
         db.session.add(obj)
         return obj
 
+    def _chave_impacto(self, documento, fase, dados):
+        """Gera uma chave idempotente para a linha real retornada pela API."""
+        material = json.dumps({
+            "codigo_documento": str(documento.codigo),
+            "fase": int(fase),
+            "raw": dados,
+        }, ensure_ascii=False, sort_keys=True, default=str)
+        return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
     def salvar_impactos(self, documento, fase):
+        # Reimportar um documento deve refletir exatamente o retorno atual da
+        # API. Remove os impactos antigos desse documento antes de reconstruí-los,
+        # evitando que alterações posteriores da API sejam somadas novamente.
+        EmpenhoImpactado.query.filter_by(
+            codigo_documento=documento.codigo, fase=fase
+        ).delete(synchronize_session=False)
+        db.session.flush()
+
         total = 0
         pagina = 1
 
@@ -284,14 +301,12 @@ class ExecucaoService:
                 if not empenho_codigo:
                     continue
 
-                impacto = EmpenhoImpactado.query.filter_by(
-                    codigo_documento=documento.codigo,
-                    fase=fase,
-                    empenho_codigo=str(empenho_codigo),
-                ).first()
+                chave = self._chave_impacto(documento, fase, dados)
+                impacto = EmpenhoImpactado.query.filter_by(chave=chave).first()
 
                 if impacto is None:
                     impacto = EmpenhoImpactado(
+                        chave=chave,
                         codigo_documento=documento.codigo,
                         fase=fase,
                         empenho_codigo=str(empenho_codigo),
@@ -463,11 +478,14 @@ class ExecucaoService:
     def importar_incremental(self, inicio: date, fim: date, forcar=False, progress_callback=None):
         """Importa por dia/fase com retomada segura.
 
+        A fase 1 possui uma janela de descoberta independente da janela
+        contábil: consulta a listagem desde o início solicitado até a data
+        atual, mas os movimentos só entram no resumo quando suas datas de
+        operação pertencem ao período solicitado. Isso recupera NEs alterados
+        depois da data original de inclusão sem contaminar os meses.
+
         Um dia só é considerado concluído para fins de skip quando há
-        evidência de documentos gravados no banco. Isso corrige o problema
-        das versões anteriores que marcavam dias vazios como processados e
-        depois nunca mais os consultavam, o que podia deixar janeiro/fevereiro
-        sem dados após uma falha ou bloqueio temporário da API.
+        evidência de documentos gravados no banco.
         """
         registro = Importacao(
             ug=str(self.portal.ug), gestao=str(self.portal.gestao),
@@ -477,15 +495,22 @@ class ExecucaoService:
         db.session.commit()
 
         resultado = {1: {"documentos": 0, "impactos": 0}, 2: {"documentos": 0, "impactos": 0}, 3: {"documentos": 0, "impactos": 0}}
-        dias = (fim - inicio).days + 1
-        total_etapas = max(1, dias * 3)
+        # A listagem da fase 1 pode apresentar um NE pela data da última
+        # alteração. Por isso a descoberta dos empenhos vai até a data atual,
+        # enquanto a competência contábil continua limitada ao período pedido.
+        hoje = date.today()
+        fim_descoberta = max(fim, hoje)
+        dias_contabeis = (fim - inicio).days + 1
+        dias_fase1 = (fim_descoberta - inicio).days + 1
+        total_etapas = max(1, dias_fase1 + dias_contabeis * 2)
         etapas_concluidas = 0
         total_docs = 0
         total_impactos = 0
 
         for fase in (FASE_EMPENHO, FASE_LIQUIDACAO, FASE_PAGAMENTO):
             atual = inicio
-            while atual <= fim:
+            limite = fim_descoberta if fase == FASE_EMPENHO else fim
+            while atual <= limite:
                 dia_registro = DiaImportado.query.filter_by(
                     ug=str(self.portal.ug), gestao=str(self.portal.gestao),
                     fase=fase, data=atual
@@ -616,12 +641,11 @@ class ExecucaoService:
                         resumo[chave_mes]["Empenhado"] -= float(movimento.valor or 0)
 
             elif documento.fase == FASE_LIQUIDACAO:
-                impactos = EmpenhoImpactado.query.filter_by(
-                    codigo_documento=documento.codigo, fase=FASE_LIQUIDACAO
-                ).all()
-                resumo[mes]["Liquidado"] += sum(
-                    float(i.valor_liquidado or 0) for i in impactos
-                )
+                # A competência mensal da liquidação é o documento de liquidação
+                # retornado pela API. Os impactos servem para o vínculo com o NE
+                # e para o detalhamento, mas não devem multiplicar o total quando
+                # houver várias linhas de item/subitem para o mesmo documento.
+                resumo[mes]["Liquidado"] += float(documento.valor or 0)
 
             elif documento.fase == FASE_PAGAMENTO:
                 # A classificação do pagamento vem diretamente dos campos

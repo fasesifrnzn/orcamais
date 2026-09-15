@@ -1,3 +1,5 @@
+import hashlib
+import json
 from sqlalchemy import inspect, text
 from app import db
 
@@ -37,17 +39,45 @@ def ensure_schema():
             if name in cols:
                 conn.execute(text(f"ALTER TABLE documentos MODIFY COLUMN {name} {definition}"))
 
-        # Valores específicos dos empenhos impactados.
+
+        # Fases 2 e 3: cada linha do endpoint de empenhos impactados precisa
+        # ser preservada. Versões anteriores usavam UNIQUE(documento,fase,empenho)
+        # e podiam colapsar itens/subitens distintos. A chave SHA-256 do payload
+        # torna a persistência idempotente sem perder linhas distintas.
         if inspector.has_table("empenhos_impactados"):
             impacto_cols = {c["name"] for c in inspect(db.engine).get_columns("empenhos_impactados")}
-            impacto_additions = {
-                "valor_liquidado": "DECIMAL(18,2) NOT NULL DEFAULT 0",
-                "valor_pago": "DECIMAL(18,2) NOT NULL DEFAULT 0",
-                "valor_rp_pago": "DECIMAL(18,2) NOT NULL DEFAULT 0",
-            }
-            for name, definition in impacto_additions.items():
-                if name not in impacto_cols:
-                    conn.execute(text(f"ALTER TABLE empenhos_impactados ADD COLUMN {name} {definition}"))
+            if "chave" not in impacto_cols:
+                conn.execute(text("ALTER TABLE empenhos_impactados ADD COLUMN chave VARCHAR(64) NULL"))
+                rows = conn.execute(text("SELECT id, codigo_documento, fase, empenho_codigo, raw_json FROM empenhos_impactados ORDER BY id")).mappings().all()
+                usados = set()
+                for row in rows:
+                    raw = row.get("raw_json")
+                    try:
+                        raw_txt = json.dumps(raw, ensure_ascii=False, sort_keys=True, default=str)
+                    except Exception:
+                        raw_txt = str(raw)
+                    material = json.dumps({
+                        "codigo_documento": row.get("codigo_documento"),
+                        "fase": row.get("fase"),
+                        "empenho_codigo": row.get("empenho_codigo"),
+                        "raw": raw_txt,
+                    }, ensure_ascii=False, sort_keys=True, default=str)
+                    chave = hashlib.sha256(material.encode("utf-8")).hexdigest()
+                    if chave in usados:
+                        chave = hashlib.sha256((material + "|id=" + str(row.get("id"))).encode("utf-8")).hexdigest()
+                    usados.add(chave)
+                    conn.execute(text("UPDATE empenhos_impactados SET chave=:chave WHERE id=:id"), {"chave": chave, "id": row.get("id")})
+
+            # Reconsulta o índice/constraints depois da alteração de coluna.
+            uniques = inspect(db.engine).get_unique_constraints("empenhos_impactados")
+            if any(u.get("name") == "uq_documento_fase_empenho" for u in uniques):
+                conn.execute(text("ALTER TABLE empenhos_impactados DROP INDEX uq_documento_fase_empenho"))
+            cols_now = {c["name"]: c for c in inspect(db.engine).get_columns("empenhos_impactados")}
+            if "chave" in cols_now and cols_now["chave"].get("nullable", True):
+                conn.execute(text("ALTER TABLE empenhos_impactados MODIFY COLUMN chave VARCHAR(64) NOT NULL"))
+            indexes = inspect(db.engine).get_indexes("empenhos_impactados")
+            if not any(i.get("name") == "uq_empenhos_impactados_chave" for i in indexes):
+                conn.execute(text("CREATE UNIQUE INDEX uq_empenhos_impactados_chave ON empenhos_impactados (chave)"))
 
         # Evolução do controle diário: permite distinguir um dia realmente
         # processado de um dia que foi marcado sem retornar documentos.

@@ -127,6 +127,10 @@ def documentos():
     except Exception:
         return jsonify({"erro": "Mês inválido. Use AAAA-MM."}), 400
 
+    # Lista de saída usada por todas as fases.
+    # A fase 1 retorna antes do bloco comum, portanto precisa inicializá-la aqui.
+    out = []
+
     # Fase 1 é calculada mensalmente pelos movimentos do histórico do empenho.
     # Portanto, o detalhamento precisa usar a mesma fonte do resumo:
     # EmpenhoMovimento.data_operacao, e não Documento.data_emissao. Um NE pode

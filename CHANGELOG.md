@@ -1,3 +1,17 @@
+# CHANGELOG
+
+## 0.5.15.7
+- Fase 1 passa a descobrir empenhos desde a data inicial solicitada até a data atual, sem limitar a descoberta à competência contábil.
+- Empenhado mensal continua sendo apurado exclusivamente pelos movimentos do histórico (`EmpenhoMovimento.data_operacao`) dentro do período solicitado.
+- Fases 2 e 3 passam a preservar cada linha distinta do endpoint de empenhos impactados por chave SHA-256 do payload, evitando perda de itens/subitens pelo vínculo documento+fase+empenho.
+- Reimportação de um documento das fases 2/3 substitui seus impactos antigos pelos impactos atuais retornados pela API, evitando resíduos de versões anteriores.
+- Liquidação mensal passa a usar o valor do documento de liquidação, evitando multiplicação causada por múltiplas linhas de impacto.
+- Migração automática do MySQL cria a chave dos impactos e remove a restrição antiga que colapsava linhas.
+
+## 0.5.15.6
+- Corrige erro 500 no detalhamento mensal de Empenhado: inicializa a lista de saída antes do processamento da fase 1.
+- Mantém o detalhamento da fase 1 baseado em `EmpenhoMovimento`, compatível com o cálculo mensal.
+
 ## 0.5.15.5
 
 - Corrigido o detalhamento mensal de Empenhado.
