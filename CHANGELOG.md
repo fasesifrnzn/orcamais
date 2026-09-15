@@ -1,3 +1,11 @@
+# 0.5.15.4
+
+- Corrigido o mapeamento Docker para `5001:5000`.
+- Gunicorn passa a escutar em `0.0.0.0:5000`, compatível com o container.
+- Gunicorn configurado com 1 worker para manter o estado dos jobs de importação em memória (`JOBS`) consistente durante a execução. Isso corrige o erro "Importação não encontrada ou expirada" causado por múltiplos workers.
+- Mantidas as redes externas `database_network` e `proxy_network`.
+- Mantido o uso de MySQL externo, sem serviço `db` no Compose.
+
 # 0.5.3.4
 - Docker: aplicação na porta 5001.
 - Uso das redes externas database_network e proxy_network.

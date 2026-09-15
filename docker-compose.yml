@@ -4,7 +4,7 @@ services:
     container_name: orcamais-app
     restart: unless-stopped
     ports:
-      - "5001:5001"
+      - "5001:5000"
     environment:
       SECRET_KEY: ${SECRET_KEY:-troque-esta-chave}
       DATABASE_URL: ${DATABASE_URL}
