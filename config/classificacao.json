@@ -1,0 +1,27 @@
+{
+  "grupo_despesa": {
+    "3": "Custeio",
+    "4": "Capital"
+  },
+  "palavras_assistencia_estudantil": [
+    "assistência estudantil",
+    "assistencia estudantil",
+    "auxílio estudante",
+    "auxilio estudante",
+    "permanência estudantil",
+    "permanencia estudantil",
+    "moradia estudantil",
+    "alimentação estudantil",
+    "alimentacao estudantil"
+  ],
+  "palavras_capacitacao": [
+    "capacitação",
+    "capacitacao",
+    "treinamento",
+    "curso",
+    "inscrição",
+    "inscricao",
+    "congresso",
+    "evento"
+  ]
+}

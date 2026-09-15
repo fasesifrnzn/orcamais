@@ -1,0 +1,40 @@
+services:
+  db:
+    image: mysql:8.4
+    container_name: orcamais-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: orcamais
+    volumes:
+      - orcamais_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  app:
+    build: .
+    container_name: orcamais-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "5000:5000"
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-troque-esta-chave}
+      DATABASE_URL: mysql+pymysql://root:${MYSQL_ROOT_PASSWORD}@db:3306/orcamais
+      PORTAL_TRANSPARENCIA_API_KEY: ${PORTAL_TRANSPARENCIA_API_KEY:-}
+      UG: ${UG:-158368}
+      GESTAO: ${GESTAO:-26435}
+      API_REQUEST_DELAY: ${API_REQUEST_DELAY:-1.0}
+      AUTO_SYNC_ENABLED: ${AUTO_SYNC_ENABLED:-1}
+      AUTO_SYNC_CAMPI: ${AUTO_SYNC_CAMPI:-natal-zona-norte}
+      ORCA_TIMEZONE: ${ORCA_TIMEZONE:-America/Fortaleza}
+      FLASK_ENV: ${FLASK_ENV:-production}
+
+volumes:
+  orcamais_mysql_data:
