@@ -5,7 +5,7 @@ import calendar
 from flask import Blueprint, jsonify, render_template, request
 from sqlalchemy import func
 from app import db
-from app.models import Documento, EmpenhoImpactado, Orcamento
+from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento
 from app.services.execucao_service import ExecucaoService
 
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -126,6 +126,62 @@ def documentos():
         ini, fim = periodo_mes(mes)
     except Exception:
         return jsonify({"erro": "Mês inválido. Use AAAA-MM."}), 400
+
+    # Fase 1 é calculada mensalmente pelos movimentos do histórico do empenho.
+    # Portanto, o detalhamento precisa usar a mesma fonte do resumo:
+    # EmpenhoMovimento.data_operacao, e não Documento.data_emissao. Um NE pode
+    # ter sido incluído em janeiro e alterado em fevereiro/julho; nesse caso,
+    # a competência de janeiro continua pertencendo ao movimento de janeiro.
+    if fase == 1:
+        movimentos = EmpenhoMovimento.query.filter(
+            EmpenhoMovimento.ug == str(c["ug"]),
+            EmpenhoMovimento.gestao == str(c["gestao"]),
+            EmpenhoMovimento.data_operacao >= ini,
+            EmpenhoMovimento.data_operacao <= fim,
+        ).order_by(EmpenhoMovimento.data_operacao, EmpenhoMovimento.empenho_codigo).all()
+
+        # Consolida as operações do mesmo NE dentro do mês para que o clique
+        # mostre documentos, e não uma linha para cada operação do histórico.
+        consolidados = {}
+        for movimento in movimentos:
+            op = str(movimento.operacao or "").upper()
+            valor = money(movimento.valor)
+            if op in ("INCLUSAO", "REFORCO"):
+                sinal = 1
+            elif any(t in op for t in ("ANUL", "CANCEL", "ESTORNO", "REDUCAO", "REDUÇÃO")):
+                sinal = -1
+            else:
+                continue
+
+            codigo = str(movimento.empenho_codigo or "")
+            if not codigo:
+                continue
+            item = consolidados.setdefault(codigo, {
+                "data": movimento.data_operacao,
+                "valor": 0.0,
+            })
+            item["valor"] += sinal * valor
+            if movimento.data_operacao < item["data"]:
+                item["data"] = movimento.data_operacao
+
+        for codigo, item in consolidados.items():
+            if abs(item["valor"]) < 0.005:
+                continue
+            emp = localizar_empenho(codigo)
+            # Se o NE ainda não tiver metadados em Documento, o número continua
+            # sendo exibido; isso evita que o detalhamento fique vazio apenas
+            # porque a listagem diária da API não trouxe o NE na data da operação.
+            out.append({
+                "data": item["data"].strftime("%d/%m/%Y"),
+                "empenho": codigo_empenho_exibicao(codigo),
+                "fornecedor": (emp.favorecido_nome if emp else "") or (emp.favorecido if emp else "") or "",
+                "valor": item["valor"],
+                "contrato": (emp.contrato if emp else "") or "",
+                "descricao": (emp.descricao if emp else "") or "",
+            })
+
+        out.sort(key=lambda x: (x["data"], x["empenho"]))
+        return jsonify({"campus": c["nome"], "mes": mes, "fase": fase, "documentos": out, "total": sum(x["valor"] for x in out)})
 
     docs = Documento.query.filter(
         Documento.ug == str(c["ug"]), Documento.fase == fase,

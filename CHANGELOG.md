@@ -1,3 +1,10 @@
+## 0.5.15.5
+
+- Corrigido o detalhamento mensal de Empenhado.
+- O clique na célula mensal da fase 1 agora consulta `EmpenhoMovimento` pela `data_operacao`, a mesma base usada no cálculo do resumo mensal.
+- Consolida múltiplas operações do mesmo NE no mês em uma única linha.
+- O detalhamento continua exibindo o empenho normalizado (ex.: `2026NE000001`) e não fica dependente de o `Documento.data_emissao` coincidir com a competência do movimento.
+
 # 0.5.15.4
 
 - Corrigido o mapeamento Docker para `5001:5000`.
