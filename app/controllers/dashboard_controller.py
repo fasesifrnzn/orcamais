@@ -10,6 +10,7 @@ from app.services.execucao_service import ExecucaoService
 
 dashboard_bp = Blueprint("dashboard", __name__)
 with open("config/unidades_gestoras.json", encoding="utf-8") as f: UNIDADES=json.load(f)
+with open("config/fonte_dados.json", encoding="utf-8") as f: FONTE_DADOS=json.load(f)
 FASE_EMPENHO,FASE_LIQUIDACAO,FASE_PAGAMENTO=1,2,3
 
 def campus_selecionado():
@@ -108,6 +109,25 @@ def diagnostico_api_tres_fases():
     except Exception as exc:
         return jsonify({"erro": str(exc)}), 500
 
+@dashboard_bp.get("/api/fonte-atualizacao")
+def fonte_atualizacao():
+    return jsonify(FONTE_DADOS)
+
+@dashboard_bp.get("/api/divergencias-empenho")
+def divergencias_empenho():
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro":"Campus sem UG própria para consulta individual."}), 400
+    rows = EmpenhoMovimento.query.filter(
+        EmpenhoMovimento.ug == str(c["ug"]),
+        EmpenhoMovimento.gestao == str(c["gestao"]),
+        EmpenhoMovimento.divergente.is_(True),
+    ).order_by(EmpenhoMovimento.data_operacao.desc(), EmpenhoMovimento.empenho_codigo).all()
+    return jsonify({"quantidade": len(rows), "empenhos": [
+        {"empenho": codigo_empenho_exibicao(r.empenho_codigo), "data": r.data_operacao.strftime("%d/%m/%Y"), "operacao": r.operacao, "valor_api": money(r.valor_api), "valor_calculado": float(r.valor_calculado or 0), "valor_utilizado": money(r.valor)}
+        for r in rows
+    ]})
+
 @dashboard_bp.get("/api/resumo")
 def resumo():
     c=campus_selecionado()
@@ -182,6 +202,9 @@ def documentos():
                 "valor": item["valor"],
                 "contrato": (emp.contrato if emp else "") or "",
                 "descricao": (emp.descricao if emp else "") or "",
+                "divergencia": any(getattr(m, "divergente", False) for m in movimentos if str(m.empenho_codigo or "") == codigo),
+                "divergencia_valor_api": sum(money(m.valor_api) for m in movimentos if getattr(m, "divergente", False) and str(m.empenho_codigo or "") == codigo),
+                "divergencia_valor_aproximado": sum(money(m.valor) for m in movimentos if getattr(m, "divergente", False) and str(m.empenho_codigo or "") == codigo),
             })
 
         out.sort(key=lambda x: (x["data"], x["empenho"]))

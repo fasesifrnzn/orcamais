@@ -1,3 +1,11 @@
+## 0.5.15.10
+- Detecta divergência material entre `valorTotal` e `quantidade × valorUnitario` no histórico de empenhos.
+- Mantém o `raw_json` exatamente como retornado pela API, mas usa o valor aproximado calculado na execução quando a divergência é material e sinaliza o empenho para conferência manual.
+- Dashboard sinaliza os meses/empenhos com divergência e mostra valor da API versus aproximação.
+- Exibe a data de atualização da fonte do Portal da Transparência (referência: 09/09/2026) para contextualizar movimentos posteriores ainda não disponíveis.
+- Fase 1 continua usando janela técnica de descoberta, mas não persiste NEs cuja data de emissão esteja fora do intervalo solicitado. Reprocessamento remove NEs futuros gravados por versões anteriores.
+- Mantida a Fase 2 baseada em `valorLiquidado` dos impactos do endpoint oficial de empenhos impactados.
+
 ## 0.5.15.9
 - Corrigido o reprocessamento forçado por fase: antes de importar uma fase, o sistema limpa somente os dados daquela fase para a UG/Gestão selecionada, evitando somar registros antigos aos novos retornados pela API.
 - Fase 1 reconstrói os movimentos de histórico da UG/Gestão, pois a data da operação pode ser diferente da data de emissão do NE.

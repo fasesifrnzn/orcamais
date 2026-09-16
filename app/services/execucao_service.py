@@ -1,6 +1,7 @@
 import json
 from datetime import datetime, date, timedelta
 import hashlib
+import calendar
 from decimal import Decimal
 
 from app import db
@@ -383,7 +384,26 @@ class ExecucaoService:
                         if not data_operacao:
                             continue
                         operacao = str(self.pick(movimento, "operacao", "tipoOperacao", default="") or "").strip().upper()
-                        valor = self.money(self.pick(movimento, "valorTotal", "valor", "valorOperacao", default=0))
+
+                        # O Portal pode retornar valorTotal claramente inconsistente.
+                        # Preservamos o valor bruto e, quando a divergência entre
+                        # valorTotal e quantidade x valorUnitario é material, usamos
+                        # a aproximação calculada para a execução e sinalizamos o NE.
+                        valor_api = self.money(self.pick(movimento, "valorTotal", "valor", "valorOperacao", default=0))
+                        quantidade = self.money(self.pick(movimento, "quantidade", default=0))
+                        valor_unitario = self.money(self.pick(movimento, "valorUnitario", default=0))
+                        valor_calculado = (quantidade * valor_unitario) if quantidade and valor_unitario else None
+                        divergente = False
+                        valor_aproximado = False
+                        valor = valor_api
+                        if valor_calculado is not None and valor_calculado > 0:
+                            diferenca = abs(valor_api - valor_calculado)
+                            limite = max(Decimal("1.00"), abs(valor_calculado) * Decimal("0.01"))
+                            if diferenca > limite:
+                                valor = valor_calculado.quantize(Decimal("0.01"))
+                                divergente = True
+                                valor_aproximado = True
+
                         # A chave inclui o payload para evitar colisões quando a
                         # API possui duas operações idênticas no mesmo dia.
                         material = json.dumps({
@@ -400,9 +420,18 @@ class ExecucaoService:
                                 empenho_codigo=codigo,
                                 numero_documento=str(documento.numero_documento or documento.codigo),
                                 data_operacao=data_operacao, operacao=operacao, valor=valor,
+                                valor_api=valor_api, valor_calculado=valor_calculado,
+                                divergente=divergente, valor_aproximado=valor_aproximado,
                                 raw_json=movimento,
                             ))
                             movimentos += 1
+                        else:
+                            existente.valor = valor
+                            existente.valor_api = valor_api
+                            existente.valor_calculado = valor_calculado
+                            existente.divergente = divergente
+                            existente.valor_aproximado = valor_aproximado
+                            existente.raw_json = movimento
 
                     if len(rows_hist) < 15:
                         break
@@ -493,6 +522,12 @@ class ExecucaoService:
             db.session.query(EmpenhoMovimento).filter(
                 EmpenhoMovimento.ug == ug,
                 EmpenhoMovimento.gestao == gestao,
+            ).delete(synchronize_session=False)
+            # Limpa apenas NEs futuros que versões anteriores possam ter gravado
+            # fora do intervalo solicitado. Competências anteriores permanecem.
+            db.session.query(Documento).filter(
+                Documento.ug == ug, Documento.gestao == gestao,
+                Documento.fase == FASE_EMPENHO, Documento.data_emissao > fim,
             ).delete(synchronize_session=False)
 
         elif fase in (FASE_LIQUIDACAO, FASE_PAGAMENTO):
@@ -599,6 +634,18 @@ class ExecucaoService:
                         documento = self.construir_documento(row, fase)
                         if documento is None:
                             continue
+
+                        # A fase 1 pode consultar uma janela técnica até hoje para
+                        # descobrir NEs alterados posteriormente. Entretanto, somente
+                        # NEs cuja data de emissão pertence ao intervalo solicitado
+                        # são persistidos. Assim a descoberta não contamina o período.
+                        if fase == FASE_EMPENHO and (
+                            documento.data_emissao is None
+                            or documento.data_emissao < inicio
+                            or documento.data_emissao > fim
+                        ):
+                            continue
+
                         documento = self.salvar_documento(documento)
                         db.session.flush()
                         documentos_dia += 1
@@ -731,4 +778,18 @@ class ExecucaoService:
                     float(i.valor_rp_pago or 0) for i in impactos
                 )
 
+        for mes, dados in resumo.items():
+            partes = mes.split("-")
+            if len(partes) != 2:
+                continue
+            ano, numero_mes = int(partes[0]), int(partes[1])
+            ini = date(ano, numero_mes, 1)
+            fim = date(ano, numero_mes, calendar.monthrange(ano, numero_mes)[1])
+            dados["divergencias"] = db.session.query(EmpenhoMovimento.id).filter(
+                EmpenhoMovimento.ug == str(self.portal.ug),
+                EmpenhoMovimento.gestao == str(self.portal.gestao),
+                EmpenhoMovimento.data_operacao >= ini,
+                EmpenhoMovimento.data_operacao <= fim,
+                EmpenhoMovimento.divergente.is_(True),
+            ).count()
         return dict(sorted(resumo.items()))

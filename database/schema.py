@@ -40,6 +40,22 @@ def ensure_schema():
                 conn.execute(text(f"ALTER TABLE documentos MODIFY COLUMN {name} {definition}"))
 
 
+        # Fase 1: preserva o valor recebido da API e o diagnóstico quando
+        # quantidade x valorUnitario indicar que o valorTotal retornado é
+        # claramente inconsistente. O valor usado na execução pode ser uma
+        # aproximação calculada, mas o raw_json permanece intacto.
+        if inspector.has_table("empenhos_movimentos"):
+            mov_cols = {c["name"] for c in inspect(db.engine).get_columns("empenhos_movimentos")}
+            mov_additions = {
+                "valor_api": "DECIMAL(18,2) NULL",
+                "valor_calculado": "DECIMAL(18,4) NULL",
+                "divergente": "BOOLEAN NOT NULL DEFAULT FALSE",
+                "valor_aproximado": "BOOLEAN NOT NULL DEFAULT FALSE",
+            }
+            for name, definition in mov_additions.items():
+                if name not in mov_cols:
+                    conn.execute(text(f"ALTER TABLE empenhos_movimentos ADD COLUMN {name} {definition}"))
+
         # Fases 2 e 3: cada linha do endpoint de empenhos impactados precisa
         # ser preservada. Versões anteriores usavam UNIQUE(documento,fase,empenho)
         # e podiam colapsar itens/subitens distintos. A chave SHA-256 do payload
