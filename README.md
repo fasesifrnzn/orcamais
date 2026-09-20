@@ -31,7 +31,7 @@ Abra `http://127.0.0.1:5000`.
 ## API
 A API do Portal é usada para diagnóstico e importação do campus selecionado. A aplicação aplica atraso configurável entre requisições (`API_REQUEST_DELAY`, padrão 1 segundo) para reduzir risco de bloqueio por excesso de chamadas.
 
-Para uma carga anual grande, recomenda-se avaliar os Dados Abertos/CSV do Portal como mecanismo de ingestão em lote, mantendo a API para consultas pontuais.
+A implementação do ORÇA+ usa a API do Portal da Transparência como fonte de ingestão. Arquivos CSV eventualmente usados em conferências externas não fazem parte do mecanismo de importação.
 
 ## Importação incremental
 

@@ -2,6 +2,7 @@ import json
 from decimal import Decimal
 from datetime import date, datetime
 import calendar
+import re
 from flask import Blueprint, jsonify, render_template, request
 from sqlalchemy import func
 from app import db
@@ -25,6 +26,17 @@ def codigo_empenho_exibicao(codigo):
     if len(codigo) > 11 and codigo[11:15].isdigit():
         return codigo[11:]
     return codigo
+def simplificar_acao(texto, limite=32):
+    t = str(texto or "Não informado").strip() or "Não informado"
+    if len(t) <= limite:
+        return t
+    partes = re.split(r"\s*[-–—:]\s*", t, maxsplit=1)
+    if len(partes) == 2:
+        codigo, desc = partes
+        disponivel = max(10, limite - len(codigo) - 3)
+        return f"{codigo} - {desc[:disponivel].rstrip()}…"
+    return t[:limite-1].rstrip() + "…"
+
 def periodo_mes(mes):
     ano,m=map(int,mes.split("-")); return date(ano,m,1),date(ano,m,calendar.monthrange(ano,m)[1])
 def impactos_por_empenho(ug, fase, ano, campo=None):
@@ -259,7 +271,7 @@ def acoes():
     out=[]
     for acao,valor in rows:
         texto=str(acao or "Não informado").strip() or "Não informado"
-        out.append({"acao":texto,"valor":money(valor)})
+        out.append({"acao":texto,"acao_curta":simplificar_acao(texto),"valor":money(valor)})
     return jsonify(out)
 
 @dashboard_bp.get("/api/naturezas")
@@ -268,6 +280,334 @@ def naturezas():
     if not c:return jsonify({"erro":"Campus inválido."}),400
     rows=db.session.query(Documento.grupo_despesa,Documento.elemento_despesa,func.sum(Documento.valor)).filter(Documento.ug==str(c["ug"]),Documento.fase==1,Documento.data_emissao>=date(ano,1,1),Documento.data_emissao<=date(ano,12,31)).group_by(Documento.grupo_despesa,Documento.elemento_despesa).order_by(func.sum(Documento.valor).desc()).all()
     return jsonify([{"grupo":a or "Não informado","elemento":b or "Não informado","valor":money(v)} for a,b,v in rows])
+
+
+@dashboard_bp.get("/execucao-orcamento")
+def execucao_orcamento():
+    return render_template("dashboard/execucao_orcamento.html", unidades=UNIDADES)
+
+@dashboard_bp.get("/api/execucao-orcamento")
+def api_execucao_orcamento():
+    """Execução por ação/categoria, usando o orçamento cadastrado por ação."""
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    ano = int(request.args.get("ano", 2026))
+    ini, fim = date(ano, 1, 1), date(ano, 12, 31)
+
+    orcamentos = Orcamento.query.filter_by(
+        ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano
+    ).all()
+    orc_por_cat = {str(o.categoria or "").strip(): money(o.valor) for o in orcamentos}
+
+    empenhos = Documento.query.filter(
+        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
+        Documento.fase == FASE_EMPENHO,
+        Documento.data_emissao >= ini, Documento.data_emissao <= fim,
+    ).all()
+
+    # Empenhado por ação: utiliza os movimentos históricos, pois o valor atual
+    # do NE não representa necessariamente o que ocorreu em cada mês.
+    codigos = {str(d.codigo): d for d in empenhos}
+    empenhado = {}
+    movimentos = EmpenhoMovimento.query.filter(
+        EmpenhoMovimento.ug == str(c["ug"]),
+        EmpenhoMovimento.gestao == str(c["gestao"]),
+        EmpenhoMovimento.data_operacao >= ini,
+        EmpenhoMovimento.data_operacao <= fim,
+    ).all()
+    for m in movimentos:
+        d = codigos.get(str(m.empenho_codigo)) or localizar_empenho(m.empenho_codigo)
+        if not d or not d.acao:
+            cat = "Não informado"
+        else:
+            cat = str(d.acao).strip() or "Não informado"
+        op = str(m.operacao or "").upper()
+        if op in ("INCLUSAO", "REFORCO"):
+            sinal = 1
+        elif any(x in op for x in ("ANUL", "CANCEL", "ESTORNO", "REDUCAO", "REDUÇÃO")):
+            sinal = -1
+        else:
+            continue
+        empenhado[cat] = empenhado.get(cat, 0) + sinal * money(m.valor)
+
+    # Fallback para NEs que não tenham histórico persistido.
+    for d in empenhos:
+        cat = str(d.acao or "Não informado").strip() or "Não informado"
+        empenhado.setdefault(cat, 0)
+        if not any(str(m.empenho_codigo) == str(d.codigo) for m in movimentos):
+            empenhado[cat] += money(d.valor)
+
+    liquidado, pago = {}, {}
+    impactos = EmpenhoImpactado.query.join(
+        Documento,
+        (Documento.codigo == EmpenhoImpactado.codigo_documento) &
+        (Documento.fase == EmpenhoImpactado.fase)
+    ).filter(
+        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
+        Documento.data_emissao >= ini, Documento.data_emissao <= fim,
+        EmpenhoImpactado.fase.in_([FASE_LIQUIDACAO, FASE_PAGAMENTO]),
+    ).all()
+    for imp in impactos:
+        emp = localizar_empenho(imp.empenho_codigo)
+        cat = str(emp.acao if emp else "Não informado").strip() or "Não informado"
+        if imp.fase == FASE_LIQUIDACAO:
+            liquidado[cat] = liquidado.get(cat, 0) + money(imp.valor_liquidado)
+        elif imp.fase == FASE_PAGAMENTO:
+            pago[cat] = pago.get(cat, 0) + money(imp.valor_pago)
+
+    categorias = set(orc_por_cat) | set(empenhado) | set(liquidado) | set(pago)
+    dados = []
+    for cat in sorted(categorias, key=lambda x: (-orc_por_cat.get(x, 0), x.lower())):
+        o = orc_por_cat.get(cat)
+        e, l, p = empenhado.get(cat, 0), liquidado.get(cat, 0), pago.get(cat, 0)
+        dados.append({
+            "categoria": cat,
+            "orcamento": o,
+            "empenhado": e,
+            "liquidado": l,
+            "pago": p,
+            "perc_empenhado": (e / o * 100) if o else None,
+            "perc_liquidado": (l / o * 100) if o else None,
+            "perc_pago": (p / o * 100) if o else None,
+            "saldo_empenhar": (o - e) if o is not None else None,
+        })
+
+    orc_total = sum(orc_por_cat.values())
+    empenhado_com_orc = sum(d["empenhado"] for d in dados if d["orcamento"] is not None)
+    saldo_total = sum(max(0, d["saldo_empenhar"]) for d in dados if d["saldo_empenhar"] is not None)
+    return jsonify({
+        "campus": c["nome"], "ano": ano,
+        "data_corte": "dados importados até a última data disponível",
+        "observacao": "A coluna Orçamento vem exclusivamente dos cadastros de orçamento do campus/ano por Categoria (Ação). O saldo a empenhar só é calculado quando existe orçamento cadastrado para a ação.",
+        "categorias": dados,
+        "globais": {
+            "orcamento_conhecido": orc_total,
+            "quantidade_categorias_com_orcamento": sum(1 for d in dados if d["orcamento"] is not None),
+            "empenhado_nas_categorias_com_orcamento": empenhado_com_orc,
+            "falta_empenhar_nas_categorias_com_orcamento": saldo_total,
+            "empenhado_total_identificado": sum(d["empenhado"] for d in dados),
+            "liquidado_total_identificado": sum(d["liquidado"] for d in dados),
+            "pago_total_identificado": sum(d["pago"] for d in dados),
+        }
+    })
+
+@dashboard_bp.get("/api/execucao-orcamento/empenhos")
+def api_execucao_orcamento_empenhos():
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    ano = int(request.args.get("ano", 2026))
+    categoria = (request.args.get("categoria") or "").strip()
+    if not categoria:
+        return jsonify({"erro": "Categoria (Ação) não informada."}), 400
+    docs = Documento.query.filter(
+        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
+        Documento.fase == FASE_EMPENHO,
+        Documento.data_emissao >= date(ano, 1, 1), Documento.data_emissao <= date(ano, 12, 31),
+        Documento.acao == categoria,
+    ).order_by(Documento.data_emissao, Documento.numero_documento).all()
+    return jsonify({
+        "campus": c["nome"], "ano": ano, "categoria": categoria,
+        "categoria_curta": simplificar_acao(categoria),
+        "empenhos": [{
+            "empenho": codigo_empenho_exibicao(d.codigo),
+            "data": d.data_emissao.strftime("%d/%m/%Y") if d.data_emissao else "",
+            "fornecedor": d.favorecido_nome or d.favorecido or "Não informado",
+            "valor": money(d.valor), "contrato": d.contrato or "",
+            "natureza": d.natureza_despesa or d.elemento_despesa or "Não informado",
+        } for d in docs],
+        "total": sum(money(d.valor) for d in docs),
+    })
+
+@dashboard_bp.get("/fornecedores")
+def fornecedores():
+    return render_template("dashboard/fornecedores.html", unidades=UNIDADES)
+
+@dashboard_bp.get("/api/fornecedores-pagamentos")
+def fornecedores_pagamentos():
+    """Pagamentos 2026 por fornecedor, mês a mês, com projeção até dezembro.
+
+    A fonte de pagamento é a fase 3 já importada do Portal da Transparência.
+    Para evitar atribuição incorreta, cada pagamento é vinculado ao empenho
+    retornado no impacto; o fornecedor é herdado do empenho de 2026 quando
+    ele existe. Pagamentos de RP são mantidos separados.
+
+    O Portal API informa o RP efetivamente pago, mas não fornece no mesmo
+    conjunto o saldo de RP ainda disponível por fornecedor. Portanto, o
+    endpoint expõe `rp_saldo` como zero até que esse dado seja informado por
+    fonte própria (ex.: SIAFI/STA ou cadastro manual). Nunca estima RP por
+    rateio, para não distorcer a necessidade de novos empenhos.
+    """
+    c = campus_selecionado()
+    ano = int(request.args.get("ano", 2026))
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+
+    inicio_ano = date(ano, 1, 1)
+    fim_ano = date(ano, 12, 31)
+
+    # Empenhos vigentes do exercício: o valor atual do Documento representa
+    # o saldo/valor vigente do NE, enquanto o histórico é usado para o
+    # empenhado mensal no dashboard.
+    empenhos = Documento.query.filter(
+        Documento.ug == str(c["ug"]),
+        Documento.gestao == str(c["gestao"]),
+        Documento.fase == FASE_EMPENHO,
+        Documento.data_emissao >= inicio_ano,
+        Documento.data_emissao <= fim_ano,
+    ).all()
+
+    por_codigo = {}
+    por_numero = {}
+    fornecedores = {}
+
+    def chave_fornecedor(codigo, nome):
+        codigo = str(codigo or "").strip()
+        nome = str(nome or "").strip()
+        # O código do favorecido é o identificador preferencial. Quando não
+        # existe, usa o nome normalizado como fallback.
+        return f"COD:{codigo}" if codigo else f"NOME:{nome.upper()}"
+
+    def obter_fornecedor(codigo, nome):
+        chave = chave_fornecedor(codigo, nome)
+        g = fornecedores.get(chave)
+        if g is None:
+            g = {
+                "chave": chave,
+                "codigo_fornecedor": str(codigo or ""),
+                "fornecedor": str(nome or codigo or "Não informado").strip() or "Não informado",
+                "meses": {f"{ano}-{m:02d}": 0.0 for m in range(1, 13)},
+                "total_pago": 0.0,
+                "rp_pago": 0.0,
+                "empenhado_atual": 0.0,
+                "saldo_empenho": 0.0,
+                "rp_saldo": 0.0,
+                "falta_empenhar": 0.0,
+                "media_mensal": 0.0,
+                "estimativa_restante": 0.0,
+                "estimativa_total_ano": 0.0,
+                "empenhos": [],
+            }
+            fornecedores[chave] = g
+        return g
+
+    for emp in empenhos:
+        codigo = str(emp.codigo or "")
+        numero = str(emp.numero_documento or "")
+        por_codigo[codigo] = emp
+        if numero:
+            por_numero[numero] = emp
+        g = obter_fornecedor(emp.favorecido, emp.favorecido_nome or emp.favorecido)
+        valor_atual = money(emp.valor)
+        g["empenhado_atual"] += valor_atual
+        g["empenhos"].append({
+            "empenho": codigo_empenho_exibicao(codigo),
+            "valor_atual": valor_atual,
+            "data": emp.data_emissao.strftime("%d/%m/%Y") if emp.data_emissao else "",
+            "contrato": emp.contrato or "",
+        })
+
+    pagamentos = Documento.query.filter(
+        Documento.ug == str(c["ug"]),
+        Documento.gestao == str(c["gestao"]),
+        Documento.fase == FASE_PAGAMENTO,
+        Documento.data_emissao >= inicio_ano,
+        Documento.data_emissao <= fim_ano,
+    ).all()
+
+    # Último mês com dados efetivamente pagos. É o corte usado na média e na
+    # projeção; meses futuros não entram como zeros na média.
+    meses_com_dado = set()
+    for doc in pagamentos:
+        if not doc.data_emissao:
+            continue
+        impactos = EmpenhoImpactado.query.filter_by(
+            codigo_documento=doc.codigo, fase=FASE_PAGAMENTO
+        ).all()
+        for imp in impactos:
+            if money(imp.valor_pago) > 0:
+                meses_com_dado.add(doc.data_emissao.month)
+
+    mes_corte = max(meses_com_dado) if meses_com_dado else 0
+    meses_decorridos = mes_corte if mes_corte else 0
+    meses_restantes = max(0, 12 - mes_corte) if mes_corte else 0
+
+    for doc in pagamentos:
+        if not doc.data_emissao:
+            continue
+        mes_key = f"{ano}-{doc.data_emissao.month:02d}"
+        impactos = EmpenhoImpactado.query.filter_by(
+            codigo_documento=doc.codigo, fase=FASE_PAGAMENTO
+        ).all()
+        for imp in impactos:
+            pago = money(imp.valor_pago)
+            rp_pago = money(imp.valor_rp_pago)
+            if not pago and not rp_pago:
+                continue
+
+            emp = por_codigo.get(str(imp.empenho_codigo)) or por_numero.get(str(imp.empenho_codigo))
+            if emp:
+                codigo_f = emp.favorecido
+                nome_f = emp.favorecido_nome or emp.favorecido
+            else:
+                codigo_f = doc.favorecido
+                nome_f = doc.favorecido_nome or doc.favorecido
+
+            g = obter_fornecedor(codigo_f, nome_f)
+            if pago:
+                g["meses"][mes_key] += pago
+                g["total_pago"] += pago
+            if rp_pago:
+                g["rp_pago"] += rp_pago
+
+    # Inclui fornecedores que têm empenho mas ainda não tiveram pagamento.
+    # A média usa apenas o período transcorrido até o último mês com pagamento.
+    for g in fornecedores.values():
+        if meses_decorridos:
+            g["media_mensal"] = g["total_pago"] / meses_decorridos
+        g["estimativa_restante"] = g["media_mensal"] * meses_restantes
+        g["estimativa_total_ano"] = g["total_pago"] + g["estimativa_restante"]
+        g["saldo_empenho"] = g["empenhado_atual"] - g["total_pago"]
+        # RP disponível será alimentado quando houver fonte de saldo por
+        # fornecedor. Por segurança, não estimamos esse saldo a partir de RP pago.
+        g["falta_empenhar"] = max(
+            0.0,
+            g["estimativa_restante"] - max(0.0, g["saldo_empenho"]) - g["rp_saldo"]
+        )
+        g["empenhos"].sort(key=lambda x: x["empenho"])
+
+    linhas = sorted(
+        fornecedores.values(),
+        key=lambda x: (x["estimativa_total_ano"], x["total_pago"], x["fornecedor"]),
+        reverse=True,
+    )
+
+    totais = {
+        "total_pago": sum(x["total_pago"] for x in linhas),
+        "empenhado_atual": sum(x["empenhado_atual"] for x in linhas),
+        "saldo_empenho": sum(x["saldo_empenho"] for x in linhas),
+        "rp_pago": sum(x["rp_pago"] for x in linhas),
+        "rp_saldo": sum(x["rp_saldo"] for x in linhas),
+        "estimativa_restante": sum(x["estimativa_restante"] for x in linhas),
+        "falta_empenhar": sum(x["falta_empenhar"] for x in linhas),
+    }
+
+    return jsonify({
+        "campus": c["nome"],
+        "ano": ano,
+        "mes_corte": mes_corte,
+        "meses_decorridos": meses_decorridos,
+        "meses_restantes": meses_restantes,
+        "fornecedores": linhas,
+        "totais": totais,
+        "observacao_rp": (
+            "O Portal da Transparência informa o RP pago, mas o saldo de RP ainda "
+            "disponível por fornecedor não é calculado nesta página. O campo será "
+            "subtraído da necessidade de novo empenho quando essa informação for "
+            "integrada a partir do SIAFI/STA ou cadastrada no ORÇA+."
+        ),
+    })
 
 @dashboard_bp.get("/api/empenhos")
 def empenhos():
@@ -282,21 +622,74 @@ def empenhos():
 
 @dashboard_bp.get("/api/orcamento")
 def api_orcamento():
-    c=campus_selecionado();ano=int(request.args.get("ano",2026))
-    if not c:return jsonify({"erro":"Campus inválido."}),400
-    o=Orcamento.query.filter_by(ug=str(c["ug"]),gestao=str(c["gestao"]),ano=ano).first()
-    if not o:return jsonify(None)
-    r=ExecucaoService(c["ug"],c["gestao"]).resumo();e=sum(v["Empenhado"] for v in r.values());l=sum(v["Liquidado"] for v in r.values());p=sum(v["Pago 2026"] for v in r.values());rp=sum(v["RP Pago"] for v in r.values());base=money(o.dotacao_atualizada);rp0=money(o.saldo_rp_inicial)
-    return jsonify({"ano":ano,"dotacao_inicial":money(o.dotacao_inicial),"dotacao_atualizada":base,"saldo_rp_inicial":rp0,"empenhado":e,"liquidado":l,"pago":p,"rp_pago":rp,"saldo_rp":max(0,rp0-rp),"percentuais":{"empenhado":e/base*100 if base else 0,"liquidado":l/base*100 if base else 0,"pago":p/base*100 if base else 0}})
+    c = campus_selecionado(); ano = int(request.args.get("ano", 2026))
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    rows = Orcamento.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano).all()
+    if not rows:
+        return jsonify(None)
+    r = ExecucaoService(c["ug"], c["gestao"]).resumo()
+    e = sum(v["Empenhado"] for v in r.values()); l = sum(v["Liquidado"] for v in r.values()); p = sum(v["Pago 2026"] for v in r.values()); rp = sum(v["RP Pago"] for v in r.values())
+    base = sum(money(o.valor) for o in rows)
+    rp0 = sum(money(o.saldo_rp_inicial) for o in rows if o.saldo_rp_inicial is not None)
+    return jsonify({
+        "ano": ano, "dotacao_inicial": base, "dotacao_atualizada": base,
+        "saldo_rp_inicial": rp0, "empenhado": e, "liquidado": l, "pago": p,
+        "rp_pago": rp, "saldo_rp": max(0, rp0-rp),
+        "percentuais": {"empenhado": e/base*100 if base else 0, "liquidado": l/base*100 if base else 0, "pago": p/base*100 if base else 0},
+        "categorias": [{"categoria": o.categoria, "valor": money(o.valor), "saldo_rp_inicial": money(o.saldo_rp_inicial)} for o in rows]
+    })
 
-@dashboard_bp.route("/orcamento",methods=["GET","POST"])
+@dashboard_bp.get("/api/orcamento-acoes")
+def api_orcamento_acoes():
+    c = campus_selecionado()
+    ano = int(request.args.get("ano", 2026))
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    rows = db.session.query(Documento.acao).filter(
+        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
+        Documento.fase == FASE_EMPENHO, Documento.acao.isnot(None),
+        Documento.data_emissao >= date(ano,1,1), Documento.data_emissao <= date(ano,12,31)
+    ).distinct().order_by(Documento.acao).all()
+    acoes = [str(r[0]).strip() for r in rows if str(r[0] or "").strip()]
+    return jsonify(acoes)
+
+@dashboard_bp.route("/orcamento", methods=["GET", "POST"])
 def orcamento():
-    if request.method=="POST":
+    if request.method == "POST":
         try:
-            c=next((u for u in UNIDADES if u["slug"]==request.form.get("campus") and u.get("ug")),None)
-            if not c:raise ValueError("Campus inválido.")
-            ano=int(request.form.get("ano",2026));dec=lambda v:Decimal(str(v or "0").replace(".","").replace(",","."));o=Orcamento.query.filter_by(ug=str(c["ug"]),gestao=str(c["gestao"]),ano=ano).first()
-            if not o:o=Orcamento(ug=str(c["ug"]),gestao=str(c["gestao"]),ano=ano);db.session.add(o)
-            o.dotacao_inicial=dec(request.form.get("dotacao_inicial"));o.dotacao_atualizada=dec(request.form.get("dotacao_atualizada"));o.saldo_rp_inicial=dec(request.form.get("saldo_rp_inicial"));o.observacao=request.form.get("observacao");db.session.commit();return jsonify({"ok":True})
-        except Exception as e:db.session.rollback();return jsonify({"erro":str(e)}),400
-    return render_template("orcamento/form.html",unidades=UNIDADES)
+            c = next((u for u in UNIDADES if u["slug"] == request.form.get("campus") and u.get("ug")), None)
+            if not c:
+                raise ValueError("Campus inválido.")
+            categoria = str(request.form.get("categoria") or "").strip()
+            if not categoria:
+                raise ValueError("Selecione uma Categoria (Ação).")
+            ano = int(request.form.get("ano", 2026))
+            raw_valor = str(request.form.get("valor") or "").strip()
+            if not raw_valor:
+                raise ValueError("Informe o valor do orçamento.")
+            dec = lambda v: Decimal(str(v or "").replace(".", "").replace(",", "."))
+            valor = dec(raw_valor)
+            if valor < 0:
+                raise ValueError("O valor do orçamento não pode ser negativo.")
+            raw_rp = str(request.form.get("saldo_rp_inicial") or "").strip()
+            rp = dec(raw_rp) if raw_rp else None
+            if rp is not None and rp < 0:
+                raise ValueError("O saldo inicial de RP não pode ser negativo.")
+
+            o = Orcamento.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano, categoria=categoria).first()
+            if not o:
+                o = Orcamento(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano, categoria=categoria)
+                db.session.add(o)
+            o.valor = valor
+            o.saldo_rp_inicial = rp
+            # Mantém compatibilidade com telas antigas que consultem a dotação.
+            o.dotacao_inicial = valor
+            o.dotacao_atualizada = valor
+            db.session.commit()
+            return jsonify({"ok": True, "categoria": categoria, "valor": float(valor), "saldo_rp_inicial": float(rp) if rp is not None else None})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"erro": str(e)}), 400
+    return render_template("orcamento/form.html", unidades=UNIDADES)
+

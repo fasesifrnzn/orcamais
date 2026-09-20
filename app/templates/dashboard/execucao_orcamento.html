@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Execução do orçamento 2026 — ORÇA+{% endblock %}
+{% block content %}
+<section class="page-header">
+  <h1>Execução do orçamento 2026</h1>
+  <p>Visão gerencial por categoria, com empenhado, liquidado e pago comparados ao orçamento anual informado.</p>
+</section>
+<section class="toolbar">
+  <div class="field"><label>Campus</label><select id="execCampus">{% for u in unidades if u.ug %}<option value="{{u.slug}}" {% if u.slug=='natal-zona-norte' %}selected{% endif %}>{{u.nome}}</option>{% endfor %}</select></div>
+  <div class="field"><label>Ano</label><select id="execAno"><option selected>2026</option></select></div>
+  <div class="actions"><button class="button" id="btnAtualizar">Atualizar</button></div>
+</section>
+
+<section class="card" id="execStatus">Carregando...</section>
+<section class="cards-grid cards-grid-6" id="execGlobalCards"></section>
+
+<section class="card">
+  <div class="section-head">
+    <div><h2>Execução por ação orçamentária</h2><small>Clique na ação para listar os empenhos relacionados. O nome completo aparece ao passar o mouse.</small></div>
+  </div>
+  <div class="budget-table-wrap">
+    <table class="budget-table" id="execTable">
+      <thead><tr>
+        <th>Ação</th><th>Orçamento</th><th>Empenhado</th><th>% Emp.</th><th>Liquidado</th><th>% Liq.</th><th>Pago</th><th>% Pago</th><th>Saldo a empenhar</th>
+      </tr></thead>
+      <tbody><tr><td colspan="9">Carregando...</td></tr></tbody>
+      <tfoot></tfoot>
+    </table>
+  </div>
+</section>
+
+<section class="card note-card">
+  <strong>Critério da visão</strong>
+  <p id="execObservation"></p>
+  <p class="note">“Saldo a empenhar” só é calculado para categorias com orçamento anual informado. Para as demais, o ORÇA+ mostra a execução sem inferir uma dotação que não foi cadastrada.</p>
+</section>
+<div id="execEmpenhosModal" class="modal hidden"><div class="modal-box"><div class="section-head"><div><h2 id="execEmpenhosTitle">Empenhos da ação</h2><small id="execEmpenhosTotal"></small></div><button class="close" onclick="fecharEmpenhosAcao()">×</button></div><div class="table-wrapper action-detail-wrapper"><table class="compact-detail-table"><thead><tr><th>Empenho</th><th>Data</th><th>Fornecedor</th><th>Contrato</th><th>Natureza</th><th>Valor</th></tr></thead><tbody id="execEmpenhosBody"></tbody></table></div></div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+function moedaExec(v){return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:2}).format(Number(v||0))}
+function pctExec(v){return v==null?'—':Number(v).toFixed(2)+'%'}
+function escExec(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
+async function carregarExecucao(){
+  const campus=document.getElementById('execCampus').value, ano=document.getElementById('execAno').value;
+  const status=document.getElementById('execStatus'); status.textContent='Carregando execução...';
+  try{
+    const r=await fetch(`/api/execucao-orcamento?campus=${encodeURIComponent(campus)}&ano=${ano}`), d=await r.json();
+    if(!r.ok) throw Error(d.erro||'Erro ao carregar execução');
+    status.innerHTML=`<strong>${escExec(d.campus)}</strong> · corte: <strong>${escExec(d.data_corte)}</strong>`;
+    const g=d.globais;
+    document.getElementById('execGlobalCards').innerHTML=`
+      <div class="metric"><span>Orçamento anual informado</span><strong>${moedaExec(g.orcamento_conhecido)}</strong><small>${Number(g.quantidade_categorias_com_orcamento||0)} categoria(s) com dotação cadastrada</small></div>
+      <div class="metric"><span>Empenhado — categorias com orçamento</span><strong>${moedaExec(g.empenhado_nas_categorias_com_orcamento)}</strong></div>
+      <div class="metric"><span>Falta empenhar</span><strong>${moedaExec(g.falta_empenhar_nas_categorias_com_orcamento)}</strong></div>
+      <div class="metric"><span>Empenhado total identificado</span><strong>${moedaExec(g.empenhado_total_identificado)}</strong><small>todas as categorias</small></div>
+      <div class="metric"><span>Liquidado total identificado</span><strong>${moedaExec(g.liquidado_total_identificado)}</strong></div>
+      <div class="metric"><span>Pago total identificado</span><strong>${moedaExec(g.pago_total_identificado)}</strong></div>`;
+    const tbody=document.querySelector('#execTable tbody');
+    tbody.innerHTML=d.categorias.map(x=>`<tr>
+      <td class="cat-name"><button class="table-link action-link" title="${escExec(x.categoria)}" data-categoria="${escExec(x.categoria)}">${escExec(x.acao_curta||x.categoria)}</button></td>
+      <td>${x.orcamento==null?'—':moedaExec(x.orcamento)}</td>
+      <td>${moedaExec(x.empenhado)}</td><td class="percent">${pctExec(x.perc_empenhado)}</td>
+      <td>${moedaExec(x.liquidado)}</td><td class="percent">${pctExec(x.perc_liquidado)}</td>
+      <td>${moedaExec(x.pago)}</td><td class="percent">${pctExec(x.perc_pago)}</td>
+      <td>${x.saldo_empenhar==null?'—':`<strong>${moedaExec(x.saldo_empenhar)}</strong>`}</td>
+    </tr>`).join('');
+    tbody.insertAdjacentHTML('beforeend',`<tr class="total-row"><td>TOTAL</td><td><strong>${moedaExec(g.orcamento_conhecido)}</strong></td><td><strong>${moedaExec(g.empenhado_total_identificado)}</strong></td><td>—</td><td><strong>${moedaExec(g.liquidado_total_identificado)}</strong></td><td>—</td><td><strong>${moedaExec(g.pago_total_identificado)}</strong></td><td>—</td><td><strong>${moedaExec(g.falta_empenhar_nas_categorias_com_orcamento)}</strong><small class="total-note">nas categorias com orçamento</small></td></tr>`);
+    document.getElementById('execObservation').textContent=d.observacao;
+  }catch(e){status.innerHTML=`<strong class="error">Erro:</strong> ${escExec(e.message)}`}
+}
+async function abrirEmpenhosAcao(categoria){
+  const campus=document.getElementById('execCampus').value, ano=document.getElementById('execAno').value;
+  const modal=document.getElementById('execEmpenhosModal'), body=document.getElementById('execEmpenhosBody');
+  modal.classList.remove('hidden'); body.innerHTML='<tr><td colspan="6">Carregando...</td></tr>';
+  try{
+    const r=await fetch(`/api/execucao-orcamento/empenhos?campus=${encodeURIComponent(campus)}&ano=${ano}&categoria=${encodeURIComponent(categoria)}`), d=await r.json();
+    if(!r.ok) throw Error(d.erro||'Erro ao carregar empenhos');
+    document.getElementById('execEmpenhosTitle').textContent=d.categoria_curta||d.categoria;
+    document.getElementById('execEmpenhosTitle').title=d.categoria;
+    document.getElementById('execEmpenhosTotal').textContent=`${d.empenhos.length} empenho(s) · total ${moedaExec(d.total)}`;
+    body.innerHTML=d.empenhos.length?d.empenhos.map(x=>`<tr><td>${escExec(x.empenho)}</td><td>${escExec(x.data)}</td><td>${escExec(x.fornecedor)}</td><td>${escExec(x.contrato||'—')}</td><td>${escExec(x.natureza)}</td><td>${moedaExec(x.valor)}</td></tr>`).join(''):'<tr><td colspan="6">Nenhum empenho encontrado.</td></tr>';
+  }catch(e){body.innerHTML=`<tr><td colspan="6" class="error">${escExec(e.message)}</td></tr>`}
+}
+function fecharEmpenhosAcao(){document.getElementById('execEmpenhosModal').classList.add('hidden')}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  document.getElementById('btnAtualizar').addEventListener('click',carregarExecucao);
+  document.getElementById('execCampus').addEventListener('change',carregarExecucao);
+  document.getElementById('execTable').addEventListener('click',e=>{
+    const btn=e.target.closest('.action-link');
+    if(btn){ e.preventDefault(); abrirEmpenhosAcao(btn.dataset.categoria || ''); }
+  });
+  document.getElementById('execEmpenhosModal').addEventListener('click',e=>{ if(e.target.id==='execEmpenhosModal') fecharEmpenhosAcao(); });
+  carregarExecucao();
+});
+</script>
+{% endblock %}

@@ -6,6 +6,44 @@ from app import db
 def ensure_schema():
     """Cria tabelas novas e acrescenta colunas novas sem apagar dados existentes."""
     db.create_all()
+
+    # Evolução do cadastro de orçamento: uma dotação passa a ser registrada
+    # por campus + categoria/ação + ano. O saldo inicial de RP é opcional.
+    inspector_orc = inspect(db.engine)
+    if inspector_orc.has_table("orcamentos"):
+        orc_cols = {c["name"]: c for c in inspector_orc.get_columns("orcamentos")}
+        with db.engine.begin() as conn:
+            additions_orc = {
+                "categoria": "VARCHAR(400) NULL",
+                "valor": "DECIMAL(18,2) NULL",
+            }
+            for name, definition in additions_orc.items():
+                if name not in orc_cols:
+                    conn.execute(text(f"ALTER TABLE orcamentos ADD COLUMN {name} {definition}"))
+            # Migração segura de bases antigas: o valor da dotação atualizada
+            # vira o valor da categoria genérica, apenas para preservar o dado.
+            conn.execute(text("UPDATE orcamentos SET categoria = COALESCE(NULLIF(categoria,''),'Não categorizado'), valor = COALESCE(valor,dotacao_atualizada,dotacao_inicial,0)"))
+            # Permite mais de uma categoria no mesmo campus/ano.
+            uniques = inspect(db.engine).get_unique_constraints("orcamentos")
+            for u in uniques:
+                if u.get("name") == "uq_orcamento_ug_gestao_ano":
+                    try:
+                        conn.execute(text("ALTER TABLE orcamentos DROP INDEX uq_orcamento_ug_gestao_ano"))
+                    except Exception:
+                        pass
+            try:
+                conn.execute(text("ALTER TABLE orcamentos MODIFY COLUMN categoria VARCHAR(400) NOT NULL"))
+                conn.execute(text("ALTER TABLE orcamentos MODIFY COLUMN valor DECIMAL(18,2) NOT NULL DEFAULT 0"))
+                conn.execute(text("ALTER TABLE orcamentos MODIFY COLUMN saldo_rp_inicial DECIMAL(18,2) NULL"))
+            except Exception:
+                pass
+            indexes = inspect(db.engine).get_indexes("orcamentos")
+            uniques2 = inspect(db.engine).get_unique_constraints("orcamentos")
+            if not any(i.get("name") == "uq_orcamento_ug_gestao_ano_categoria" for i in indexes) and not any(u.get("name") == "uq_orcamento_ug_gestao_ano_categoria" for u in uniques2):
+                try:
+                    conn.execute(text("CREATE UNIQUE INDEX uq_orcamento_ug_gestao_ano_categoria ON orcamentos (ug, gestao, ano, categoria)"))
+                except Exception:
+                    pass
     inspector = inspect(db.engine)
     cols = {c["name"] for c in inspector.get_columns("documentos")}
     additions = {

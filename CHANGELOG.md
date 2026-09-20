@@ -1,3 +1,20 @@
+# ORÇA+ — Changelog
+
+## 0.5.16
+- Nova página **Pagamentos por fornecedor** (`/fornecedores`).
+- Distribuição mês a mês dos pagamentos de 2026 por fornecedor.
+- Total pago, média mensal até o último mês com pagamento importado e estimativa do restante do exercício.
+- Exibição do valor vigente dos empenhos de 2026, saldo de empenho e necessidade estimada de novo empenho.
+- RP pago permanece separado; o saldo de RP por fornecedor não é inventado: a API do Portal usada pelo ORÇA+ não fornece esse saldo no mesmo conjunto de dados.
+- Navegação direta para a nova página e detalhamento dos empenhos de cada fornecedor.
+
+# ORÇA+ 0.5.15.11
+
+- **Intervalo de importação estrito:** todas as fases consultam somente as datas entre `inicio` e `fim` informados na tela.
+- Eliminada a expansão automática da Fase 1 até a data atual.
+- A barra de progresso e a mensagem de data agora correspondem exatamente ao período solicitado.
+- Mantida a trava de persistência para impedir gravação de documentos fora do intervalo.
+
 ## 0.5.15.10
 - Detecta divergência material entre `valorTotal` e `quantidade × valorUnitario` no histórico de empenhos.
 - Mantém o `raw_json` exatamente como retornado pela API, mas usa o valor aproximado calculado na execução quando a divergência é material e sinaliza o empenho para conferência manual.
@@ -132,3 +149,46 @@
 - Empenhado mensal passa a ser calculado pelos movimentos do histórico: INCLUSAO/REFORCO somam e operações de anulação/redução/cancelamento/estorno subtraem.
 - Dias da fase 1 já importados sem histórico de empenho deixam de ser considerados completos e podem ser reprocessados.
 - Mantida a descoberta por data da API: um empenho alterado posteriormente pode ser descoberto em uma data posterior, mas seu histórico completo recompõe os movimentos anteriores.
+
+
+## 0.5.17
+- Fechamento mensal com conferência API × Portal.
+- Quando houver divergência, o valor consolidado do Portal prevalece no dashboard.
+- Valores API e Portal permanecem armazenados separadamente em `conferencias_portal`.
+- Nova rota `/api/validacao-portal` e botão **Validar × Portal**.
+- Modo de homologação usa o snapshot conhecido em `config/portal_referencia_2026.json`.
+- Modo live pode ser ativado com `PORTAL_CONSOLIDADO_MODE=live` e `PORTAL_CONSOLIDADO_URL`.
+- Meses sem referência Portal não são tratados como zero e permanecem pela API.
+- Meses parciais não são comparados com o consolidado mensal integral.
+
+
+## 0.5.18
+- Página Pagamentos por fornecedor destacada no menu e com tabela mensal completa.
+- Incluído bloco inicial de fechamento global: orçamento atualizado, orçamento empenhado, falta empenhar, liquidado, pago e RP pago.
+- Cálculo global de falta empenhar = dotação atualizada - empenhado fechado pelo ORÇA+.
+- Mantida a separação entre visão global do orçamento e análise por fornecedor.
+
+## 0.5.19
+- Nova página `/execucao-orcamento` com visão gerencial por categoria.
+- Cards iniciais com orçamento conhecido, empenhado, falta empenhar, liquidado e pago.
+- Tabela compacta sem rolagem horizontal, comparando orçamento anual, empenhado, liquidado e pago.
+- Base de referência 2026 até 15/09/2026 conforme valores de homologação fornecidos.
+
+## 0.5.20
+- Cadastro de orçamento por Campus + Categoria (Ação) + Ano + Valor.
+- Saldo inicial de Restos a Pagar passou a ser opcional.
+- Coluna Orçamento da página Execução passou a vir exclusivamente dos cadastros por ação.
+- Execução por ação usa o orçamento cadastrado para calcular percentual e saldo a empenhar.
+- Lista de ações carregada em listbox a partir das ações importadas para o campus/ano.
+
+## 0.5.21
+- Ação clicável na Execução lista os empenhos relacionados.
+- Contagem de categorias com dotação dinâmica.
+- Tabela de fornecedores compactada para caber sem rolagem horizontal.
+- Campos de Categoria e Valor do orçamento ajustados à largura disponível.
+- Nomes longos de ações exibem versão curta nas tabelas, preservando o nome completo no title.
+
+## 0.5.22
+- Corrige clique na ação da página Execução: usa data-categoria + event delegation, evitando quebra do atributo onclick quando a ação contém aspas.
+- Clique na ação abre o modal e consulta /api/execucao-orcamento/empenhos.
+- Clique fora do modal fecha o detalhamento.

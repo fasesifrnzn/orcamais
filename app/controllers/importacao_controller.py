@@ -254,6 +254,18 @@ def diagnostico_empenho():
         return jsonify({"erro": str(exc)}), 500
 
 
+
+@importacao_bp.get("/api/validacao-portal")
+def validacao_portal():
+    try:
+        campus = selecionar_campus()
+        _, _, di, df = datas()
+        from app.services.portal_consolidado_service import PortalConsolidadoService
+        return jsonify(PortalConsolidadoService(campus["ug"], campus["gestao"]).conferir(di, df))
+    except Exception as exc:
+        db.session.rollback()
+        return jsonify({"erro": str(exc)}), 500
+
 @importacao_bp.get("/api/auditoria-periodo")
 def auditoria_periodo():
     """Auditoria somente leitura: API x MySQL, dia a dia, nas três fases."""

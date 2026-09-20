@@ -1,4 +1,84 @@
-{% extends "base.html" %}{% block title %}ORÇA+ — Orçamento{% endblock %}{% block content %}
-<section class="page-header"><h1>Cadastro do orçamento</h1><p>Cadastre a dotação anual e o saldo inicial de Restos a Pagar.</p></section>
-<form class="card form-grid" id="formOrcamento"><div class="field"><label>Campus</label><select name="campus">{% for u in unidades if u.ug %}<option value="{{u.slug}}">{{u.nome}}</option>{% endfor %}</select></div><div class="field"><label>Ano</label><input name="ano" value="2026"></div><div class="field"><label>Dotação inicial</label><input name="dotacao_inicial" placeholder="0,00"></div><div class="field"><label>Dotação atualizada</label><input name="dotacao_atualizada" placeholder="0,00"></div><div class="field"><label>Saldo inicial de Restos a Pagar</label><input name="saldo_rp_inicial" placeholder="0,00"></div><div class="field full"><label>Observação</label><textarea name="observacao"></textarea></div><div class="actions full"><button class="button importar-btn" type="submit">Salvar orçamento</button><a class="button secondary" href="/">Voltar</a></div></form><section class="card" id="resultado"></section>
-<script>document.getElementById('formOrcamento').addEventListener('submit',async e=>{e.preventDefault();const r=await fetch('/orcamento',{method:'POST',body:new FormData(e.target)});const d=await r.json();document.getElementById('resultado').innerHTML=d.ok?'<strong>Orçamento salvo.</strong>':('<strong>Erro:</strong> '+d.erro)})</script>{% endblock %}
+{% extends "base.html" %}
+{% block title %}ORÇA+ — Cadastro de orçamento{% endblock %}
+{% block content %}
+<section class="page-header">
+  <h1>Cadastro de orçamento</h1>
+  <p>Cadastre o orçamento anual por Campus e Categoria (Ação).</p>
+</section>
+
+<form class="card form-grid" id="formOrcamento">
+  <div class="field">
+    <label>Campus</label>
+    <select name="campus" id="orcCampus">
+      {% for u in unidades if u.ug %}<option value="{{u.slug}}" {% if u.slug=='natal-zona-norte' %}selected{% endif %}>{{u.nome}}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label>Categoria (Ação)</label>
+    <select class="full-width-control" name="categoria" id="orcCategoria" required>
+      <option value="">Carregando ações...</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>Ano</label>
+    <input name="ano" id="orcAno" type="number" min="2000" max="2100" value="2026" required>
+  </div>
+  <div class="field">
+    <label>Valor do orçamento</label>
+    <input class="full-width-control" name="valor" inputmode="decimal" placeholder="0,00" required>
+  </div>
+  <div class="field">
+    <label>Saldo inicial de Restos a Pagar <small>(opcional)</small></label>
+    <input name="saldo_rp_inicial" inputmode="decimal" placeholder="0,00">
+  </div>
+  <div class="actions full">
+    <button class="button importar-btn" type="submit">Salvar orçamento</button>
+    <a class="button secondary" href="/execucao-orcamento">Ver execução</a>
+  </div>
+</form>
+
+<section class="card" id="resultado"></section>
+
+<section class="card">
+  <div class="section-head"><div><h2>Orçamentos cadastrados</h2><small>O valor desta lista é exatamente o que alimenta a coluna “Orçamento” da página Execução.</small></div></div>
+  <div class="budget-table-wrap">
+    <table class="budget-table" id="listaOrcamentos">
+      <thead><tr><th>Categoria</th><th>Valor</th><th>Saldo inicial RP</th></tr></thead>
+      <tbody><tr><td colspan="3">Carregando...</td></tr></tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+function moedaOrc(v){return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(v||0))}
+function escOrc(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
+async function carregarAcoes(){
+  const campus=document.getElementById('orcCampus').value, ano=document.getElementById('orcAno').value;
+  const sel=document.getElementById('orcCategoria');
+  sel.innerHTML='<option value="">Carregando ações...</option>';
+  try{
+    const r=await fetch(`/api/orcamento-acoes?campus=${encodeURIComponent(campus)}&ano=${ano}`), d=await r.json();
+    if(!r.ok) throw Error(d.erro||'Erro ao carregar ações');
+    sel.innerHTML=d.length ? '<option value="">Selecione...</option>'+d.map(x=>`<option value="${escOrc(x)}">${escOrc(x)}</option>`).join('') : '<option value="">Nenhuma ação importada para este ano</option>';
+    carregarLista();
+  }catch(e){sel.innerHTML='<option value="">Erro ao carregar ações</option>'}
+}
+async function carregarLista(){
+  const campus=document.getElementById('orcCampus').value, ano=document.getElementById('orcAno').value;
+  const r=await fetch(`/api/orcamento?campus=${encodeURIComponent(campus)}&ano=${ano}`), d=await r.json();
+  const tbody=document.querySelector('#listaOrcamentos tbody');
+  if(!d || !d.categorias || !d.categorias.length){tbody.innerHTML='<tr><td colspan="3">Nenhum orçamento cadastrado.</td></tr>';return}
+  tbody.innerHTML=d.categorias.map(x=>`<tr><td>${escOrc(x.categoria)}</td><td><strong>${moedaOrc(x.valor)}</strong></td><td>${x.saldo_rp_inicial==null?'—':moedaOrc(x.saldo_rp_inicial)}</td></tr>`).join('');
+}
+document.getElementById('formOrcamento').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const r=await fetch('/orcamento',{method:'POST',body:new FormData(e.target)}),d=await r.json();
+  document.getElementById('resultado').innerHTML=d.ok?`<strong>Orçamento salvo.</strong> ${escOrc(d.categoria)} · ${moedaOrc(d.valor)}`:`<strong class="error">Erro:</strong> ${escOrc(d.erro)}`;
+  if(d.ok) carregarLista();
+});
+document.getElementById('orcCampus').addEventListener('change',carregarAcoes);
+document.getElementById('orcAno').addEventListener('change',carregarAcoes);
+document.addEventListener('DOMContentLoaded',carregarAcoes);
+</script>
+{% endblock %}

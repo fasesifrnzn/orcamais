@@ -4,5 +4,6 @@ from app.models.importacao import Importacao
 from app.models.dia_importado import DiaImportado
 from app.models.orcamento import Orcamento
 from app.models.empenho_movimento import EmpenhoMovimento
+from app.models.conferencia_portal import ConferenciaPortal
 
-__all__ = ["Documento", "EmpenhoImpactado", "Importacao", "DiaImportado", "Orcamento", "EmpenhoMovimento"]
+__all__ = ["Documento", "EmpenhoImpactado", "Importacao", "DiaImportado", "Orcamento", "EmpenhoMovimento", "ConferenciaPortal"]

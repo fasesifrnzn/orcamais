@@ -1,0 +1,17 @@
+{
+  "158368": {
+    "fonte": "Portal da Transparência",
+    "periodo_referencia": "01/01/2026 a 30/09/2026",
+    "meses": {
+      "2026-01": {"empenhado": 3000.00, "liquidado": 985.45, "pago_2026": 409.77, "rp_pago": 84581.26},
+      "2026-02": {"empenhado": 52999.77, "liquidado": 935.22, "pago_2026": 1510.90, "rp_pago": 272507.64},
+      "2026-03": {"empenhado": 571301.96, "liquidado": 29842.15, "pago_2026": 15325.00, "rp_pago": 391312.71},
+      "2026-04": {"empenhado": 129182.82, "liquidado": 57082.88, "pago_2026": 65798.80, "rp_pago": 107062.45},
+      "2026-05": {"empenhado": 253129.88, "liquidado": 89817.63, "pago_2026": 81727.20, "rp_pago": 28523.40},
+      "2026-06": {"empenhado": 262434.86, "liquidado": 168655.55, "pago_2026": 89445.64, "rp_pago": 94611.47},
+      "2026-07": {"empenhado": 634140.18, "liquidado": 114236.86, "pago_2026": 206974.97, "rp_pago": 86021.19},
+      "2026-08": {"empenhado": 147236.27, "liquidado": 232551.13, "pago_2026": 207605.01, "rp_pago": 49209.32},
+      "2026-09": {"empenhado": 64464.39, "liquidado": 116034.68, "pago_2026": 92855.52, "rp_pago": 16229.76}
+    }
+  }
+}

@@ -7,6 +7,7 @@ from decimal import Decimal
 from app import db
 from app.models import Documento, EmpenhoImpactado, Importacao, DiaImportado, EmpenhoMovimento
 from app.services.portal_transparencia_service import PortalTransparenciaService
+from app.services.portal_consolidado_service import PortalConsolidadoService
 
 FASE_EMPENHO = 1
 FASE_LIQUIDACAO = 2
@@ -516,9 +517,8 @@ class ExecucaoService:
 
         if fase == FASE_EMPENHO:
             # Os movimentos de histórico podem ter datas diferentes da data de
-            # emissão do NE. A descoberta da fase 1 percorre inicio..hoje; por
-            # isso, quando o usuário pede reprocessamento dos empenhos,
-            # reconstruímos todos os movimentos dessa UG/Gestão.
+            # emissão do NE. Ainda assim, a descoberta dos empenhos respeita
+            # estritamente o intervalo solicitado pelo usuário.
             db.session.query(EmpenhoMovimento).filter(
                 EmpenhoMovimento.ug == ug,
                 EmpenhoMovimento.gestao == gestao,
@@ -562,11 +562,9 @@ class ExecucaoService:
     def importar_incremental(self, inicio: date, fim: date, forcar=False, progress_callback=None, fase_somente=None):
         """Importa por dia/fase com retomada segura.
 
-        A fase 1 possui uma janela de descoberta independente da janela
-        contábil: consulta a listagem desde o início solicitado até a data
-        atual, mas os movimentos só entram no resumo quando suas datas de
-        operação pertencem ao período solicitado. Isso recupera NEs alterados
-        depois da data original de inclusão sem contaminar os meses.
+        Todas as fases respeitam estritamente o intervalo solicitado.
+        Nenhuma chamada à listagem da API é feita para datas anteriores ao
+        início ou posteriores ao fim informado pelo usuário.
 
         Um dia só é considerado concluído para fins de skip quando há
         evidência de documentos gravados no banco.
@@ -579,19 +577,12 @@ class ExecucaoService:
         db.session.commit()
 
         resultado = {1: {"documentos": 0, "impactos": 0}, 2: {"documentos": 0, "impactos": 0}, 3: {"documentos": 0, "impactos": 0}}
-        # A listagem da fase 1 pode apresentar um NE pela data da última
-        # alteração. Por isso a descoberta dos empenhos vai até a data atual,
-        # enquanto a competência contábil continua limitada ao período pedido.
-        hoje = date.today()
-        fim_descoberta = max(fim, hoje)
-        dias_contabeis = (fim - inicio).days + 1
-        dias_fase1 = (fim_descoberta - inicio).days + 1
-        if fase_somente is None:
-            total_etapas = max(1, dias_fase1 + dias_contabeis * 2)
-        elif int(fase_somente) == FASE_EMPENHO:
-            total_etapas = max(1, dias_fase1)
-        else:
-            total_etapas = max(1, dias_contabeis)
+        # O intervalo informado pelo usuário é a única janela de processamento.
+        # Não expandir até hoje: além de confundir a interface, isso fazia uma
+        # reprocessamento de 10/03..10/03 continuar consultando 11/03, 12/03...
+        # e assim por diante.
+        dias_periodo = (fim - inicio).days + 1
+        total_etapas = max(1, dias_periodo)
         etapas_concluidas = 0
         total_docs = 0
         total_impactos = 0
@@ -606,7 +597,7 @@ class ExecucaoService:
 
         for fase in fases:
             atual = inicio
-            limite = fim_descoberta if fase == FASE_EMPENHO else fim
+            limite = fim
             while atual <= limite:
                 dia_registro = DiaImportado.query.filter_by(
                     ug=str(self.portal.ug), gestao=str(self.portal.gestao),
@@ -635,10 +626,8 @@ class ExecucaoService:
                         if documento is None:
                             continue
 
-                        # A fase 1 pode consultar uma janela técnica até hoje para
-                        # descobrir NEs alterados posteriormente. Entretanto, somente
-                        # NEs cuja data de emissão pertence ao intervalo solicitado
-                        # são persistidos. Assim a descoberta não contamina o período.
+                        # Segurança adicional: mesmo que algum adaptador futuro
+                        # retorne documento fora do intervalo, ele não será gravado.
                         if fase == FASE_EMPENHO and (
                             documento.data_emissao is None
                             or documento.data_emissao < inicio
@@ -699,6 +688,19 @@ class ExecucaoService:
         registro.status = "concluida"
         registro.ultimo_dia_processado = fim
         db.session.commit()
+
+        # Fechamento: confronta o detalhamento da API com o consolidado do Portal.
+        # Quando houver divergência, o valor do Portal fica como valor final,
+        # preservando os dois lados na tabela de conferência.
+        try:
+            consolidado = PortalConsolidadoService(self.portal.ug, self.portal.gestao)
+            resultado["conferencia_portal"] = consolidado.conferir(inicio, fim)
+        except Exception as exc:           
+            # A falha da conferência não invalida os dados detalhados já importados.
+            resultado["conferencia_portal"] = {"erro": str(exc)}
+            registro.erro = f"Conferência Portal: {exc}"
+            db.session.commit()
+
         if progress_callback:
             progress_callback(
                 progresso=100, mensagem="Importação concluída",
@@ -792,4 +794,27 @@ class ExecucaoService:
                 EmpenhoMovimento.data_operacao <= fim,
                 EmpenhoMovimento.divergente.is_(True),
             ).count()
+
+        # Se já existe uma conferência Portal para o mês, ela passa a ser a
+        # fonte do fechamento exibido no dashboard. Os valores calculados pela
+        # API continuam armazenados em conferencias_portal para auditoria.
+        from app.models import ConferenciaPortal
+        fechamentos = ConferenciaPortal.query.filter_by(
+            ug=str(self.portal.ug), gestao=str(self.portal.gestao)
+        ).all()
+        for f in fechamentos:
+            resumo[f.mes] = {
+                "Empenhado": float(f.empenhado_final or 0),
+                "Liquidado": float(f.liquidado_final or 0),
+                "Pago 2026": float(f.pago_final or 0),
+                "RP Pago": float(f.rp_final or 0),
+                "origem": {
+                    "Empenhado": f.origem_empenhado,
+                    "Liquidado": f.origem_liquidado,
+                    "Pago 2026": f.origem_pago,
+                    "RP Pago": f.origem_rp,
+                },
+                "portal_divergente": any(x == "PORTAL" for x in (f.origem_empenhado, f.origem_liquidado, f.origem_pago, f.origem_rp)),
+                "divergencias": resumo.get(f.mes, {}).get("divergencias", 0),
+            }
         return dict(sorted(resumo.items()))
