@@ -1,12 +1,13 @@
 import json
 from decimal import Decimal
 from datetime import date, datetime
+from types import SimpleNamespace
 import calendar
 import re
 from flask import Blueprint, jsonify, render_template, request
 from sqlalchemy import func
 from app import db
-from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento
+from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal
 from app.services.execucao_service import ExecucaoService
 
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -39,6 +40,184 @@ def simplificar_acao(texto, limite=32):
 
 def periodo_mes(mes):
     ano,m=map(int,mes.split("-")); return date(ano,m,1),date(ano,m,calendar.monthrange(ano,m)[1])
+
+def _execucao_rows_por_periodo(ug, gestao, inicio_mes, fim_mes):
+    """Retorna a única base de execução usada por todas as telas.
+
+    Primeiro usa ``execucao_portal_mensal``. Quando essa tabela ainda não
+    contém fechamento utilizável (bases importadas antes da criação da tabela
+    ou cargas incompletas), recompõe o fechamento com as mesmas regras usadas
+    pelo ``ExecucaoService.resumo``: movimentos de empenho e impactos de
+    liquidação/pagamento. O fallback é apenas de leitura; não grava dados.
+
+    O ponto importante é que NENHUMA tela pode escolher uma fonte diferente.
+    """
+    ug = str(ug)
+    gestao = str(gestao)
+    inicio_mes = str(inicio_mes)
+    fim_mes = str(fim_mes)
+
+    meses = []
+    ano, mes = map(int, inicio_mes.split('-'))
+    fim_ano, fim_num = map(int, fim_mes.split('-'))
+    while (ano, mes) <= (fim_ano, fim_num):
+        meses.append(f"{ano:04d}-{mes:02d}")
+        mes += 1
+        if mes == 13:
+            mes = 1
+            ano += 1
+
+    q = ExecucaoPortalMensal.query.filter(
+        ExecucaoPortalMensal.ug == ug,
+        ExecucaoPortalMensal.mes >= inicio_mes,
+        ExecucaoPortalMensal.mes <= fim_mes,
+    )
+
+    def soma_significativa(rows):
+        return sum(
+            abs(Decimal(r.empenhado or 0)) + abs(Decimal(r.liquidado or 0))
+            + abs(Decimal(r.pago or 0)) + abs(Decimal(r.rp_pago or 0))
+            for r in rows
+        )
+
+    rows = []
+    for competencia in meses:
+        todos = q.filter(ExecucaoPortalMensal.mes == competencia).all()
+        exatos = [r for r in todos if str(r.gestao or '').strip() == gestao]
+        if exatos and soma_significativa(exatos) > Decimal('0.00'):
+            rows.extend(exatos)
+            continue
+
+        legados = [r for r in todos if not str(r.gestao or '').strip()]
+        if legados and soma_significativa(legados) > Decimal('0.00'):
+            rows.extend(legados)
+            continue
+
+        grupos = {}
+        for r in todos:
+            g = str(r.gestao or '').strip()
+            if not g or g == gestao:
+                continue
+            grupos.setdefault(g, []).append(r)
+        candidatos = [(g, rs) for g, rs in grupos.items() if soma_significativa(rs) > Decimal('0.00')]
+        if len(candidatos) == 1:
+            rows.extend(candidatos[0][1])
+        elif exatos:
+            rows.extend(exatos)
+        elif legados:
+            rows.extend(legados)
+
+    # Se houver fechamento oficial utilizável, ele é a fonte canônica.
+    if rows and soma_significativa(rows) > Decimal('0.00'):
+        return rows
+
+    # Fallback compatível com o resumo do dashboard para bases antigas.
+    try:
+        inicio = date(*map(int, inicio_mes.split('-')), 1)
+        ano_f, mes_f = map(int, fim_mes.split('-'))
+        fim = date(ano_f, mes_f, calendar.monthrange(ano_f, mes_f)[1])
+    except Exception:
+        return rows
+
+    # Mapa dos NEs do exercício, para atribuir cada movimento/impacto à ação.
+    empenhos = Documento.query.filter(
+        Documento.ug == ug,
+        Documento.gestao == gestao,
+        Documento.fase == FASE_EMPENHO,
+    ).all()
+    por_codigo = {str(d.codigo): d for d in empenhos if d.codigo}
+    por_numero = {str(d.numero_documento): d for d in empenhos if d.numero_documento}
+
+    def localizar(codigo):
+        c = str(codigo or '')
+        return por_codigo.get(c) or por_numero.get(c)
+
+    acumulado = {}
+
+    def item(mes_ref, acao):
+        chave = (mes_ref, str(acao or 'Não informado').strip() or 'Não informado')
+        if chave not in acumulado:
+            acumulado[chave] = {
+                'empenhado': Decimal('0'), 'liquidado': Decimal('0'),
+                'pago': Decimal('0'), 'rp_pago': Decimal('0')
+            }
+        return acumulado[chave]
+
+    movimentos = EmpenhoMovimento.query.filter(
+        EmpenhoMovimento.ug == ug,
+        EmpenhoMovimento.gestao == gestao,
+        EmpenhoMovimento.data_operacao >= inicio,
+        EmpenhoMovimento.data_operacao <= fim,
+    ).all()
+    for mov in movimentos:
+        emp = localizar(mov.empenho_codigo) or localizar(mov.numero_documento)
+        if not emp or not mov.data_operacao:
+            continue
+        op = str(mov.operacao or '').upper()
+        if op in ('INCLUSAO', 'EMISSAO', 'REFORCO', 'INCLUSAO/REFORCO') or 'REFORCO' in op:
+            sinal = Decimal('1')
+        elif any(t in op for t in ('ANUL', 'CANCEL', 'ESTORNO', 'REDUCAO', 'REDUÇÃO')):
+            sinal = Decimal('-1')
+        else:
+            continue
+        item(mov.data_operacao.strftime('%Y-%m'), emp.acao)['empenhado'] += Decimal(mov.valor or 0) * sinal
+
+    # Liquidações: o impacto identifica o NE; a ação vem do empenho.
+    docs_liq = Documento.query.filter(
+        Documento.ug == ug, Documento.gestao == gestao,
+        Documento.fase == FASE_LIQUIDACAO,
+        Documento.data_emissao >= inicio, Documento.data_emissao <= fim,
+    ).all()
+    for doc in docs_liq:
+        if not doc.data_emissao:
+            continue
+        for imp in doc.impactos:
+            emp = localizar(imp.empenho_codigo)
+            if emp:
+                item(doc.data_emissao.strftime('%Y-%m'), emp.acao)['liquidado'] += Decimal(imp.valor_liquidado or 0)
+
+    docs_pag = Documento.query.filter(
+        Documento.ug == ug, Documento.gestao == gestao,
+        Documento.fase == FASE_PAGAMENTO,
+        Documento.data_emissao >= inicio, Documento.data_emissao <= fim,
+    ).all()
+    for doc in docs_pag:
+        if not doc.data_emissao:
+            continue
+        for imp in doc.impactos:
+            emp = localizar(imp.empenho_codigo)
+            if emp:
+                ref = item(doc.data_emissao.strftime('%Y-%m'), emp.acao)
+                ref['pago'] += Decimal(imp.valor_pago or 0)
+                ref['rp_pago'] += Decimal(imp.valor_rp_pago or 0)
+
+    return [
+        SimpleNamespace(
+            ug=ug, gestao=gestao, mes=mes_ref, acao=acao,
+            empenhado=vals['empenhado'], liquidado=vals['liquidado'],
+            pago=vals['pago'], rp_pago=vals['rp_pago']
+        )
+        for (mes_ref, acao), vals in sorted(acumulado.items())
+    ]
+
+def periodo_query(ano=2026):
+    """Lê filtros de período do dashboard sem consultar fontes externas."""
+    ini_raw=request.args.get("inicio")
+    fim_raw=request.args.get("fim")
+    if not ini_raw and not fim_raw:
+        return date(ano,1,1), date(ano,12,31)
+    try:
+        def parse(v):
+            for fmt in ("%d/%m/%Y","%Y-%m-%d"):
+                try:return datetime.strptime(v,fmt).date()
+                except ValueError:pass
+            raise ValueError
+        ini=parse(ini_raw) if ini_raw else date(ano,1,1)
+        fim=parse(fim_raw) if fim_raw else date(ano,12,31)
+        if fim<ini: raise ValueError
+        return ini,fim
+    except ValueError:
+        raise ValueError("Período inválido. Use DD/MM/AAAA.")
 def impactos_por_empenho(ug, fase, ano, campo=None):
     """Agrupa impactos por NE usando o código resumido retornado pela API."""
     if campo is None:
@@ -68,6 +247,66 @@ def localizar_empenho(codigo):
     if emp:
         return emp
     return Documento.query.filter_by(numero_documento=codigo, fase=1).first()
+
+@dashboard_bp.get("/auditoria")
+def auditoria():
+    from flask import redirect
+    return redirect("/importacao")
+
+@dashboard_bp.get("/api/auditoria")
+def api_auditoria():
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    from app.models import Importacao, ConferenciaPortal
+    ug, gestao = str(c["ug"]), str(c["gestao"])
+    importacoes = Importacao.query.filter_by(ug=ug, gestao=gestao).order_by(Importacao.criado_em.desc()).limit(20).all()
+    conferencias = ConferenciaPortal.query.filter_by(ug=ug, gestao=gestao).order_by(ConferenciaPortal.consultado_em.desc()).limit(100).all()
+    divergencias = []
+    for x in conferencias:
+        diffs = {
+            "empenhado": float(x.empenhado_api or 0) - float(x.empenhado_portal or 0),
+            "liquidado": float(x.liquidado_api or 0) - float(x.liquidado_portal or 0),
+            "pago": float(x.pago_api or 0) - float(x.pago_portal or 0),
+            "rp": float(x.rp_api or 0) - float(x.rp_portal or 0),
+        }
+        if any(abs(v) > 0.01 for v in diffs.values()):
+            divergencias.append({
+                "id": x.id, "mes": x.mes, "status": x.status_verificacao or "PENDENTE",
+                "consultado_em": x.consultado_em.strftime("%d/%m/%Y %H:%M") if x.consultado_em else "—",
+                "dif": diffs,
+                "origens": {"empenhado": x.origem_empenhado, "liquidado": x.origem_liquidado, "pago": x.origem_pago, "rp": x.origem_rp},
+                "observacao": x.observacao_verificacao or "",
+            })
+    return jsonify({
+        "campus": c["nome"], "ug": ug, "gestao": gestao,
+        "importacoes": [{
+            "id": i.id, "inicio": i.inicio.strftime("%d/%m/%Y"), "fim": i.fim.strftime("%d/%m/%Y"),
+            "status": i.status, "documentos": i.documentos, "impactos": i.impactos,
+            "criado_em": i.criado_em.strftime("%d/%m/%Y %H:%M") if i.criado_em else "—",
+            "erro": i.erro or ""
+        } for i in importacoes],
+        "divergencias": divergencias,
+        "resumo": {
+            "importacoes": Importacao.query.filter_by(ug=ug, gestao=gestao).count(),
+            "divergencias_pendentes": sum(1 for d in divergencias if d["status"] == "PENDENTE"),
+            "divergencias_verificadas": sum(1 for d in divergencias if d["status"] == "VERIFICADA"),
+        }
+    })
+
+@dashboard_bp.post("/api/auditoria/divergencia/<int:divergencia_id>/status")
+def atualizar_status_divergencia(divergencia_id):
+    from datetime import datetime
+    from app.models import ConferenciaPortal
+    x = ConferenciaPortal.query.get_or_404(divergencia_id)
+    status = str((request.get_json(silent=True) or {}).get("status", "PENDENTE")).upper()
+    if status not in ("PENDENTE", "VERIFICADA"):
+        return jsonify({"erro": "Status inválido."}), 400
+    x.status_verificacao = status
+    x.verificado_em = datetime.utcnow() if status == "VERIFICADA" else None
+    x.observacao_verificacao = str((request.get_json(silent=True) or {}).get("observacao", "")).strip() or None
+    db.session.commit()
+    return jsonify({"ok": True, "id": x.id, "status": x.status_verificacao})
 
 @dashboard_bp.get("/")
 def index(): return render_template("dashboard/index.html",unidades=UNIDADES)
@@ -123,7 +362,61 @@ def diagnostico_api_tres_fases():
 
 @dashboard_bp.get("/api/fonte-atualizacao")
 def fonte_atualizacao():
-    return jsonify(FONTE_DADOS)
+    """Retorna a situação real da última importação do Portal.
+
+    As datas não podem ficar fixas em config/fonte_dados.json: depois de uma
+    nova importação elas precisam refletir o que efetivamente está persistido
+    no MySQL. A competência é obtida da tabela alimentada pelos Dados Abertos.
+    """
+    from app.models import Importacao, ExecucaoPortalMensal
+
+    c = campus_selecionado()
+    if not c:
+        return jsonify({
+            "fonte": "Portal da Transparência do Governo Federal",
+            "dados_atualizados_ate": "não informado",
+            "consultado_em": "—",
+            "status": "campus_invalido",
+        })
+
+    ug, gestao = str(c["ug"]), str(c["gestao"])
+    ultima_importacao = (
+        Importacao.query
+        .filter_by(ug=ug, gestao=gestao, status="concluida")
+        .order_by(Importacao.atualizado_em.desc())
+        .first()
+    )
+
+    ultima_competencia = (
+        ExecucaoPortalMensal.query
+        .filter_by(ug=ug, gestao=gestao)
+        .order_by(ExecucaoPortalMensal.mes.desc())
+        .first()
+    )
+
+    if ultima_competencia and ultima_competencia.mes:
+        try:
+            ano, mes = ultima_competencia.mes.split("-")
+            dados_ate = f"{mes}/{ano}"
+        except ValueError:
+            dados_ate = ultima_competencia.mes
+    elif ultima_importacao and ultima_importacao.ultimo_dia_processado:
+        dados_ate = ultima_importacao.ultimo_dia_processado.strftime("%m/%Y")
+    else:
+        dados_ate = "não informado"
+
+    consultado = "—"
+    if ultima_importacao and ultima_importacao.atualizado_em:
+        consultado = ultima_importacao.atualizado_em.strftime("%d/%m/%Y %H:%M")
+
+    return jsonify({
+        "fonte": "Portal da Transparência do Governo Federal",
+        "dados_atualizados_ate": dados_ate,
+        "consultado_em": consultado,
+        "status": "ok" if ultima_importacao else "sem_importacao",
+        "origem": "Dados Abertos / execução da despesa",
+        "observacao": "A competência exibida corresponde ao último mês efetivamente importado e persistido no MySQL."
+    })
 
 @dashboard_bp.get("/api/divergencias-empenho")
 def divergencias_empenho():
@@ -144,10 +437,22 @@ def divergencias_empenho():
 def resumo():
     c=campus_selecionado()
     if not c:return jsonify({"erro":"Campus sem UG própria para consulta individual."}),400
-    return jsonify(ExecucaoService(c["ug"],c["gestao"]).resumo())
+    try:
+        ini,fim=periodo_query(2026)
+    except ValueError as exc:
+        return jsonify({"erro":str(exc)}),400
+    return jsonify(ExecucaoService(c["ug"],c["gestao"]).resumo(ini,fim))
 
 @dashboard_bp.get("/api/documentos")
 def documentos():
+    """Detalha um mês sem trocar o conceito do valor exibido no fechamento.
+
+    O total usado pela interface é SEMPRE o fechamento oficial persistido em
+    ExecucaoPortalMensal. As linhas abaixo são o detalhamento disponível no
+    banco para auditoria e podem ter uma cobertura diferente da consolidação
+    mensal do Portal. Nunca usamos o total das linhas como se fosse o
+    fechamento oficial.
+    """
     c = campus_selecionado()
     fase = int(request.args.get("fase", 1))
     mes = request.args.get("mes", "2026-01")
@@ -158,16 +463,18 @@ def documentos():
         ini, fim = periodo_mes(mes)
     except Exception:
         return jsonify({"erro": "Mês inválido. Use AAAA-MM."}), 400
+    if fase not in (1, 2, 3):
+        return jsonify({"erro": "Fase inválida."}), 400
 
-    # Lista de saída usada por todas as fases.
-    # A fase 1 retorna antes do bloco comum, portanto precisa inicializá-la aqui.
+    # Fechamento oficial: única fonte dos números agregados apresentados no
+    # dashboard e nesta janela. Isto evita que uma página use fluxo de
+    # movimentos enquanto outra usa estoque/documentos.
+    exec_rows = _execucao_rows_por_periodo(c["ug"], c["gestao"], mes, mes)
+    campo_total = "empenhado" if fase == 1 else "liquidado" if fase == 2 else ("rp_pago" if rp_only else "pago")
+    total_portal = sum((Decimal(getattr(r, campo_total) or 0) for r in exec_rows), Decimal("0"))
+
     out = []
 
-    # Fase 1 é calculada mensalmente pelos movimentos do histórico do empenho.
-    # Portanto, o detalhamento precisa usar a mesma fonte do resumo:
-    # EmpenhoMovimento.data_operacao, e não Documento.data_emissao. Um NE pode
-    # ter sido incluído em janeiro e alterado em fevereiro/julho; nesse caso,
-    # a competência de janeiro continua pertencendo ao movimento de janeiro.
     if fase == 1:
         movimentos = EmpenhoMovimento.query.filter(
             EmpenhoMovimento.ug == str(c["ug"]),
@@ -176,98 +483,98 @@ def documentos():
             EmpenhoMovimento.data_operacao <= fim,
         ).order_by(EmpenhoMovimento.data_operacao, EmpenhoMovimento.empenho_codigo).all()
 
-        # Consolida as operações do mesmo NE dentro do mês para que o clique
-        # mostre documentos, e não uma linha para cada operação do histórico.
         consolidados = {}
         for movimento in movimentos:
             op = str(movimento.operacao or "").upper()
-            valor = money(movimento.valor)
-            if op in ("INCLUSAO", "REFORCO"):
+            if op in ("INCLUSAO", "EMISSAO", "REFORCO", "INCLUSAO/REFORCO") or "REFORCO" in op:
                 sinal = 1
             elif any(t in op for t in ("ANUL", "CANCEL", "ESTORNO", "REDUCAO", "REDUÇÃO")):
                 sinal = -1
             else:
                 continue
-
             codigo = str(movimento.empenho_codigo or "")
             if not codigo:
                 continue
-            item = consolidados.setdefault(codigo, {
-                "data": movimento.data_operacao,
-                "valor": 0.0,
-            })
-            item["valor"] += sinal * valor
+            item = consolidados.setdefault(codigo, {"data": movimento.data_operacao, "valor": Decimal("0"), "movimentos": []})
+            item["valor"] += Decimal(movimento.valor or 0) * sinal
+            item["movimentos"].append(movimento)
             if movimento.data_operacao < item["data"]:
                 item["data"] = movimento.data_operacao
 
         for codigo, item in consolidados.items():
-            if abs(item["valor"]) < 0.005:
+            valor = item["valor"].quantize(Decimal("0.01"))
+            if abs(valor) < Decimal("0.005"):
                 continue
             emp = localizar_empenho(codigo)
-            # Se o NE ainda não tiver metadados em Documento, o número continua
-            # sendo exibido; isso evita que o detalhamento fique vazio apenas
-            # porque a listagem diária da API não trouxe o NE na data da operação.
             out.append({
                 "data": item["data"].strftime("%d/%m/%Y"),
                 "empenho": codigo_empenho_exibicao(codigo),
                 "fornecedor": (emp.favorecido_nome if emp else "") or (emp.favorecido if emp else "") or "",
-                "valor": item["valor"],
+                "valor": float(valor),
                 "contrato": (emp.contrato if emp else "") or "",
                 "descricao": (emp.descricao if emp else "") or "",
-                "divergencia": any(getattr(m, "divergente", False) for m in movimentos if str(m.empenho_codigo or "") == codigo),
-                "divergencia_valor_api": sum(money(m.valor_api) for m in movimentos if getattr(m, "divergente", False) and str(m.empenho_codigo or "") == codigo),
-                "divergencia_valor_aproximado": sum(money(m.valor) for m in movimentos if getattr(m, "divergente", False) and str(m.empenho_codigo or "") == codigo),
+                "divergencia": any(bool(getattr(m, "divergente", False)) for m in item["movimentos"]),
             })
-
         out.sort(key=lambda x: (x["data"], x["empenho"]))
-        return jsonify({"campus": c["nome"], "mes": mes, "fase": fase, "documentos": out, "total": sum(x["valor"] for x in out)})
 
-    docs = Documento.query.filter(
-        Documento.ug == str(c["ug"]), Documento.fase == fase,
-        Documento.data_emissao >= ini, Documento.data_emissao <= fim
-    ).order_by(Documento.data_emissao, Documento.codigo).all()
-    out = []
+    else:
+        # Liquidação/pagamento continuam vindo dos documentos e impactos
+        # oficiais já persistidos, sempre com UG + Gestão + fase + competência.
+        docs = Documento.query.filter(
+            Documento.ug == str(c["ug"]),
+            Documento.gestao == str(c["gestao"]),
+            Documento.fase == fase,
+            Documento.data_emissao >= ini,
+            Documento.data_emissao <= fim,
+        ).order_by(Documento.data_emissao, Documento.codigo).all()
 
-    def row(d, valor=0, emp=None):
-        return {
-            "data": d.data_emissao.strftime("%d/%m/%Y") if d.data_emissao else "",
-            "empenho": codigo_empenho_exibicao(emp.codigo if emp else (d.codigo if fase == 1 else "")),
-            "fornecedor": (emp.favorecido_nome if emp else d.favorecido_nome) or (emp.favorecido if emp else d.favorecido) or "",
-            "valor": money(valor),
-            "contrato": (emp.contrato if emp else d.contrato) or "",
-            "descricao": d.descricao or ""
-        }
-
-    if fase == 1:
-        out = [row(d, d.valor, d) for d in docs]
-    elif fase == 2:
-        for d in docs:
-            for imp in d.impactos:
-                valor = money(imp.valor_liquidado)
-                emp = localizar_empenho(imp.empenho_codigo)
-                if valor:
-                    out.append(row(d, valor, emp))
-    elif fase == 3:
         for d in docs:
             for imp in d.impactos:
                 emp = localizar_empenho(imp.empenho_codigo)
-                pago = money(imp.valor_pago)
-                rp = money(imp.valor_rp_pago)
-                if rp_only:
-                    if rp:
-                        out.append(row(d, rp, emp))
+                valor = Decimal("0")
+                if fase == 2:
+                    valor = Decimal(imp.valor_liquidado or 0)
+                elif rp_only:
+                    valor = Decimal(imp.valor_rp_pago or 0)
                 else:
-                    # A célula "Pago 2026" representa exclusivamente valorPago.
-                    # RP Pago é exibido pela mesma fase, mas com rp=1.
-                    if pago:
-                        out.append(row(d, pago, emp))
-    return jsonify({"campus": c["nome"], "mes": mes, "fase": fase, "documentos": out, "total": sum(x["valor"] for x in out)})
+                    valor = Decimal(imp.valor_pago or 0)
+                if abs(valor) < Decimal("0.005"):
+                    continue
+                out.append({
+                    "data": d.data_emissao.strftime("%d/%m/%Y") if d.data_emissao else "",
+                    "empenho": codigo_empenho_exibicao(emp.codigo if emp else imp.empenho_codigo),
+                    "fornecedor": (emp.favorecido_nome if emp else d.favorecido_nome) or (emp.favorecido if emp else d.favorecido) or "",
+                    "valor": float(valor),
+                    "contrato": (emp.contrato if emp else d.contrato) or "",
+                    "descricao": d.descricao or "",
+                })
+
+    total_detalhamento = sum((Decimal(str(x["valor"])) for x in out), Decimal("0"))
+    diferenca = total_detalhamento - total_portal
+    return jsonify({
+        "campus": c["nome"],
+        "mes": mes,
+        "fase": fase,
+        "documentos": out,
+        # `total` é o valor que deve ser usado para reconciliação da interface.
+        # O total das linhas fica explicitamente separado para auditoria.
+        "total": float(total_portal),
+        "total_portal": float(total_portal),
+        "total_detalhamento": float(total_detalhamento),
+        "diferenca_portal": float(diferenca),
+        "reconciliado": abs(diferenca) <= Decimal("0.01"),
+        "fonte_fechamento": "ExecucaoPortalMensal",
+    })
 
 @dashboard_bp.get("/api/acoes")
 def acoes():
-    c=campus_selecionado();ano=int(request.args.get("ano",2026))
+    c=campus_selecionado(); ano=int(request.args.get("ano",2026))
     if not c:return jsonify({"erro":"Campus inválido."}),400
-    rows=db.session.query(Documento.acao,func.sum(Documento.valor)).filter(Documento.ug==str(c["ug"]),Documento.fase==1,Documento.data_emissao>=date(ano,1,1),Documento.data_emissao<=date(ano,12,31)).group_by(Documento.acao).order_by(func.sum(Documento.valor).desc()).all()
+    rows_exec = _execucao_rows_por_periodo(c["ug"], c["gestao"], f"{ano:04d}-01", f"{ano:04d}-12")
+    acumulado = {}
+    for r in rows_exec:
+        acumulado[str(r.acao or "Não informado").strip() or "Não informado"] = acumulado.get(str(r.acao or "Não informado").strip() or "Não informado", Decimal("0")) + Decimal(r.empenhado or 0)
+    rows=sorted(acumulado.items(), key=lambda x:x[1], reverse=True)
     out=[]
     for acao,valor in rows:
         texto=str(acao or "Não informado").strip() or "Não informado"
@@ -288,112 +595,51 @@ def execucao_orcamento():
 
 @dashboard_bp.get("/api/execucao-orcamento")
 def api_execucao_orcamento():
-    """Execução por ação/categoria, usando o orçamento cadastrado por ação."""
+    """Execução consolidada usando exatamente o mesmo fechamento do dashboard."""
     c = campus_selecionado()
-    if not c:
-        return jsonify({"erro": "Campus inválido."}), 400
-    ano = int(request.args.get("ano", 2026))
-    ini, fim = date(ano, 1, 1), date(ano, 12, 31)
+    if not c: return jsonify({"erro":"Campus inválido."}),400
+    ano=int(request.args.get("ano",2026))
+    orcamentos=Orcamento.query.filter_by(ug=str(c["ug"]),gestao=str(c["gestao"]),ano=ano).all()
+    orc_por_cat={str(o.categoria or "").strip():money(o.valor) for o in orcamentos}
 
-    orcamentos = Orcamento.query.filter_by(
-        ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano
-    ).all()
-    orc_por_cat = {str(o.categoria or "").strip(): money(o.valor) for o in orcamentos}
+    rows_exec = _execucao_rows_por_periodo(c["ug"], c["gestao"], f"{ano:04d}-01", f"{ano:04d}-12")
+    acumulado={}
+    for r in rows_exec:
+        cat=str(r.acao or "Não informado").strip() or "Não informado"
+        item=acumulado.setdefault(cat,{"empenhado":Decimal("0"),"liquidado":Decimal("0"),"pago":Decimal("0")})
+        item["empenhado"] += Decimal(r.empenhado or 0)
+        item["liquidado"] += Decimal(r.liquidado or 0)
+        item["pago"] += Decimal(r.pago or 0)
 
-    empenhos = Documento.query.filter(
-        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
-        Documento.fase == FASE_EMPENHO,
-        Documento.data_emissao >= ini, Documento.data_emissao <= fim,
-    ).all()
-
-    # Empenhado por ação: utiliza os movimentos históricos, pois o valor atual
-    # do NE não representa necessariamente o que ocorreu em cada mês.
-    codigos = {str(d.codigo): d for d in empenhos}
-    empenhado = {}
-    movimentos = EmpenhoMovimento.query.filter(
-        EmpenhoMovimento.ug == str(c["ug"]),
-        EmpenhoMovimento.gestao == str(c["gestao"]),
-        EmpenhoMovimento.data_operacao >= ini,
-        EmpenhoMovimento.data_operacao <= fim,
-    ).all()
-    for m in movimentos:
-        d = codigos.get(str(m.empenho_codigo)) or localizar_empenho(m.empenho_codigo)
-        if not d or not d.acao:
-            cat = "Não informado"
-        else:
-            cat = str(d.acao).strip() or "Não informado"
-        op = str(m.operacao or "").upper()
-        if op in ("INCLUSAO", "REFORCO"):
-            sinal = 1
-        elif any(x in op for x in ("ANUL", "CANCEL", "ESTORNO", "REDUCAO", "REDUÇÃO")):
-            sinal = -1
-        else:
-            continue
-        empenhado[cat] = empenhado.get(cat, 0) + sinal * money(m.valor)
-
-    # Fallback para NEs que não tenham histórico persistido.
-    for d in empenhos:
-        cat = str(d.acao or "Não informado").strip() or "Não informado"
-        empenhado.setdefault(cat, 0)
-        if not any(str(m.empenho_codigo) == str(d.codigo) for m in movimentos):
-            empenhado[cat] += money(d.valor)
-
-    liquidado, pago = {}, {}
-    impactos = EmpenhoImpactado.query.join(
-        Documento,
-        (Documento.codigo == EmpenhoImpactado.codigo_documento) &
-        (Documento.fase == EmpenhoImpactado.fase)
-    ).filter(
-        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
-        Documento.data_emissao >= ini, Documento.data_emissao <= fim,
-        EmpenhoImpactado.fase.in_([FASE_LIQUIDACAO, FASE_PAGAMENTO]),
-    ).all()
-    for imp in impactos:
-        emp = localizar_empenho(imp.empenho_codigo)
-        cat = str(emp.acao if emp else "Não informado").strip() or "Não informado"
-        if imp.fase == FASE_LIQUIDACAO:
-            liquidado[cat] = liquidado.get(cat, 0) + money(imp.valor_liquidado)
-        elif imp.fase == FASE_PAGAMENTO:
-            pago[cat] = pago.get(cat, 0) + money(imp.valor_pago)
-
-    categorias = set(orc_por_cat) | set(empenhado) | set(liquidado) | set(pago)
-    dados = []
-    for cat in sorted(categorias, key=lambda x: (-orc_por_cat.get(x, 0), x.lower())):
-        o = orc_por_cat.get(cat)
-        e, l, p = empenhado.get(cat, 0), liquidado.get(cat, 0), pago.get(cat, 0)
-        dados.append({
-            "categoria": cat,
-            "orcamento": o,
-            "empenhado": e,
-            "liquidado": l,
-            "pago": p,
-            "perc_empenhado": (e / o * 100) if o else None,
-            "perc_liquidado": (l / o * 100) if o else None,
-            "perc_pago": (p / o * 100) if o else None,
-            "saldo_empenhar": (o - e) if o is not None else None,
-        })
-
-    orc_total = sum(orc_por_cat.values())
-    empenhado_com_orc = sum(d["empenhado"] for d in dados if d["orcamento"] is not None)
-    saldo_total = sum(max(0, d["saldo_empenhar"]) for d in dados if d["saldo_empenhar"] is not None)
-    return jsonify({
-        "campus": c["nome"], "ano": ano,
-        "data_corte": "dados importados até a última data disponível",
-        "observacao": "A coluna Orçamento vem exclusivamente dos cadastros de orçamento do campus/ano por Categoria (Ação). O saldo a empenhar só é calculado quando existe orçamento cadastrado para a ação.",
-        "categorias": dados,
-        "globais": {
-            "orcamento_conhecido": orc_total,
-            "quantidade_categorias_com_orcamento": sum(1 for d in dados if d["orcamento"] is not None),
-            "empenhado_nas_categorias_com_orcamento": empenhado_com_orc,
-            "falta_empenhar_nas_categorias_com_orcamento": saldo_total,
-            "empenhado_total_identificado": sum(d["empenhado"] for d in dados),
-            "liquidado_total_identificado": sum(d["liquidado"] for d in dados),
-            "pago_total_identificado": sum(d["pago"] for d in dados),
-        }
-    })
+    dados=[]
+    for cat,item in acumulado.items():
+        o=orc_por_cat.get(cat)
+        e,l,p=money(item["empenhado"]),money(item["liquidado"]),money(item["pago"])
+        dados.append({"categoria":cat,"acao_curta":simplificar_acao(cat),"orcamento":o,"empenhado":e,"liquidado":l,"pago":p,
+            "perc_empenhado":(e/o*100) if o else None,"perc_liquidado":(l/o*100) if o else None,
+            "perc_pago":(p/o*100) if o else None,"saldo_empenhar":(o-e) if o is not None else None})
+    for cat,o in orc_por_cat.items():
+        if not any(d["categoria"]==cat for d in dados):
+            dados.append({"categoria":cat,"acao_curta":simplificar_acao(cat),"orcamento":o,"empenhado":0,"liquidado":0,"pago":0,
+                "perc_empenhado":0,"perc_liquidado":0,"perc_pago":0,"saldo_empenhar":o})
+    dados.sort(key=lambda d:(-(d["orcamento"] or 0),str(d["categoria"]).lower()))
+    return jsonify({"campus":c["nome"],"ano":ano,"data_corte":"dados oficiais do Portal já importados no banco",
+        "observacao":"Execução mensal e execução por ação usam o mesmo fechamento oficial persistido em ExecucaoPortalMensal, com fallback de gestão aplicado por competência apenas para bases antigas.",
+        "categorias":dados,"globais":{"orcamento_conhecido":sum(orc_por_cat.values()),
+        "quantidade_categorias_com_orcamento":len(orc_por_cat),
+        "empenhado_nas_categorias_com_orcamento":sum(d["empenhado"] for d in dados if d["orcamento"] is not None),
+        "falta_empenhar_nas_categorias_com_orcamento":sum(max(0,d["saldo_empenhar"]) for d in dados if d["saldo_empenhar"] is not None),
+        "empenhado_total_identificado":sum(d["empenhado"] for d in dados),"liquidado_total_identificado":sum(d["liquidado"] for d in dados),"pago_total_identificado":sum(d["pago"] for d in dados)}})
 
 @dashboard_bp.get("/api/execucao-orcamento/empenhos")
 def api_execucao_orcamento_empenhos():
+    """Detalha a ação pelo mesmo conceito do fechamento anual: fluxo de empenho.
+
+    A tabela de execução é fluxo mensal. Portanto, o clique na ação não pode
+    somar o valor vigente dos NEs em Documento, pois isso mistura estoque atual
+    com execução do exercício. O detalhe abaixo soma os movimentos de inclusão,
+    reforço, anulação, cancelamento, estorno e redução ocorridos no ano.
+    """
     c = campus_selecionado()
     if not c:
         return jsonify({"erro": "Campus inválido."}), 400
@@ -401,23 +647,88 @@ def api_execucao_orcamento_empenhos():
     categoria = (request.args.get("categoria") or "").strip()
     if not categoria:
         return jsonify({"erro": "Categoria (Ação) não informada."}), 400
+
+    inicio = date(ano, 1, 1)
+    fim = date(ano, 12, 31)
+
     docs = Documento.query.filter(
-        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
+        Documento.ug == str(c["ug"]),
+        Documento.gestao == str(c["gestao"]),
         Documento.fase == FASE_EMPENHO,
-        Documento.data_emissao >= date(ano, 1, 1), Documento.data_emissao <= date(ano, 12, 31),
         Documento.acao == categoria,
-    ).order_by(Documento.data_emissao, Documento.numero_documento).all()
+    ).all()
+    docs_por_codigo = {str(d.codigo): d for d in docs}
+    docs_por_resumido = {str(d.numero_documento): d for d in docs if d.numero_documento}
+
+    def sinal_operacao(op):
+        texto = str(op or "").upper()
+        if texto in ("INCLUSAO", "EMISSAO", "REFORCO", "INCLUSAO/REFORCO") or "REFORCO" in texto:
+            return 1
+        if any(t in texto for t in ("ANUL", "CANCEL", "ESTORNO", "REDUCAO", "REDUÇÃO")):
+            return -1
+        return 0
+
+    movimentos = EmpenhoMovimento.query.filter(
+        EmpenhoMovimento.ug == str(c["ug"]),
+        EmpenhoMovimento.gestao == str(c["gestao"]),
+        EmpenhoMovimento.data_operacao >= inicio,
+        EmpenhoMovimento.data_operacao <= fim,
+    ).order_by(EmpenhoMovimento.data_operacao, EmpenhoMovimento.empenho_codigo).all()
+
+    consolidados = {}
+    for mov in movimentos:
+        codigo = str(mov.empenho_codigo or "")
+        emp = docs_por_codigo.get(codigo) or docs_por_resumido.get(codigo)
+        if emp is None:
+            continue
+        sinal = sinal_operacao(mov.operacao)
+        if not sinal:
+            continue
+        item = consolidados.setdefault(codigo, {
+            "data": mov.data_operacao, "valor": Decimal("0"), "emp": emp,
+            "divergencia": False,
+        })
+        item["valor"] += Decimal(mov.valor or 0) * sinal
+        item["divergencia"] = item["divergencia"] or bool(mov.divergente)
+        if mov.data_operacao < item["data"]:
+            item["data"] = mov.data_operacao
+
+    empenhos = []
+    for codigo, item in consolidados.items():
+        valor = item["valor"].quantize(Decimal("0.01"))
+        if abs(valor) < Decimal("0.005"):
+            continue
+        d = item["emp"]
+        empenhos.append({
+            "empenho": codigo_empenho_exibicao(codigo),
+            "data": item["data"].strftime("%d/%m/%Y") if item["data"] else "",
+            "fornecedor": d.favorecido_nome or d.favorecido or "Não informado",
+            "contrato": d.contrato or "",
+            "natureza": d.natureza_despesa or d.elemento_despesa or "Não informado",
+            "valor": valor,
+            "valor_atual": money(d.valor),
+            "divergencia": item["divergencia"],
+        })
+
+    empenhos.sort(key=lambda x: (x["data"], x["empenho"]))
+    total_detalhamento = sum((Decimal(x["valor"]) for x in empenhos), Decimal("0"))
+
+    # Total oficial da mesma ação, no mesmo exercício, usado pela tabela.
+    total_portal = sum((Decimal(r.empenhado or 0) for r in _execucao_rows_por_periodo(
+        c["ug"], c["gestao"], f"{ano:04d}-01", f"{ano:04d}-12"
+    ) if str(r.acao or "").strip() == categoria), Decimal("0"))
+    diferenca = total_detalhamento - total_portal
+
     return jsonify({
         "campus": c["nome"], "ano": ano, "categoria": categoria,
         "categoria_curta": simplificar_acao(categoria),
-        "empenhos": [{
-            "empenho": codigo_empenho_exibicao(d.codigo),
-            "data": d.data_emissao.strftime("%d/%m/%Y") if d.data_emissao else "",
-            "fornecedor": d.favorecido_nome or d.favorecido or "Não informado",
-            "valor": money(d.valor), "contrato": d.contrato or "",
-            "natureza": d.natureza_despesa or d.elemento_despesa or "Não informado",
-        } for d in docs],
-        "total": sum(money(d.valor) for d in docs),
+        "empenhos": empenhos,
+        "total": total_portal,
+        "total_portal": total_portal,
+        "total_detalhamento": total_detalhamento,
+        "diferenca_portal": diferenca,
+        "reconciliado": abs(diferenca) <= Decimal("0.01"),
+        "conceito": "fluxo de execução no exercício",
     })
 
 @dashboard_bp.get("/fornecedores")
@@ -628,7 +939,9 @@ def api_orcamento():
     rows = Orcamento.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano).all()
     if not rows:
         return jsonify(None)
-    r = ExecucaoService(c["ug"], c["gestao"]).resumo()
+    try: ini,fim=periodo_query(ano)
+    except ValueError as exc:return jsonify({"erro":str(exc)}),400
+    r = ExecucaoService(c["ug"], c["gestao"]).resumo(ini,fim)
     e = sum(v["Empenhado"] for v in r.values()); l = sum(v["Liquidado"] for v in r.values()); p = sum(v["Pago 2026"] for v in r.values()); rp = sum(v["RP Pago"] for v in r.values())
     base = sum(money(o.valor) for o in rows)
     rp0 = sum(money(o.saldo_rp_inicial) for o in rows if o.saldo_rp_inicial is not None)

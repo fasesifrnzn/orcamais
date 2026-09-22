@@ -34,6 +34,9 @@ class ConferenciaPortal(db.Model):
     fonte = db.Column(db.String(100), nullable=False, default="Portal da Transparência")
     modo = db.Column(db.String(30), nullable=False, default="snapshot_homologacao")
     observacao = db.Column(db.Text, nullable=True)
+    status_verificacao = db.Column(db.String(20), nullable=False, default="PENDENTE")
+    verificado_em = db.Column(db.DateTime, nullable=True)
+    observacao_verificacao = db.Column(db.Text, nullable=True)
 
     __table_args__ = (
         db.UniqueConstraint("ug", "gestao", "mes", name="uq_conferencia_portal_ug_gestao_mes"),

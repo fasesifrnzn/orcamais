@@ -5,9 +5,10 @@ import calendar
 from decimal import Decimal
 
 from app import db
-from app.models import Documento, EmpenhoImpactado, Importacao, DiaImportado, EmpenhoMovimento
+from app.models import Documento, EmpenhoImpactado, Importacao, DiaImportado, EmpenhoMovimento, ConferenciaPortal, ExecucaoPortalMensal
 from app.services.portal_transparencia_service import PortalTransparenciaService
 from app.services.portal_consolidado_service import PortalConsolidadoService
+from app.services.portal_aberto_service import PortalAbertoService
 
 FASE_EMPENHO = 1
 FASE_LIQUIDACAO = 2
@@ -576,18 +577,18 @@ class ExecucaoService:
         db.session.add(registro)
         db.session.commit()
 
-        resultado = {1: {"documentos": 0, "impactos": 0}, 2: {"documentos": 0, "impactos": 0}, 3: {"documentos": 0, "impactos": 0}}
+        resultado = {"1": {"documentos": 0, "impactos": 0}, "2": {"documentos": 0, "impactos": 0}, "3": {"documentos": 0, "impactos": 0}}
         # O intervalo informado pelo usuário é a única janela de processamento.
         # Não expandir até hoje: além de confundir a interface, isso fazia uma
         # reprocessamento de 10/03..10/03 continuar consultando 11/03, 12/03...
         # e assim por diante.
         dias_periodo = (fim - inicio).days + 1
-        total_etapas = max(1, dias_periodo)
+        fases = (FASE_EMPENHO, FASE_LIQUIDACAO, FASE_PAGAMENTO) if fase_somente is None else (int(fase_somente),)
+        total_etapas = max(1, dias_periodo * len(fases))
         etapas_concluidas = 0
         total_docs = 0
         total_impactos = 0
 
-        fases = (FASE_EMPENHO, FASE_LIQUIDACAO, FASE_PAGAMENTO) if fase_somente is None else (int(fase_somente),)
         # "forcar" agora significa reconstruir somente a(s) fase(s) que serão
         # executadas. Isso evita acumular registros de versões anteriores e
         # permite corrigir/testar uma fase sem reprocessar as demais.
@@ -643,8 +644,14 @@ class ExecucaoService:
                         elif fase in (FASE_LIQUIDACAO, FASE_PAGAMENTO):
                             impactos_dia += self.salvar_impactos(documento, fase)
 
-                    resultado[fase]["documentos"] += documentos_dia
-                    resultado[fase]["impactos"] += impactos_dia
+                        # Commit em pequenos lotes: uma queda de conexão não
+                        # desfaz todo o dia já processado. A chave idempotente
+                        # dos movimentos/documentos impede duplicação no retry.
+                        if documentos_dia and documentos_dia % 10 == 0:
+                            db.session.commit()
+
+                    resultado[str(fase)]["documentos"] += documentos_dia
+                    resultado[str(fase)]["impactos"] += impactos_dia
                     total_docs += documentos_dia
                     total_impactos += impactos_dia
 
@@ -709,112 +716,395 @@ class ExecucaoService:
             )
         return resultado
 
+    @staticmethod
+    def _operacao_sinal(operacao):
+        import unicodedata
+        op = unicodedata.normalize("NFKD", str(operacao or "")).encode("ascii", "ignore").decode().upper().strip()
+        if op in ("INCLUSAO", "EMISSAO", "REFORCO", "INCLUSAO/REFORCO") or "REFORCO" in op:
+            return 1
+        if any(t in op for t in ("ANUL", "CANCEL", "ESTORNO", "REDUCAO", "REDUCAO DE EMPENHO")):
+            return -1
+        return 0
+
+    def salvar_movimentos_dados_abertos(self, portal, pacote, inicio=None, fim=None):
+        """Persiste o histórico oficial de empenhos vindo dos Dados Abertos.
+
+        A fonte é o arquivo ``Despesas_ItemEmpenhoHistorico.csv`` do Portal,
+        não a planilha de validação e não a API. O histórico é idempotente por
+        chave SHA-256 e pode ser reprocessado sem duplicar movimentos.
+        """
+        dados = portal.ler_empenhos_e_movimentos(pacote, inicio=None, fim=None)
+        movimentos = dados["movimentos"]
+        total_novos = 0
+        total_lidos = len(movimentos)
+        codigos_tocados = set()
+
+        for mov in movimentos:
+            codigo = str(mov["codigo"] or "").strip()
+            if not codigo:
+                continue
+            # O arquivo de histórico pode trazer movimentos anteriores ao mês
+            # do pacote. Mantemos todos: isso permite reconstruir o valor atual
+            # de um NE e torna a importação incremental realmente cumulativa.
+            material = json.dumps({
+                "ug": str(self.portal.ug),
+                "gestao": str(self.portal.gestao),
+                "empenho": codigo,
+                "data": mov["data"].isoformat(),
+                "operacao": mov["operacao"],
+                "valor": str(mov["valor"]),
+                "raw": mov["raw"],
+            }, ensure_ascii=False, sort_keys=True, default=str)
+            chave = hashlib.sha256(material.encode("utf-8")).hexdigest()
+            existente = EmpenhoMovimento.query.filter_by(chave=chave).first()
+            if existente is None:
+                existente = EmpenhoMovimento(
+                    chave=chave,
+                    ug=str(self.portal.ug),
+                    gestao=str(self.portal.gestao),
+                    empenho_codigo=codigo,
+                    numero_documento=codigo,
+                    data_operacao=mov["data"],
+                    operacao=mov["operacao"],
+                    valor=mov["valor"],
+                    valor_api=mov["valor_api"],
+                    valor_calculado=mov["valor_calculado"],
+                    divergente=mov["divergente"],
+                    valor_aproximado=mov["valor_aproximado"],
+                    raw_json={"fonte": "Dados Abertos do Portal", "registro": mov["raw"]},
+                )
+                db.session.add(existente)
+                total_novos += 1
+            else:
+                existente.valor = mov["valor"]
+                existente.valor_api = mov["valor_api"]
+                existente.valor_calculado = mov["valor_calculado"]
+                existente.divergente = mov["divergente"]
+                existente.valor_aproximado = mov["valor_aproximado"]
+                existente.raw_json = {"fonte": "Dados Abertos do Portal", "registro": mov["raw"]}
+            codigos_tocados.add(codigo)
+
+        db.session.flush()
+
+        # Atualiza o valor vigente de cada NE a partir do histórico oficial.
+        # Para 2021+, o próprio Portal informa que as alterações do empenho
+        # ficam registradas no histórico do item. O valor vigente é a soma
+        # algébrica das operações de inclusão/reforço menos anulações/cancelamentos.
+        docs = Documento.query.filter(
+            Documento.ug == str(self.portal.ug),
+            Documento.gestao == str(self.portal.gestao),
+            Documento.fase == FASE_EMPENHO,
+        ).all()
+        atualizados = 0
+        for doc in docs:
+            codigo = str(doc.codigo)
+            if codigos_tocados and codigo not in codigos_tocados:
+                continue
+            movimentos_doc = EmpenhoMovimento.query.filter_by(
+                ug=str(self.portal.ug), gestao=str(self.portal.gestao), empenho_codigo=codigo
+            ).all()
+            if not movimentos_doc:
+                continue
+            total = Decimal("0")
+            for m in movimentos_doc:
+                sinal = self._operacao_sinal(m.operacao)
+                if sinal:
+                    total += Decimal(m.valor or 0) * sinal
+            if total < 0 and abs(total) < Decimal("0.01"):
+                total = Decimal("0")
+            if total >= 0:
+                doc.valor = total.quantize(Decimal("0.01"))
+                atualizados += 1
+
+        db.session.commit()
+        return {
+            "movimentos_lidos": total_lidos,
+            "movimentos_novos": total_novos,
+            "empenhos_atualizados": atualizados,
+            "arquivo_historico": dados["arquivo_historico"],
+            "arquivo_empenho": dados["arquivo_empenho"],
+            "url": pacote.get("url"),
+        }
+
+    def importar_portal_aberto(self, inicio: date, fim: date, forcar=False, progress_callback=None):
+        """Importação normal do ORÇA+: somente Dados Abertos oficiais do Portal.
+
+        O pacote mensal consolidado é a fonte de fechamento. Não há chamadas à
+        API, nem histórico/impactos via API durante esta rotina.
+        """
+        registro = Importacao(ug=str(self.portal.ug), gestao=str(self.portal.gestao), inicio=inicio, fim=fim, status="em_andamento")
+        db.session.add(registro); db.session.commit()
+        portal = PortalAbertoService(self.portal.ug, self.portal.gestao)
+        meses=[]; cur=inicio.replace(day=1)
+        while cur <= fim:
+            meses.append(cur); cur=(cur.replace(day=28)+timedelta(days=4)).replace(day=1)
+        total=max(1,len(meses)); resultado={"fonte":"Portal da Transparência - Dados Abertos", "modo":"portal_aberto", "meses":[]}
+        if forcar:
+            ExecucaoPortalMensal.query.filter_by(ug=str(self.portal.ug),gestao=str(self.portal.gestao)).filter(
+                ExecucaoPortalMensal.mes.in_([m.strftime("%Y-%m") for m in meses])
+            ).delete(synchronize_session=False)
+            # Movimentos cuja competência está sendo reprocessada são removidos
+            # para que o novo pacote oficial reconstrua exatamente esse período.
+            db.session.query(EmpenhoMovimento).filter(
+                EmpenhoMovimento.ug == str(self.portal.ug),
+                EmpenhoMovimento.gestao == str(self.portal.gestao),
+                EmpenhoMovimento.data_operacao >= inicio,
+                EmpenhoMovimento.data_operacao <= fim,
+            ).delete(synchronize_session=False)
+            db.session.commit()
+        try:
+            for idx, mes_dt in enumerate(meses, 1):
+                mes=mes_dt.strftime("%Y-%m")
+                ja_importado = (not forcar) and ExecucaoPortalMensal.query.filter_by(ug=str(self.portal.ug),gestao=str(self.portal.gestao),mes=mes).first() is not None
+                if ja_importado:
+                    # Não refazemos o download do consolidado histórico. Para
+                    # manter a atualização diária, porém, o último mês da
+                    # janela sempre atualiza o histórico de empenhos, pois um NE
+                    # pode receber reforço/anulação depois da primeira carga.
+                    if mes_dt.year == fim.year and mes_dt.month == fim.month:
+                        pacote_despesas = portal.importar_despesas_mes(mes_dt.year, mes_dt.month)
+                        mov_info = self.salvar_movimentos_dados_abertos(portal, pacote_despesas, inicio=inicio, fim=fim)
+                        if progress_callback: progress_callback(progresso=int(idx/total*100),mensagem=f"Portal — {mes} já importado; histórico de empenhos atualizado",data_atual=mes_dt.strftime("%d/%m/%Y"),fase="Portal",documentos=0,impactos=mov_info.get("movimentos_novos",0))
+                    elif progress_callback:
+                        progress_callback(progresso=int(idx/total*100),mensagem=f"Portal — {mes} já importado",data_atual=mes_dt.strftime("%d/%m/%Y"),fase="Portal",documentos=0,impactos=0)
+                    continue
+                pacote=portal.importar_mes(mes_dt.year,mes_dt.month)
+                dados=portal.ler_execucao(pacote)
+                # O pacote de execução mensal fornece o fechamento agregado.
+                # O pacote "Despesas" do mesmo Portal fornece o histórico de
+                # alterações dos NEs, necessário para que reforços/anulações
+                # não sejam perdidos.
+                pacote_despesas = portal.importar_despesas_mes(mes_dt.year, mes_dt.month)
+                mov_info = self.salvar_movimentos_dados_abertos(portal, pacote_despesas, inicio=inicio, fim=fim)
+                for old in ExecucaoPortalMensal.query.filter_by(ug=str(self.portal.ug),gestao=str(self.portal.gestao),mes=mes).all(): db.session.delete(old)
+                for acao,v in dados["por_acao"].items():
+                    db.session.add(ExecucaoPortalMensal(ug=str(self.portal.ug),gestao=str(self.portal.gestao),mes=mes,acao=acao,
+                        empenhado=v["empenhado"],liquidado=v["liquidado"],pago=v["pago"],rp_pago=v["rp_pago"],
+                        fonte_url=pacote["url"],arquivo=dados["arquivo"],importado_em=datetime.utcnow()))
+                t=dados["totais"]
+                conf=ConferenciaPortal.query.filter_by(ug=str(self.portal.ug),gestao=str(self.portal.gestao),mes=mes).first()
+                if not conf: conf=ConferenciaPortal(ug=str(self.portal.ug),gestao=str(self.portal.gestao),mes=mes); db.session.add(conf)
+                # Os nomes dos campos do consolidado diferem dos nomes das
+                # colunas da tabela de importação para pago/RP. Nunca usar
+                # `campo + "_portal"` diretamente para esses dois casos, pois
+                # isso criaria atributos Python não persistidos no SQLAlchemy
+                # (pago_2026_portal / rp_pago_portal).
+                mapeamento = {
+                    "empenhado": ("empenhado_portal", "empenhado_final", "origem_empenhado", "empenhado_api", t["empenhado"]),
+                    "liquidado": ("liquidado_portal", "liquidado_final", "origem_liquidado", "liquidado_api", t["liquidado"]),
+                    "pago_2026": ("pago_portal", "pago_final", "origem_pago", "pago_api", t["pago"]),
+                    "rp_pago": ("rp_portal", "rp_final", "origem_rp", "rp_api", t["rp_pago"]),
+                }
+                for campo, (campo_portal, campo_final, campo_origem, campo_api, val) in mapeamento.items():
+                    setattr(conf, campo_portal, val)
+                    setattr(conf, campo_final, val)
+                    setattr(conf, campo_origem, "PORTAL")
+                    if getattr(conf, campo_api, None) is None:
+                        setattr(conf, campo_api, Decimal("0"))
+                conf.consultado_em=datetime.utcnow(); conf.fonte="Portal da Transparência"; conf.modo="dados_abertos"; conf.observacao=f"Arquivo oficial: {dados['arquivo']}"
+                registro.ultimo_dia_processado=mes_dt
+                registro.documentos += dados["rows"]
+                db.session.commit()
+                resultado["meses"].append({"mes":mes,"arquivo":dados["arquivo"],"linhas":dados["rows"],"url":pacote["url"],"tipo_pacote":pacote["tipo"],"movimentos":mov_info})
+                if progress_callback: progress_callback(progresso=int(idx/total*100),mensagem=f"Portal — {mes} importado + histórico de empenhos",data_atual=mes_dt.strftime("%d/%m/%Y"),fase="Portal",documentos=registro.documentos,impactos=mov_info.get("movimentos_novos",0))
+            registro.status="concluida"; registro.ultimo_dia_processado=fim; db.session.commit()
+            if progress_callback: progress_callback(progresso=100,mensagem="Importação Portal concluída",data_atual=fim.strftime("%d/%m/%Y"),fase="Portal",documentos=registro.documentos,impactos=0)
+            return resultado
+        except Exception as exc:
+            db.session.rollback(); registro=Importacao.query.get(registro.id); registro.status="erro"; registro.erro=str(exc); db.session.commit(); raise
+
     def importar(self, inicio: date, fim: date):
         # Compatibilidade com chamadas antigas.
         return self.importar_incremental(inicio, fim)
 
-    def resumo(self):
-        documentos = Documento.query.filter_by(ug=self.portal.ug).all()
+    def resumo(self, inicio=None, fim=None):
+        """Retorna a execução mensal a partir da base importada do Portal.
+
+        A tabela ``execucao_portal_mensal`` é a fonte oficial persistida pelo
+        processo de importação dos Dados Abertos. O dashboard não deve
+        recalcular o fechamento mensal a partir de Documento/EmpenhoMovimento
+        nem substituir os valores por um snapshot antigo de conferência.
+
+        O detalhamento por documentos continua disponível no endpoint
+        ``/api/documentos``. Assim, o valor mensal exibido no dashboard é o
+        mesmo valor que foi efetivamente importado do Portal; o clique pode
+        ser usado para conferir a composição documental e eventuais
+        divergências.
+        """
+        from app.models import ExecucaoPortalMensal, ConferenciaPortal
+
+        inicio = inicio or date(2026, 1, 1)
+        fim = fim or date(2026, 12, 31)
+
+        # 1) Fonte principal: execução mensal persistida do Portal.
+        # A mesma regra de escopo usada pelos endpoints do dashboard é
+        # aplicada competência a competência: gestão selecionada primeiro;
+        # UG como fallback apenas quando aquele mês não possui linhas na
+        # gestão. Isso evita que o total mensal e os detalhes consultem
+        # conjuntos diferentes de registros legados.
+        meses = []
+        cur = inicio.replace(day=1)
+        while cur <= fim:
+            meses.append(cur.strftime("%Y-%m"))
+            cur = (cur.replace(day=28) + timedelta(days=4)).replace(day=1)
+        rows = []
+        ug = str(self.portal.ug)
+        gestao = str(self.portal.gestao)
+
+        def soma_significativa(candidatos):
+            return sum(
+                abs(Decimal(r.empenhado or 0)) + abs(Decimal(r.liquidado or 0)) +
+                abs(Decimal(r.pago or 0)) + abs(Decimal(r.rp_pago or 0))
+                for r in candidatos
+            )
+
+        for mes_ref in meses:
+            todos = ExecucaoPortalMensal.query.filter_by(ug=ug, mes=mes_ref).all()
+            exatos = [r for r in todos if str(r.gestao or '').strip() == gestao]
+            if exatos and soma_significativa(exatos) > Decimal('0.00'):
+                rows.extend(exatos)
+                continue
+
+            legados = [r for r in todos if not str(r.gestao or '').strip()]
+            if legados and soma_significativa(legados) > Decimal('0.00'):
+                rows.extend(legados)
+                continue
+
+            grupos = {}
+            for r in todos:
+                g = str(r.gestao or '').strip()
+                if not g or g == gestao:
+                    continue
+                grupos.setdefault(g, []).append(r)
+            candidatos = [(g, rs) for g, rs in grupos.items() if soma_significativa(rs) > Decimal('0.00')]
+            if len(candidatos) == 1:
+                rows.extend(candidatos[0][1])
+            elif exatos:
+                rows.extend(exatos)
+            elif legados:
+                rows.extend(legados)
 
         resumo = {}
-
-        for documento in documentos:
-            if not documento.data_emissao:
-                continue
-            if documento.data_emissao.year != 2026:
-                continue
-
-            mes = documento.data_emissao.strftime("%Y-%m")
-            resumo.setdefault(mes, {
-                "Empenhado": 0,
-                "Liquidado": 0,
-                "Pago 2026": 0,
-                "RP Pago": 0,
+        for r in rows:
+            mes = str(r.mes)
+            dados = resumo.setdefault(mes, {
+                "Empenhado": 0.0,
+                "Liquidado": 0.0,
+                "Pago 2026": 0.0,
+                "RP Pago": 0.0,
+                "divergencias": 0,
             })
+            dados["Empenhado"] += float(r.empenhado or 0)
+            dados["Liquidado"] += float(r.liquidado or 0)
+            dados["Pago 2026"] += float(r.pago or 0)
+            dados["RP Pago"] += float(r.rp_pago or 0)
 
-            if documento.fase == FASE_EMPENHO:
-                # Empenhado mensal vem das operações do histórico do item,
-                # não da data/valor vigente do Documento. O documento pode ter
-                # sido alterado meses depois da inclusão.
-                movimentos = EmpenhoMovimento.query.filter_by(
-                    ug=str(self.portal.ug), gestao=str(self.portal.gestao),
-                    empenho_codigo=documento.codigo
-                ).all()
-                for movimento in movimentos:
-                    chave_mes = movimento.data_operacao.strftime("%Y-%m")
-                    resumo.setdefault(chave_mes, {
-                        "Empenhado": 0, "Liquidado": 0, "Pago 2026": 0, "RP Pago": 0,
-                    })
-                    op = str(movimento.operacao or "").upper()
-                    if op in ("INCLUSAO", "REFORCO"):
-                        resumo[chave_mes]["Empenhado"] += float(movimento.valor or 0)
-                    elif any(t in op for t in ("ANUL", "CANCEL", "ESTORNO", "REDUCAO", "REDUÇÃO")):
-                        resumo[chave_mes]["Empenhado"] -= float(movimento.valor or 0)
+        # 1.1) Fallback de leitura para bases já importadas antes da criação
+        # de execucao_portal_mensal. Não baixa nada do Portal e não grava
+        # nada: recompõe a tabela a partir dos documentos que já estão no
+        # MySQL. Isso evita exigir uma nova importação apenas para exibir o
+        # fechamento mensal.
+        #
+        # Empenhado: usa o histórico de movimentos do NE, que é a mesma fonte
+        # utilizada pelo detalhamento mensal da fase 1.
+        # Liquidado/Pago/RP: usa os impactos já vinculados aos documentos das
+        # fases 2 e 3, exatamente como o endpoint /api/documentos.
+        if not rows:
+            ug = str(self.portal.ug)
+            gestao = str(self.portal.gestao)
 
-            elif documento.fase == FASE_LIQUIDACAO:
-                # Liquidação mensal deve usar os impactos retornados pela API.
-                # Um documento de liquidação pode afetar vários empenhos/itens,
-                # e o valorLiquidado de cada linha é a unidade de vínculo com o NE.
-                # Esta é a lógica que já estava conferida antes da regressão 0.5.15.7.
-                impactos = EmpenhoImpactado.query.filter_by(
-                    codigo_documento=documento.codigo, fase=FASE_LIQUIDACAO
-                ).all()
-                resumo[mes]["Liquidado"] += sum(
-                    float(i.valor_liquidado or 0) for i in impactos
-                )
-
-            elif documento.fase == FASE_PAGAMENTO:
-                # A classificação do pagamento vem diretamente dos campos
-                # retornados pelo impacto da API. Não exigimos localizar o NE
-                # na tabela de empenhos, pois a API fornece o NE resumido
-                # (ex.: 2025NE000034), enquanto o Documento pode estar salvo
-                # com o código SIAFI completo. Exigir esse join fazia o RP
-                # desaparecer do resumo mesmo estando corretamente importado.
-                impactos = EmpenhoImpactado.query.filter_by(
-                    codigo_documento=documento.codigo, fase=FASE_PAGAMENTO
-                ).all()
-                resumo[mes]["Pago 2026"] += sum(
-                    float(i.valor_pago or 0) for i in impactos
-                )
-                resumo[mes]["RP Pago"] += sum(
-                    float(i.valor_rp_pago or 0) for i in impactos
-                )
-
-        for mes, dados in resumo.items():
-            partes = mes.split("-")
-            if len(partes) != 2:
-                continue
-            ano, numero_mes = int(partes[0]), int(partes[1])
-            ini = date(ano, numero_mes, 1)
-            fim = date(ano, numero_mes, calendar.monthrange(ano, numero_mes)[1])
-            dados["divergencias"] = db.session.query(EmpenhoMovimento.id).filter(
-                EmpenhoMovimento.ug == str(self.portal.ug),
-                EmpenhoMovimento.gestao == str(self.portal.gestao),
-                EmpenhoMovimento.data_operacao >= ini,
+            movimentos = EmpenhoMovimento.query.filter(
+                EmpenhoMovimento.ug == ug,
+                EmpenhoMovimento.gestao == gestao,
+                EmpenhoMovimento.data_operacao >= inicio,
                 EmpenhoMovimento.data_operacao <= fim,
-                EmpenhoMovimento.divergente.is_(True),
-            ).count()
+            ).all()
+            for mov in movimentos:
+                op = str(mov.operacao or "").upper()
+                if op in ("INCLUSAO", "REFORCO"):
+                    sinal = 1.0
+                elif any(t in op for t in ("ANUL", "CANCEL", "ESTORNO", "REDUCAO", "REDUÇÃO")):
+                    sinal = -1.0
+                else:
+                    continue
+                mes = mov.data_operacao.strftime("%Y-%m")
+                dados = resumo.setdefault(mes, {
+                    "Empenhado": 0.0, "Liquidado": 0.0,
+                    "Pago 2026": 0.0, "RP Pago": 0.0,
+                    "divergencias": 0,
+                })
+                dados["Empenhado"] += sinal * float(mov.valor or 0)
 
-        # Se já existe uma conferência Portal para o mês, ela passa a ser a
-        # fonte do fechamento exibido no dashboard. Os valores calculados pela
-        # API continuam armazenados em conferencias_portal para auditoria.
-        from app.models import ConferenciaPortal
+            docs_liq = Documento.query.filter(
+                Documento.ug == ug, Documento.gestao == gestao,
+                Documento.fase == FASE_LIQUIDACAO,
+                Documento.data_emissao >= inicio, Documento.data_emissao <= fim,
+            ).all()
+            for doc in docs_liq:
+                mes = doc.data_emissao.strftime("%Y-%m") if doc.data_emissao else None
+                if not mes:
+                    continue
+                dados = resumo.setdefault(mes, {
+                    "Empenhado": 0.0, "Liquidado": 0.0,
+                    "Pago 2026": 0.0, "RP Pago": 0.0,
+                    "divergencias": 0,
+                })
+                dados["Liquidado"] += sum(float(i.valor_liquidado or 0) for i in doc.impactos)
+
+            docs_pag = Documento.query.filter(
+                Documento.ug == ug, Documento.gestao == gestao,
+                Documento.fase == FASE_PAGAMENTO,
+                Documento.data_emissao >= inicio, Documento.data_emissao <= fim,
+            ).all()
+            for doc in docs_pag:
+                mes = doc.data_emissao.strftime("%Y-%m") if doc.data_emissao else None
+                if not mes:
+                    continue
+                dados = resumo.setdefault(mes, {
+                    "Empenhado": 0.0, "Liquidado": 0.0,
+                    "Pago 2026": 0.0, "RP Pago": 0.0,
+                    "divergencias": 0,
+                })
+                dados["Pago 2026"] += sum(float(i.valor_pago or 0) for i in doc.impactos)
+                dados["RP Pago"] += sum(float(i.valor_rp_pago or 0) for i in doc.impactos)
+
+        # 2) Anexa informações de auditoria, sem substituir os valores
+        # importados. ConferenciaPortal continua sendo histórico de comparação.
         fechamentos = ConferenciaPortal.query.filter_by(
             ug=str(self.portal.ug), gestao=str(self.portal.gestao)
         ).all()
         for f in fechamentos:
-            resumo[f.mes] = {
-                "Empenhado": float(f.empenhado_final or 0),
-                "Liquidado": float(f.liquidado_final or 0),
-                "Pago 2026": float(f.pago_final or 0),
-                "RP Pago": float(f.rp_final or 0),
-                "origem": {
-                    "Empenhado": f.origem_empenhado,
-                    "Liquidado": f.origem_liquidado,
-                    "Pago 2026": f.origem_pago,
-                    "RP Pago": f.origem_rp,
-                },
-                "portal_divergente": any(x == "PORTAL" for x in (f.origem_empenhado, f.origem_liquidado, f.origem_pago, f.origem_rp)),
-                "divergencias": resumo.get(f.mes, {}).get("divergencias", 0),
+            if f.mes not in resumo:
+                continue
+            resumo[f.mes]["origem"] = {
+                "Empenhado": f.origem_empenhado,
+                "Liquidado": f.origem_liquidado,
+                "Pago 2026": f.origem_pago,
+                "RP Pago": f.origem_rp,
             }
+            resumo[f.mes]["portal_divergente"] = any(
+                x == "PORTAL" for x in (
+                    f.origem_empenhado, f.origem_liquidado,
+                    f.origem_pago, f.origem_rp
+                )
+            )
+
+        # 3) Divergências de movimentos continuam sendo um indicador de
+        # conferência documental, mas não alteram o fechamento do Portal.
+        for mes, dados in resumo.items():
+            try:
+                ano, numero_mes = map(int, mes.split("-"))
+                ini = date(ano, numero_mes, 1)
+                fim_mes = date(ano, numero_mes, calendar.monthrange(ano, numero_mes)[1])
+            except Exception:
+                dados.setdefault("divergencias", 0)
+                continue
+            dados["divergencias"] = db.session.query(EmpenhoMovimento.id).filter(
+                EmpenhoMovimento.ug == str(self.portal.ug),
+                EmpenhoMovimento.gestao == str(self.portal.gestao),
+                EmpenhoMovimento.data_operacao >= ini,
+                EmpenhoMovimento.data_operacao <= fim_mes,
+                EmpenhoMovimento.divergente.is_(True),
+            ).count()
+
         return dict(sorted(resumo.items()))

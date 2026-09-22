@@ -28,10 +28,10 @@ python run.py
 
 Abra `http://127.0.0.1:5000`.
 
-## API
-A API do Portal é usada para diagnóstico e importação do campus selecionado. A aplicação aplica atraso configurável entre requisições (`API_REQUEST_DELAY`, padrão 1 segundo) para reduzir risco de bloqueio por excesso de chamadas.
+## Fonte de dados
+A importação normal do ORÇA+ usa os **Dados Abertos do Portal da Transparência**, por pacote mensal do conjunto de execução da despesa. A API permanece disponível somente para diagnósticos legados/avançados e não é utilizada pela rotina normal de importação dos dados mensais.
 
-A implementação do ORÇA+ usa a API do Portal da Transparência como fonte de ingestão. Arquivos CSV eventualmente usados em conferências externas não fazem parte do mecanismo de importação.
+O arquivo mensal pode ser entregue pelo Portal com nomes como `202601_Despesas.csv`; o sistema identifica o CSV pelo conteúdo/nomenclatura do pacote, e não exige o nome `Despesas_Execucao.csv`.
 
 ## Importação incremental
 
@@ -45,3 +45,22 @@ Durante a importação, o dashboard acompanha a tarefa em segundo plano e exibe 
 Após uma importação manual, a UG passa a fazer parte da atualização automática. Todos os dias às **00:01 (America/Fortaleza)** o ORÇA+ consulta somente o dia anterior e somente as UGs que já possuem histórico importado. Cada UG é processada separadamente. Se não houver dados novos, o dia é marcado como processado e nenhuma duplicação é criada.
 
 Para desligar: `AUTO_SYNC_ENABLED=0`.
+
+### Histórico de empenhos — fonte oficial
+A partir da 0.5.36, o fechamento mensal continua vindo de `despesas-execucao`, enquanto o valor atualizado dos empenhos é reconstruído a partir do arquivo oficial `Despesas_ItemEmpenhoHistorico.csv` do conjunto `Despesas` do Portal da Transparência. A API permanece fora do caminho normal de importação.
+
+
+### 0.5.37 — Download dos Dados Abertos
+O download do pacote de Despesas agora inicia uma sessão no Portal da Transparência e usa os cabeçalhos de navegador/referer exigidos pelo host de arquivos, com uma segunda tentativa pela variante `www` em caso de HTTP 403.
+
+
+### Versão 0.5.38
+O conjunto oficial de **Despesas** do Portal é diário (`AAAAMMDD`). O ORÇA+ usa o snapshot diário mais recente disponível para reconstruir o histórico de empenhos, enquanto a execução mensal continua usando `despesas-execucao`.
+
+
+### 0.5.45 — fechamento único por competência
+
+A execução mensal, os detalhamentos e a visão por ação usam a mesma seleção de `ExecucaoPortalMensal`, com fallback de gestão apenas por competência para bases legadas.
+
+### 0.5.43 — fallback operacional
+Se o host de Dados Abertos retornar 403/405 ou resetar a conexão, a importação passa automaticamente para a API oficial do Portal, com paginação, retry e retomada.

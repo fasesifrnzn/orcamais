@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}ORÇA+ — Importação{% endblock %}
+{% block content %}
+<section class="page-header"><h1>Importação e validação</h1><p>A importação normal usa diretamente os Dados Abertos oficiais do Portal. A API fica apenas para diagnóstico sob demanda.</p></section>
+<section class="toolbar">
+  <div class="field"><label>Campus</label><select id="impCampus">{% for u in unidades if u.ug %}<option value="{{u.slug}}" {% if u.slug=='natal-zona-norte' %}selected{% endif %}>{{u.nome}}</option>{% endfor %}</select></div>
+  <div class="field date-field"><label>Data inicial</label><div class="date-control"><input id="impInicio" type="text" value="01/01/2026" maxlength="10"><button class="calendar-button" type="button" onclick="abrirCalendarioImp('impInicio')">📅</button><input id="impInicioPicker" class="native-date-picker" type="date"></div></div>
+  <div class="field date-field"><label>Data final</label><div class="date-control"><input id="impFim" type="text" value="30/09/2026" maxlength="10"><button class="calendar-button" type="button" onclick="abrirCalendarioImp('impFim')">📅</button><input id="impFimPicker" class="native-date-picker" type="date"></div></div>
+  <div class="field checkbox-field"><label><input id="impForcar" type="checkbox"> Reprocessar período completo</label></div>
+  <div class="actions import-actions"><button class="button importar-btn" onclick="iniciarImportacaoImp()">Importar dados do Portal</button></div>
+</section>
+<section class="card" id="impStatus"><strong>Pronto.</strong><p>Selecione o período e inicie a importação.</p></section>
+<section class="card"><div class="section-head"><div><h2>Conferência do Portal</h2><small>O Portal é a referência do fechamento. Divergências são registradas aqui, sem alterar os dados do Dashboard.</small></div><div class="actions"><button class="button secondary" onclick="validarPortalImp()">Validar período</button><button class="button secondary" onclick="auditarPeriodoImp()">Diagnóstico da API</button></div></div><div id="impValidacao"><p class="note">Nenhuma validação executada nesta sessão.</p></div></section>
+<section class="cards-grid cards-grid-4" id="audCards"></section>
+<section class="card"><div class="section-head"><div><h2>Histórico de importações</h2><small>Registro operacional do campus selecionado.</small></div><button class="button secondary" onclick="carregarAuditoriaImp()">Atualizar</button></div><div class="table-wrapper"><table class="audit-table"><thead><tr><th>Data</th><th>Período</th><th>Status</th><th>Docs.</th><th>Impactos</th><th>Erro</th></tr></thead><tbody id="audImportacoes"><tr><td colspan="6">Carregando...</td></tr></tbody></table></div></section>
+<section class="card"><div class="section-head"><div><h2>Divergências a verificar</h2><small>Somente os apontamentos de conferência. O valor final salvo segue o Portal quando houver divergência.</small></div></div><div class="table-wrapper"><table class="audit-table"><thead><tr><th>Mês</th><th>Consulta</th><th>Emp.</th><th>Liq.</th><th>Pago</th><th>RP</th><th>Status</th><th>Ação</th></tr></thead><tbody id="audDivergencias"><tr><td colspan="8">Carregando...</td></tr></tbody></table></div></section>
+<div id="audModal" class="modal hidden"><div class="modal-box"><div class="section-head"><h2>Registrar verificação</h2><button class="close" onclick="fecharAudImp()">×</button></div><input type="hidden" id="audId"><div class="field"><label>Status</label><select id="audStatus"><option value="PENDENTE">Pendente</option><option value="VERIFICADA">Verificada</option></select></div><div class="field"><label>Observação</label><textarea id="audObs" rows="4"></textarea></div><div class="actions"><button class="button" onclick="salvarAudImp()">Salvar</button></div></div></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='js/importacao.js') }}"></script>{% endblock %}

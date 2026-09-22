@@ -2,6 +2,7 @@ import os
 import time
 import requests
 from datetime import date, timedelta
+import time
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -14,6 +15,9 @@ class PortalTransparenciaService:
         self.ug = str(ug or os.getenv("UG", "158368"))
         self.gestao = str(gestao or os.getenv("GESTAO", "26435"))
         self.delay = float(os.getenv("API_REQUEST_DELAY", "1.0"))
+        self.max_retries = int(os.getenv("API_MAX_RETRIES", "5"))
+        self.backoff_base = float(os.getenv("API_BACKOFF_BASE", "2.0"))
+        self.chunk_commit = int(os.getenv("API_CHUNK_COMMIT", "10"))
 
     def _headers(self):
         if not self.api_key:
@@ -21,18 +25,45 @@ class PortalTransparenciaService:
         return {"chave-api-dados": self.api_key, "Accept": "application/json"}
 
     def get_raw(self, path, params):
-        time.sleep(self.delay)
-        response = requests.get(BASE_URL + path, headers=self._headers(), params=params, timeout=60)
-        return response
+        """GET resiliente para a API do Portal.
+
+        O Portal pode resetar conexões (WinError 10054) ou responder 429/5xx
+        durante consultas longas. Cada página é uma unidade independente:
+        retry aqui evita perder todo o lote e não duplica dados.
+        """
+        ultimo = None
+        for tentativa in range(1, self.max_retries + 1):
+            if self.delay:
+                time.sleep(self.delay)
+            try:
+                response = requests.get(
+                    BASE_URL + path,
+                    headers=self._headers(),
+                    params=params,
+                    timeout=(15, 90),
+                )
+                if response.status_code not in (429, 500, 502, 503, 504):
+                    return response
+                ultimo = RuntimeError(f"Portal retornou HTTP {response.status_code}")
+            except (requests.ConnectionError, requests.Timeout) as exc:
+                ultimo = exc
+
+            if tentativa < self.max_retries:
+                espera = self.backoff_base * (2 ** (tentativa - 1))
+                time.sleep(min(espera, 30))
+
+        if ultimo:
+            raise ultimo
+        raise RuntimeError("Falha de comunicação com o Portal.")
 
     def get(self, path, params):
         response = self.get_raw(path, params)
-        if response.status_code == 429:
-            time.sleep(10)
-            response = self.get_raw(path, params)
         if response.status_code >= 400:
             raise RuntimeError(f"Portal retornou HTTP {response.status_code}: {response.text[:1000]}")
-        return response.json()
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise RuntimeError("Portal retornou uma resposta que não é JSON.") from exc
 
     def documentos_dia(self, data: date, fase: int, pagina=1):
         return self.get("/despesas/documentos", {

@@ -16,7 +16,7 @@
 
 <section class="card">
   <div class="section-head">
-    <div><h2>Execução por ação orçamentária</h2><small>Clique na ação para listar os empenhos relacionados. O nome completo aparece ao passar o mouse.</small></div>
+    <div><h2>Execução por ação orçamentária</h2><small>Clique na ação para consultar os empenhos/movimentos identificados para a ação. O fechamento da execução é o valor oficial mensal do Portal; o valor atual do NE é mostrado apenas como referência.</small></div>
   </div>
   <div class="budget-table-wrap">
     <table class="budget-table" id="execTable">
@@ -78,8 +78,8 @@ async function abrirEmpenhosAcao(categoria){
     if(!r.ok) throw Error(d.erro||'Erro ao carregar empenhos');
     document.getElementById('execEmpenhosTitle').textContent=d.categoria_curta||d.categoria;
     document.getElementById('execEmpenhosTitle').title=d.categoria;
-    document.getElementById('execEmpenhosTotal').textContent=`${d.empenhos.length} empenho(s) · total ${moedaExec(d.total)}`;
-    body.innerHTML=d.empenhos.length?d.empenhos.map(x=>`<tr><td>${escExec(x.empenho)}</td><td>${escExec(x.data)}</td><td>${escExec(x.fornecedor)}</td><td>${escExec(x.contrato||'—')}</td><td>${escExec(x.natureza)}</td><td>${moedaExec(x.valor)}</td></tr>`).join(''):'<tr><td colspan="6">Nenhum empenho encontrado.</td></tr>';
+    document.getElementById('execEmpenhosTotal').innerHTML=`${d.empenhos.length} empenho(s) · fechamento oficial ${moedaExec(d.total_portal)} · linhas ${moedaExec(d.total_detalhamento??d.total)}${d.reconciliado?'':' · <span class="error">diferença '+moedaExec(d.diferenca_portal)+'</span>'}`;
+    body.innerHTML=d.empenhos.length?d.empenhos.map(x=>`<tr><td>${escExec(x.empenho)}</td><td>${escExec(x.data)}</td><td>${escExec(x.fornecedor)}</td><td>${escExec(x.contrato||'—')}</td><td>${escExec(x.natureza)}</td><td>${moedaExec(x.valor)}<small class="total-note">atual: ${moedaExec(x.valor_atual)}</small></td></tr>`).join(''):'<tr><td colspan="6">Nenhum movimento de empenho encontrado.</td></tr>';
   }catch(e){body.innerHTML=`<tr><td colspan="6" class="error">${escExec(e.message)}</td></tr>`}
 }
 function fecharEmpenhosAcao(){document.getElementById('execEmpenhosModal').classList.add('hidden')}

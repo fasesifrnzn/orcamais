@@ -2,7 +2,7 @@ import json
 import threading
 import uuid
 from datetime import datetime
-from flask import Blueprint, jsonify, request, current_app
+from flask import Blueprint, jsonify, request, current_app, render_template
 
 from app import db
 from app.models import Importacao
@@ -15,6 +15,10 @@ with open("config/unidades_gestoras.json", encoding="utf-8") as f:
 
 JOBS = {}
 JOBS_LOCK = threading.Lock()
+
+@importacao_bp.get("/importacao")
+def pagina_importacao():
+    return render_template("importacao/index.html", unidades=UNIDADES)
 
 @importacao_bp.get("/api/unidades")
 def unidades():
@@ -55,11 +59,51 @@ def _executar_job(app, job_id, campus, di, df, forcar, fase_somente=None):
         try:
             job = JOBS[job_id]
             service = ExecucaoService(campus["ug"], campus["gestao"])
-            resultado = service.importar_incremental(
-                di, df, forcar=forcar, fase_somente=fase_somente,
-                progress_callback=lambda **p: _atualizar_job(job_id, **p)
-            )
-            _atualizar_job(job_id, status="concluida", progresso=100, mensagem="Importação concluída", resultado=resultado)
+            try:
+                resultado = service.importar_portal_aberto(
+                    di, df, forcar=forcar,
+                    progress_callback=lambda **p: _atualizar_job(job_id, **p)
+                )
+                _atualizar_job(job_id, status="concluida", progresso=100, mensagem="Importação concluída", resultado=resultado)
+            except Exception as exc_portal:
+                # O host de Dados Abertos do Portal pode bloquear o download
+                # automatizado com 403/405 ou resetar a conexão (WinError 10054).
+                # A 0.5.41 ainda deixava essa exceção escapar antes de acionar
+                # a API. A API é uma fonte oficial do mesmo Portal e já possui
+                # paginação/retry; portanto ela é o fallback operacional quando
+                # o download do ZIP não está acessível.
+                texto = str(exc_portal).lower()
+                fallback = any(token in texto for token in (
+                    "403 client error", "405 client error",
+                    "connectionreseterror", "connection aborted",
+                    "10054", "timed out", "timeout",
+                    "502 bad gateway", "503 service unavailable",
+                    "504 gateway timeout", "429 too many requests"
+                ))
+                if not fallback:
+                    raise
+
+                db.session.rollback()
+                _atualizar_job(
+                    job_id,
+                    progresso=1,
+                    mensagem="Dados Abertos indisponíveis; retomando pela API oficial do Portal...",
+                    fase="API"
+                )
+                resultado = service.importar_incremental(
+                    di, df, forcar=forcar,
+                    progress_callback=lambda **p: _atualizar_job(job_id, **p),
+                    fase_somente=fase_somente
+                )
+                resultado["fallback"] = {
+                    "origem": "API oficial do Portal da Transparência",
+                    "motivo": str(exc_portal),
+                }
+                _atualizar_job(
+                    job_id, status="concluida", progresso=100,
+                    mensagem="Importação concluída via API oficial (fallback dos Dados Abertos)",
+                    resultado=resultado
+                )
         except Exception as exc:
             db.session.rollback()
             _atualizar_job(job_id, status="erro", mensagem=str(exc), erro=str(exc))
@@ -257,14 +301,22 @@ def diagnostico_empenho():
 
 @importacao_bp.get("/api/validacao-portal")
 def validacao_portal():
+    """Validação da importação contra o fechamento oficial já recebido do Portal.
+    Não faz consulta externa; apenas lê o que foi salvo pela importação.
+    """
     try:
-        campus = selecionar_campus()
-        _, _, di, df = datas()
-        from app.services.portal_consolidado_service import PortalConsolidadoService
-        return jsonify(PortalConsolidadoService(campus["ug"], campus["gestao"]).conferir(di, df))
+        campus=selecionar_campus(); _,_,di,df=datas()
+        from app.models import ConferenciaPortal
+        rows=ConferenciaPortal.query.filter_by(ug=str(campus["ug"]),gestao=str(campus["gestao"])).order_by(ConferenciaPortal.mes).all()
+        meses=[]
+        for x in rows:
+            if not x.mes: continue
+            meses.append({"mes":x.mes,"portal":{"empenhado":float(x.empenhado_portal or 0),"liquidado":float(x.liquidado_portal or 0),"pago_2026":float(x.pago_portal or 0),"rp_pago":float(x.rp_portal or 0)},
+                "final":{"empenhado":float(x.empenhado_final or 0),"liquidado":float(x.liquidado_final or 0),"pago_2026":float(x.pago_final or 0),"rp_pago":float(x.rp_final or 0)},
+                "origem": {"empenhado":x.origem_empenhado,"liquidado":x.origem_liquidado,"pago_2026":x.origem_pago,"rp_pago":x.origem_rp},"modo":x.modo,"consultado_em":x.consultado_em.isoformat() if x.consultado_em else None})
+        return jsonify({"fonte":"Portal da Transparência - Dados Abertos","modo":"dados_abertos","inicio":di.strftime("%d/%m/%Y"),"fim":df.strftime("%d/%m/%Y"),"meses":meses,"observacao":"Validação somente leitura. A API não é consultada."})
     except Exception as exc:
-        db.session.rollback()
-        return jsonify({"erro": str(exc)}), 500
+        return jsonify({"erro":str(exc)}),500
 
 @importacao_bp.get("/api/auditoria-periodo")
 def auditoria_periodo():

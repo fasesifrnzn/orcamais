@@ -7,6 +7,8 @@ def ensure_schema():
     """Cria tabelas novas e acrescenta colunas novas sem apagar dados existentes."""
     db.create_all()
 
+    # 0.5.27: execução mensal oficial do Portal (Dados Abertos).
+
     # Evolução do cadastro de orçamento: uma dotação passa a ser registrada
     # por campus + categoria/ação + ano. O saldo inicial de RP é opcional.
     inspector_orc = inspect(db.engine)
@@ -44,6 +46,21 @@ def ensure_schema():
                     conn.execute(text("CREATE UNIQUE INDEX uq_orcamento_ug_gestao_ano_categoria ON orcamentos (ug, gestao, ano, categoria)"))
                 except Exception:
                     pass
+    # Auditoria: mantém o ciclo de verificação das divergências do Portal separado
+    # da operação normal do sistema.
+    inspector_conf = inspect(db.engine)
+    if inspector_conf.has_table("conferencias_portal"):
+        conf_cols = {c["name"] for c in inspector_conf.get_columns("conferencias_portal")}
+        with db.engine.begin() as conn:
+            conf_additions = {
+                "status_verificacao": "VARCHAR(20) NOT NULL DEFAULT 'PENDENTE'",
+                "verificado_em": "DATETIME NULL",
+                "observacao_verificacao": "TEXT NULL",
+            }
+            for name, definition in conf_additions.items():
+                if name not in conf_cols:
+                    conn.execute(text(f"ALTER TABLE conferencias_portal ADD COLUMN {name} {definition}"))
+
     inspector = inspect(db.engine)
     cols = {c["name"] for c in inspector.get_columns("documentos")}
     additions = {
