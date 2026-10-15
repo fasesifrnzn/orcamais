@@ -1,3 +1,21 @@
+# Changelog
+
+## 0.5.61
+- Adicionada página Pagamentos por contrato, com visão mensal e detalhamento clicável por contrato ou competência.
+- Detalhamento mostra documento, empenho, fornecedor, contrato, descrição, recurso e valores classificados como pagamento do exercício e RP pago.
+- Nova consulta independente baseada nos documentos de pagamento e em Empenhos Impactados; documentos sem impacto ficam fora dos totais e são contabilizados no indicador de pendências.
+
+# ORÇA+ 0.5.59
+
+- Retomada da base 0.5.48 como ponto de partida.
+- Nova tela **RP** para validar saldo inicial de Restos a Pagar por contrato, filtrando o ano de abertura.
+- Cálculo do RP de abertura: empenhado do exercício anterior menos pagamentos vinculados aos empenhos daquele exercício.
+- Pagamentos por fornecedor: clique em cada mês para detalhar os documentos e classificar visualmente recurso do ano vigente x RP.
+- Tabela de fornecedores com ordenação por cabeçalho e ocultação de grupos de colunas.
+- Reserva de RP configurável por duplo clique no cabeçalho, iniciando em 2 meses.
+- Inclusão de saldo a empenhar/desempenhar, saldo final e consolidação do saldo final por tipo de recurso.
+- Nenhuma dessas telas grava ou altera os dados da execução mensal.
+
 ## 0.5.48
 
 - Remove os alertas `⚠` da tabela de **Execução mensal** do Dashboard.
@@ -89,3 +107,11 @@
 - Unificada a regra de seleção no resumo do dashboard e na execução por ação.
 - Mantida a separação entre fechamento oficial da execução e detalhamento de empenhos.
 - Ajustada a descrição da tela de execução por ação para não apresentar o estoque atual dos NEs como se fosse o fechamento oficial.
+
+## 0.5.60
+- Nova página de Restos a Pagar para consulta do saldo disponível de empenhos inscritos em RP.
+- Filtro por ano de inscrição e data de corte.
+- Classificação de RP baseada exclusivamente em `EmpenhoImpactado.valor_rp_pago`.
+- Saldo por contrato, fornecedor, empenho e recurso.
+- Detalhamento dos pagamentos RP por empenho.
+- Consolidação do saldo disponível por recurso.

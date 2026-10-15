@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}ORÇA+ — Restos a Pagar{% endblock %}
+{% block content %}
+<section class="page-header">
+  <div>
+    <h1>Restos a Pagar</h1>
+    <p>Consulte quanto ainda está disponível nos empenhos inscritos em RP. O saldo é o valor do empenho de origem menos os pagamentos que a API classificou como <strong>RP Pago</strong>.</p>
+  </div>
+</section>
+
+<section class="toolbar">
+  <div class="field"><label>Campus</label><select id="rpCampus">
+    {% for u in unidades %}<option value="{{u.slug}}" {% if u.slug=='natal-zona-norte' %}selected{% endif %} {% if not u.ug %}disabled{% endif %}>{{u.nome}}{% if not u.ug %} — sem UG própria{% endif %}</option>{% endfor %}
+  </select></div>
+  <div class="field"><label>Ano de inscrição em RP</label><select id="rpAnoInscricao">
+    {% for ano in range(ano_atual-1, 2020, -1) %}<option value="{{ano}}" {% if ano == ano_atual-1 %}selected{% endif %}>{{ano}}</option>{% endfor %}
+  </select></div>
+  <div class="field"><label>Data de corte</label><input id="rpCorte" type="date" value="{{ '%04d-%02d-%02d'|format(ano_atual, 9, 23) }}"></div>
+  <div class="actions"><button class="button" onclick="carregarRP()">Consultar</button></div>
+</section>
+
+<section class="card" id="rpStatus">Carregando...</section>
+<section class="cards-grid cards-grid-4" id="rpCards"></section>
+
+<section class="card">
+  <div class="section-head">
+    <div>
+      <h2>Saldo disponível por contrato</h2>
+      <small>O saldo positivo é o valor que permanece disponível no empenho inscrito em RP na data de corte. Clique no contrato para abrir os empenhos.</small>
+    </div>
+  </div>
+  <div class="table-wrapper">
+    <table id="rpTable">
+      <thead><tr><th>Contrato</th><th>Fornecedor</th><th>Valor inscrito</th><th>RP pago</th><th>Saldo disponível</th><th>Empenhos</th></tr></thead>
+      <tbody></tbody><tfoot></tfoot>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <div class="section-head"><div><h2>Saldo disponível por recurso</h2><small>Somente o saldo ainda disponível dos empenhos selecionados.</small></div></div>
+  <div class="table-wrapper"><table id="rpRecursos"><thead><tr><th>Recurso</th><th>Saldo disponível</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+</section>
+
+<div id="rpModal" class="modal hidden"><div class="modal-box modal-wide">
+  <div class="section-head"><h2 id="rpModalTitle">Detalhamento do RP</h2><button class="close" onclick="fecharRP()">×</button></div>
+  <div id="rpModalBody"></div>
+</div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let rpRows=[];
+let rpData={};
+function rpMoney(v){return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(v||0));}
+function rpEsc(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
+function renderRP(){
+  const tb=document.querySelector('#rpTable tbody');
+  tb.innerHTML=rpRows.length ? rpRows.map((g,i)=>`<tr class="rp-row" onclick="abrirRP(${i})">
+    <td>${rpEsc(g.contrato)}</td>
+    <td>${rpEsc(g.fornecedor)}</td>
+    <td>${rpMoney(g.empenhado)}</td>
+    <td>${rpMoney(g.rp_pago)}</td>
+    <td><strong>${rpMoney(g.saldo)}</strong></td>
+    <td>${g.quantidade_empenhos}</td>
+  </tr>`).join('') : '<tr><td colspan="6">Nenhum empenho inscrito em RP encontrado para o filtro.</td></tr>';
+  const t=rpData.totais||{};
+  document.querySelector('#rpTable tfoot').innerHTML=`<tr><th colspan="2">TOTAL</th><th>${rpMoney(t.valor_inscrito)}</th><th>${rpMoney(t.rp_pago)}</th><th>${rpMoney(t.saldo)}</th><th>${t.empenhos||0}</th></tr>`;
+
+  const rt=rpData.recursos||[];
+  const rb=document.querySelector('#rpRecursos tbody');
+  rb.innerHTML=rt.length ? rt.map(r=>`<tr><td>${rpEsc(r.recurso)}</td><td><strong>${rpMoney(r.saldo)}</strong></td></tr>`).join('') : '<tr><td colspan="2">Nenhum recurso com saldo.</td></tr>';
+  document.querySelector('#rpRecursos tfoot').innerHTML=`<tr><th>TOTAL</th><th>${rpMoney(t.saldo)}</th></tr>`;
+}
+function abrirRP(i){
+  const g=rpRows[i]; if(!g)return;
+  document.getElementById('rpModalTitle').textContent=`${g.contrato} — saldo disponível em ${rpData.corte}`;
+  document.getElementById('rpModalBody').innerHTML=`
+    <p><strong>Fornecedor:</strong> ${rpEsc(g.fornecedor)} · <strong>Valor inscrito:</strong> ${rpMoney(g.empenhado)} · <strong>RP pago:</strong> ${rpMoney(g.rp_pago)} · <strong>Saldo:</strong> ${rpMoney(g.saldo)}</p>
+    <div class="table-wrapper"><table><thead><tr><th>Empenho</th><th>Data</th><th>Fornecedor</th><th>Recurso</th><th>Inscrito</th><th>RP pago</th><th>Saldo</th></tr></thead><tbody>
+    ${g.empenhos.map(e=>`<tr><td>${rpEsc(e.empenho)}</td><td>${rpEsc(e.data)}</td><td>${rpEsc(e.fornecedor)}</td><td>${rpEsc(e.recurso)}</td><td>${rpMoney(e.valor_inscrito)}</td><td>${rpMoney(e.rp_pago)}</td><td><strong>${rpMoney(e.saldo)}</strong></td></tr>`).join('')}</tbody></table></div>`;
+  document.getElementById('rpModal').classList.remove('hidden');
+}
+function fecharRP(){document.getElementById('rpModal').classList.add('hidden');}
+async function carregarRP(){
+  const campus=document.getElementById('rpCampus').value;
+  const ano=document.getElementById('rpAnoInscricao').value;
+  const corte=document.getElementById('rpCorte').value;
+  document.getElementById('rpStatus').textContent='Consultando empenhos inscritos em RP e pagamentos classificados como RP...';
+  try{
+    const url=`/api/rp?campus=${encodeURIComponent(campus)}&ano={{ano_atual}}&ano_inscricao=${encodeURIComponent(ano)}&corte=${encodeURIComponent(corte)}`;
+    const r=await fetch(url); const d=await r.json();
+    if(!r.ok) throw Error(d.erro||'Erro ao consultar RP');
+    rpData=d; rpRows=d.linhas||[];
+    document.getElementById('rpStatus').innerHTML=`<strong>${rpEsc(d.campus)}</strong> · empenhos de <strong>${d.ano_inscricao}</strong> inscritos em RP · pagamentos considerados de ${d.periodo_pagamentos_rp} · corte em ${d.corte}.`;
+    document.getElementById('rpCards').innerHTML=`
+      <div class="metric"><span>Valor inscrito em RP</span><strong>${rpMoney(d.totais.valor_inscrito)}</strong></div>
+      <div class="metric"><span>RP já pago</span><strong>${rpMoney(d.totais.rp_pago)}</strong></div>
+      <div class="metric"><span>Saldo disponível</span><strong>${rpMoney(d.totais.saldo)}</strong></div>
+      <div class="metric"><span>Empenhos com saldo</span><strong>${d.totais.empenhos}</strong></div>`;
+    renderRP();
+  }catch(e){document.getElementById('rpStatus').innerHTML=`<strong class="error">Erro:</strong> ${rpEsc(e.message)}`;}
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  const hoje=new Date();
+  const iso=new Date(hoje.getTime()-hoje.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  document.getElementById('rpCorte').value=iso;
+  document.getElementById('rpCampus').addEventListener('change',carregarRP);
+  document.getElementById('rpAnoInscricao').addEventListener('change',carregarRP);
+  document.getElementById('rpModal').addEventListener('click',e=>{if(e.target.id==='rpModal')fecharRP();});
+  carregarRP();
+});
+</script>
+{% endblock %}

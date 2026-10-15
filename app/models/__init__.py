@@ -7,4 +7,6 @@ from app.models.empenho_movimento import EmpenhoMovimento
 from app.models.conferencia_portal import ConferenciaPortal
 from app.models.execucao_portal import ExecucaoPortalMensal
 
-__all__ = ["Documento", "EmpenhoImpactado", "Importacao", "DiaImportado", "Orcamento", "EmpenhoMovimento", "ConferenciaPortal", "ExecucaoPortalMensal"]
+__all__ = ["Documento", "EmpenhoImpactado", "Importacao", "DiaImportado", "Orcamento", "EmpenhoMovimento", "ConferenciaPortal", "ExecucaoPortalMensal", "ContratoGerencial", "VinculoFornecedorContrato"]
+
+from app.models.contrato_gerencial import ContratoGerencial, VinculoFornecedorContrato

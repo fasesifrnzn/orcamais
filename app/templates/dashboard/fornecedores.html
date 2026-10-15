@@ -3,128 +3,247 @@
 {% block content %}
 <section class="page-header">
   <div>
-    <h1>Pagamentos por fornecedor</h1>
-    <p>Distribuição mensal dos pagamentos de 2026 por fornecedor, projeção até dezembro e necessidade de novos empenhos.</p>
+    <h1>Pagamentos por fornecedor — mês a mês</h1>
+    <p>Consulta por fornecedor, contrato, mês e origem do recurso. Clique em um mês para abrir os pagamentos; use os títulos das colunas para ordenar.</p>
   </div>
 </section>
 
 <section class="toolbar">
-  <div class="field">
-    <label>Campus</label>
-    <select id="fornecedorCampus">
-      {% for u in unidades %}<option value="{{u.slug}}" {% if u.slug=='natal-zona-norte' %}selected{% endif %} {% if not u.ug %}disabled{% endif %}>{{u.nome}}{% if not u.ug %} — sem UG própria{% endif %}</option>{% endfor %}
-    </select>
-  </div>
-  <div class="field">
-    <label>Ano</label>
-    <select id="fornecedorAno"><option value="2026" selected>2026</option></select>
-  </div>
-  <div class="field">
-    <label>Filtrar fornecedor</label>
-    <input id="filtroFornecedor" type="search" placeholder="Nome ou código">
-  </div>
+  <div class="field"><label>Campus</label><select id="fornecedorCampus">
+    {% for u in unidades %}<option value="{{u.slug}}" {% if u.slug=='natal-zona-norte' %}selected{% endif %} {% if not u.ug %}disabled{% endif %}>{{u.nome}}{% if not u.ug %} — sem UG própria{% endif %}</option>{% endfor %}
+  </select></div>
+  <div class="field"><label>Ano</label><select id="fornecedorAno"><option value="2026" selected>2026</option><option value="2027">2027</option></select></div>
+  <div class="field"><label>Filtrar fornecedor</label><input id="filtroFornecedor" type="search" placeholder="Nome ou código"></div>
   <div class="actions"><button class="button" onclick="carregarFornecedores()">Atualizar</button></div>
 </section>
 
 <section class="card" id="fornecedorStatus">Carregando...</section>
-<section class="cards-grid cards-grid-6" id="orcamentoGlobalCards"></section>
 <section class="cards-grid cards-grid-6" id="fornecedorCards"></section>
 
 <section class="card">
   <div class="section-head">
-    <div><h2>Pagamentos por fornecedor — mês a mês</h2><small>Os meses futuros ficam vazios. A média usa os meses transcorridos até o último mês com pagamento importado.</small></div>
+    <div><h2>Visualização da tabela</h2><small>Oculte grupos para reduzir a largura. O cabeçalho <strong>RP a deixar</strong> pode ser alterado com duplo clique.</small></div>
   </div>
-  <div class="table-wrapper supplier-table-wrapper">
-    <table id="fornecedoresTable">
+  <div class="column-controls">
+    <label><input type="checkbox" class="group-toggle" data-group="meses" checked> Meses</label>
+    <label><input type="checkbox" class="group-toggle" data-group="projecao" checked> Projeção</label>
+    <label><input type="checkbox" class="group-toggle" data-group="empenho" checked> Empenho</label>
+    <label><input type="checkbox" class="group-toggle" data-group="rp" checked> RP</label>
+    <label><input type="checkbox" class="group-toggle" data-group="recursos" checked> Recursos</label>
+  </div>
+</section>
+
+<section class="card">
+  <div class="table-wrapper supplier-table-wrapper-v2">
+    <table id="fornecedoresTable" class="supplier-table-v2">
       <thead><tr>
-        <th>Fornecedor</th><th>Jan</th><th>Fev</th><th>Mar</th><th>Abr</th><th>Mai</th><th>Jun</th><th>Jul</th><th>Ago</th><th>Set</th><th>Out</th><th>Nov</th><th>Dez</th>
-        <th>Total</th><th>Média</th><th>Restante</th><th>Empenho</th><th>Saldo</th><th>RP</th><th>Falta emp.</th>
+        <th data-key="fornecedor" data-sort="text" data-group="fixo">Fornecedor</th>
+        <th data-key="codigo_fornecedor" data-sort="text" data-group="fixo">Código</th>
+        {% for m,n in [(1,'Jan'),(2,'Fev'),(3,'Mar'),(4,'Abr'),(5,'Mai'),(6,'Jun'),(7,'Jul'),(8,'Ago'),(9,'Set'),(10,'Out'),(11,'Nov'),(12,'Dez')] %}
+        <th data-month="{{m}}" data-key="month{{m}}" data-sort="number" data-group="meses">{{n}}</th>
+        {% endfor %}
+        <th data-key="total_pago" data-sort="number" data-group="projecao">Total pago</th>
+        <th data-key="media_mensal" data-sort="number" data-group="projecao">Média</th>
+        <th data-key="estimativa_restante" data-sort="number" data-group="projecao">A pagar</th>
+        <th data-key="empenhado_atual" data-sort="number" data-group="empenho">Empenhado</th>
+        <th data-key="saldo_empenho" data-sort="number" data-group="empenho">Saldo empenho</th>
+        <th data-key="rp_saldo" data-sort="number" data-group="rp">RP disponível</th>
+        <th data-key="saldo_a_empenhar" data-sort="number" data-group="rp">Saldo a empenhar</th>
+        <th data-key="rp_a_deixar" data-sort="number" data-group="rp" class="rp-reserva-head" title="Duplo clique para alterar a quantidade de meses">RP a deixar (2m)</th>
+        <th data-key="saldo_final" data-sort="number" data-group="rp">Saldo final</th>
+        <th data-key="recursos" data-sort="text" data-group="recursos">Recursos no saldo</th>
       </tr></thead>
-      <tbody><tr><td colspan="20">Carregando...</td></tr></tbody>
+      <tbody><tr><td colspan="19">Carregando...</td></tr></tbody>
       <tfoot></tfoot>
     </table>
   </div>
 </section>
 
-<section class="card note-card">
-  <strong>Fechamento global do orçamento</strong>
-  <p id="orcamentoGlobalObservation">Carregando dados do orçamento...</p>
+<section class="card">
+  <div class="section-head"><div><h2>Saldo final por tipo de recurso</h2><small>Consolidação dos saldos de empenho por fonte/recurso identificada nos empenhos vigentes.</small></div></div>
+  <div id="recursosFinais" class="resource-grid"><span>Carregando...</span></div>
 </section>
 
 <section class="card note-card">
-  <strong>Como a projeção funciona</strong>
-  <p><strong>Estimativa restante</strong> = média mensal de pagamentos até o mês de corte × meses restantes no ano.</p>
-  <p><strong>Saldo de empenho</strong> = valor vigente dos empenhos de 2026 do fornecedor − pagamentos de 2026 já realizados.</p>
-  <p><strong>Falta empenhar</strong> = estimativa restante − saldo de empenho − RP disponível, limitado a zero.</p>
-  <p class="note" id="rpObservation"></p>
+  <strong>Regra de cálculo</strong>
+  <p><strong>Saldo a empenhar</strong> = projeção dos pagamentos restantes − saldo de empenho − RP disponível. Valor positivo indica necessidade de empenho; valor negativo indica espaço para eventual despendimento/desempenho.</p>
+  <p><strong>RP a deixar</strong> = média mensal × quantidade de meses definida pelo usuário, limitada ao RP disponível.</p>
+  <p><strong>Saldo final</strong> = saldo de empenho + RP disponível − projeção restante − reserva de RP.</p>
+  <p id="rpObservation"></p>
 </section>
 
-<div id="supplierModal" class="modal hidden"><div class="modal-box"><div class="section-head"><h2 id="supplierModalTitle">Empenhos do fornecedor</h2><button class="close" onclick="fecharFornecedorModal()">×</button></div><div id="supplierModalBody"></div></div></div>
+<div id="supplierModal" class="modal hidden">
+  <div class="modal-box modal-wide">
+    <div class="section-head"><h2 id="supplierModalTitle">Pagamentos</h2><button class="close" onclick="fecharFornecedorModal()">×</button></div>
+    <div id="supplierModalBody"></div>
+  </div>
+</div>
 {% endblock %}
+
 {% block scripts %}
 <script>
 const nomesMeses=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-let fornecedoresCache=[];
-function moedaFornecedor(v){return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(v||0))}
-function moedaFornecedorCompact(v){const n=Number(v||0),a=Math.abs(n);if(a>=1000000)return 'R$ '+(n/1000000).toFixed(1).replace('.',',')+' mi';if(a>=1000)return 'R$ '+(n/1000).toFixed(1).replace('.',',')+' mil';return moedaFornecedor(n)}
-function escaparFornecedor(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
-function mesVal(g,m){return Number(g.meses?.[`${g.ano||2026}-${String(m).padStart(2,'0')}`]||0)}
+let fornecedoresCache=[], mesesRp=2, sortKey='saldo_final', sortDir=-1;
+
+function moeda(v){return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(v||0))}
+function compacto(v){const n=Number(v||0),a=Math.abs(n);if(a>=1000000)return 'R$ '+(n/1000000).toFixed(1).replace('.',',')+' mi';if(a>=1000)return 'R$ '+(n/1000).toFixed(1).replace('.',',')+' mil';return moeda(n)}
+function esc(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
+function mesVal(g,m){return Number(g.meses?.[`${g.ano}-${String(m).padStart(2,'0')}`]||0)}
+
+function valorOrdenacao(g,key){
+  if(key.startsWith('month')) return mesVal(g,Number(key.replace('month','')));
+  if(key==='recursos') return (g.recursos||[]).map(x=>x.recurso).join(' ');
+  return g[key] ?? '';
+}
+
 function renderFornecedorTable(){
   const filtro=(document.getElementById('filtroFornecedor').value||'').trim().toUpperCase();
-  const rows=fornecedoresCache.filter(g=>!filtro || `${g.fornecedor} ${g.codigo_fornecedor}`.toUpperCase().includes(filtro));
+  let rows=fornecedoresCache.filter(g=>!filtro || `${g.fornecedor} ${g.codigo_fornecedor}`.toUpperCase().includes(filtro));
+  rows.sort((a,b)=>{
+    const av=valorOrdenacao(a,sortKey), bv=valorOrdenacao(b,sortKey);
+    if(typeof av==='number' && typeof bv==='number') return (av-bv)*sortDir;
+    return String(av).localeCompare(String(bv),'pt-BR')*sortDir;
+  });
   const tbody=document.querySelector('#fornecedoresTable tbody');
-  if(!rows.length){tbody.innerHTML='<tr><td colspan="20">Nenhum fornecedor encontrado.</td></tr>';return}
-  tbody.innerHTML=rows.map((g,i)=>`<tr class="supplier-row">
-    <td class="supplier-name"><button class="table-link" onclick="abrirFornecedor(${i})">${escaparFornecedor(g.fornecedor)}</button>${g.codigo_fornecedor?`<small>${escaparFornecedor(g.codigo_fornecedor)}</small>`:''}</td>
-    ${Array.from({length:12},(_,j)=>`<td>${mesVal(g,j+1)?moedaFornecedorCompact(mesVal(g,j+1)):'—'}</td>`).join('')}
-    <td><strong>${moedaFornecedorCompact(g.total_pago)}</strong></td><td>${moedaFornecedorCompact(g.media_mensal)}</td><td>${moedaFornecedorCompact(g.estimativa_restante)}</td><td>${moedaFornecedor(g.empenhado_atual)}</td><td>${moedaFornecedorCompact(g.saldo_empenho)}</td><td>${g.rp_saldo?moedaFornecedor(g.rp_saldo):'—'}</td><td><strong>${moedaFornecedorCompact(g.falta_empenhar)}</strong></td>
-  </tr>`).join('');
-  const totalFiltrado=(campo)=>rows.reduce((s,g)=>s+Number(g[campo]||0),0);
-  document.querySelector('#fornecedoresTable tfoot').innerHTML=`<tr><th>TOTAL</th>${Array.from({length:12},(_,j)=>`<th>${moedaFornecedor(rows.reduce((s,g)=>s+mesVal(g,j+1),0))}</th>`).join('')}<th>${moedaFornecedor(totalFiltrado('total_pago'))}</th><th>—</th><th>${moedaFornecedor(totalFiltrado('estimativa_restante'))}</th><th>${moedaFornecedor(totalFiltrado('empenhado_atual'))}</th><th>${moedaFornecedor(totalFiltrado('saldo_empenho'))}</th><th>${totalFiltrado('rp_saldo')?moedaFornecedor(totalFiltrado('rp_saldo')):'—'}</th><th>${moedaFornecedor(totalFiltrado('falta_empenhar'))}</th></tr>`;
+  if(!rows.length){tbody.innerHTML='<tr><td colspan="19">Nenhum fornecedor encontrado.</td></tr>';return}
+
+  tbody.innerHTML=rows.map(g=>{
+    const recursos=(g.recursos||[]).map(r=>`${esc(r.recurso)}: ${compacto(r.saldo)}`).join('<br>');
+    const meses=Array.from({length:12},(_,j)=>{
+      const v=mesVal(g,j+1);
+      return `<td data-group="meses" class="month-cell ${v?'has-payment':''}" onclick="abrirMesFornecedor('${esc(g.chave)}',${j+1})">${v?compacto(v):'—'}</td>`;
+    }).join('');
+    return `<tr>
+      <td data-group="fixo" class="supplier-name"><button class="table-link" onclick="abrirFornecedor('${esc(g.chave)}')">${esc(g.fornecedor)}</button></td>
+      <td data-group="fixo" class="supplier-code">${esc(g.codigo_fornecedor||'—')}</td>
+      ${meses}
+      <td data-group="projecao">${compacto(g.total_pago)}</td>
+      <td data-group="projecao">${compacto(g.media_mensal)}</td>
+      <td data-group="projecao">${compacto(g.estimativa_restante)}</td>
+      <td data-group="empenho">${moeda(g.empenhado_atual)}</td>
+      <td data-group="empenho">${compacto(g.saldo_empenho)}</td>
+      <td data-group="rp">${compacto(g.rp_saldo)}</td>
+      <td data-group="rp" class="${Number(g.saldo_a_empenhar)>0?'need-commit':Number(g.saldo_a_empenhar)<0?'can-uncommit':''}">${compacto(g.saldo_a_empenhar)}</td>
+      <td data-group="rp" class="rp-reserva-cell">${compacto(g.rp_a_deixar)}</td>
+      <td data-group="rp" class="${Number(g.saldo_final)<0?'negative':''}"><strong>${compacto(g.saldo_final)}</strong></td>
+      <td data-group="recursos" class="resource-cell">${recursos||'—'}</td>
+    </tr>`;
+  }).join('');
+
+  document.querySelector('#fornecedoresTable tfoot').innerHTML=`<tr>
+    <th data-group="fixo" colspan="2">TOTAL</th>
+    ${Array.from({length:12},(_,j)=>`<th data-group="meses">${moeda(rows.reduce((s,g)=>s+mesVal(g,j+1),0))}</th>`).join('')}
+    <th data-group="projecao">${moeda(rows.reduce((s,g)=>s+Number(g.total_pago||0),0))}</th>
+    <th data-group="projecao">—</th>
+    <th data-group="projecao">${moeda(rows.reduce((s,g)=>s+Number(g.estimativa_restante||0),0))}</th>
+    <th data-group="empenho">${moeda(rows.reduce((s,g)=>s+Number(g.empenhado_atual||0),0))}</th>
+    <th data-group="empenho">${moeda(rows.reduce((s,g)=>s+Number(g.saldo_empenho||0),0))}</th>
+    <th data-group="rp">${moeda(rows.reduce((s,g)=>s+Number(g.rp_saldo||0),0))}</th>
+    <th data-group="rp">${moeda(rows.reduce((s,g)=>s+Number(g.saldo_a_empenhar||0),0))}</th>
+    <th data-group="rp">${moeda(rows.reduce((s,g)=>s+Number(g.rp_a_deixar||0),0))}</th>
+    <th data-group="rp">${moeda(rows.reduce((s,g)=>s+Number(g.saldo_final||0),0))}</th>
+    <th data-group="recursos">—</th>
+  </tr>`;
+  aplicarGrupos();
+  atualizarIndicadoresOrdenacao();
 }
-function abrirFornecedor(i){
-  const filtro=(document.getElementById('filtroFornecedor').value||'').trim().toUpperCase();
-  const rows=fornecedoresCache.filter(g=>!filtro || `${g.fornecedor} ${g.codigo_fornecedor}`.toUpperCase().includes(filtro));
-  const g=rows[i]; if(!g)return;
-  document.getElementById('supplierModalTitle').textContent=`${g.fornecedor} — empenhos 2026`;
-  document.getElementById('supplierModalBody').innerHTML=`<p><strong>Total empenhado vigente:</strong> ${moedaFornecedor(g.empenhado_atual)} · <strong>Pago:</strong> ${moedaFornecedor(g.total_pago)} · <strong>Saldo:</strong> ${moedaFornecedor(g.saldo_empenho)}</p><div class="table-wrapper"><table><thead><tr><th>Empenho</th><th>Data</th><th>Contrato</th><th>Valor atual</th></tr></thead><tbody>${(g.empenhos||[]).map(e=>`<tr><td>${escaparFornecedor(e.empenho)}</td><td>${escaparFornecedor(e.data)}</td><td>${escaparFornecedor(e.contrato||'—')}</td><td>${moedaFornecedor(e.valor_atual)}</td></tr>`).join('')}</tbody></table></div>`;
+
+function abrirMesFornecedor(chave,mes){
+  const g=fornecedoresCache.find(x=>x.chave===chave); if(!g)return;
+  const lista=g.pagamentos?.[String(mes)]||[];
+  document.getElementById('supplierModalTitle').textContent=`${g.fornecedor} — ${nomesMeses[mes-1]}/${g.ano}`;
+  if(!lista.length){
+    document.getElementById('supplierModalBody').innerHTML='<p>Nenhum pagamento classificado neste mês para este fornecedor.</p>';
+  }else{
+    document.getElementById('supplierModalBody').innerHTML=`
+      <p><strong>${lista.length}</strong> registros. <span class="legend-current">Ano vigente</span> <span class="legend-rp">RP</span></p>
+      <div class="table-wrapper"><table class="payment-detail-table"><thead><tr>
+      <th>Data</th><th>Documento</th><th>Empenho</th><th>Contrato</th><th>Descrição</th><th>Recurso</th><th>Ano vigente</th><th>RP</th><th>Tipo</th>
+      </tr></thead><tbody>${lista.map(p=>`<tr class="${p.rp_pago&&!p.pago?'payment-rp':p.pago&&!p.rp_pago?'payment-current':'payment-mixed'}">
+        <td>${esc(p.data)}</td><td>${esc(p.documento)}</td><td>${esc(p.empenho)}</td><td>${esc(p.contrato||'—')}</td>
+        <td title="${esc(p.descricao)}">${esc(p.descricao||'—')}</td><td>${esc(p.tipo_recurso)}</td>
+        <td>${moeda(p.pago)}</td><td>${moeda(p.rp_pago)}</td><td><strong>${esc(p.tipo)}</strong></td>
+      </tr>`).join('')}</tbody></table></div>`;
+  }
+  document.getElementById('supplierModal').classList.remove('hidden');
+}
+
+function abrirFornecedor(chave){
+  const g=fornecedoresCache.find(x=>x.chave===chave); if(!g)return;
+  const empenhos=(g.empenhos||[]).map(e=>`<tr><td>${esc(e.empenho)}</td><td>${esc(e.data)}</td><td>${esc(e.contrato||'—')}</td><td>${esc(e.recurso)}</td><td>${moeda(e.valor_atual)}</td></tr>`).join('');
+  document.getElementById('supplierModalTitle').textContent=`${g.fornecedor} — empenhos e saldo`;
+  document.getElementById('supplierModalBody').innerHTML=`<p><strong>Empenhado:</strong> ${moeda(g.empenhado_atual)} · <strong>Saldo:</strong> ${moeda(g.saldo_empenho)} · <strong>RP:</strong> ${moeda(g.rp_saldo)} · <strong>Saldo final:</strong> ${moeda(g.saldo_final)}</p>
+  <div class="table-wrapper"><table class="payment-detail-table"><thead><tr><th>Empenho</th><th>Data</th><th>Contrato</th><th>Recurso</th><th>Valor vigente</th></tr></thead><tbody>${empenhos}</tbody></table></div>`;
   document.getElementById('supplierModal').classList.remove('hidden');
 }
 function fecharFornecedorModal(){document.getElementById('supplierModal').classList.add('hidden')}
+
+function aplicarGrupos(){
+  document.querySelectorAll('.group-toggle').forEach(chk=>{
+    const group=chk.dataset.group;
+    document.querySelectorAll(`[data-group="${group}"]`).forEach(el=>el.style.display=chk.checked?'':'none');
+  });
+}
+function atualizarIndicadoresOrdenacao(){
+  document.querySelectorAll('#fornecedoresTable thead th[data-key]').forEach(th=>{
+    th.classList.toggle('sort-active',th.dataset.key===sortKey);
+    th.dataset.dir=th.dataset.key===sortKey?(sortDir===1?'↑':'↓'):'';
+  });
+}
+function configurarOrdenacao(){
+  document.querySelectorAll('#fornecedoresTable thead th[data-key]').forEach(th=>{
+    th.addEventListener('click',e=>{
+      if(th.dataset.month || th.classList.contains('rp-reserva-head')) return;
+      const key=th.dataset.key;
+      if(sortKey===key) sortDir*=-1; else {sortKey=key;sortDir=-1}
+      renderFornecedorTable();
+    });
+  });
+  document.querySelector('.rp-reserva-head').addEventListener('dblclick',()=>{
+    const novo=prompt('Quantos meses de RP deseja deixar reservado?',String(mesesRp));
+    if(novo===null)return;
+    const n=Number(novo);
+    if(!Number.isFinite(n)||n<0||n>12){alert('Informe um número entre 0 e 12.');return}
+    mesesRp=Math.round(n);
+    document.querySelector('.rp-reserva-head').textContent=`RP a deixar (${mesesRp}m)`;
+    carregarFornecedores();
+  });
+  document.querySelectorAll('.group-toggle').forEach(x=>x.addEventListener('change',aplicarGrupos));
+}
+
 async function carregarFornecedores(){
   try{
-    const campus=document.getElementById('fornecedorCampus').value, ano=document.getElementById('fornecedorAno').value;
-    document.getElementById('fornecedorStatus').innerHTML='<strong>Carregando pagamentos e orçamento...</strong>';
-    const [rf, ro] = await Promise.all([
-      fetch(`/api/fornecedores-pagamentos?campus=${encodeURIComponent(campus)}&ano=${ano}`),
-      fetch(`/api/orcamento?campus=${encodeURIComponent(campus)}&ano=${ano}`)
-    ]);
-    const d=await rf.json();
-    const orc=await ro.json();
-    if(!rf.ok)throw Error(d.erro||'Erro ao carregar fornecedores');
-    if(!ro.ok)throw Error(orc.erro||'Erro ao carregar orçamento');
-    d.fornecedores.forEach(g=>g.ano=Number(ano)); window.fornecedorData=d; fornecedoresCache=d.fornecedores;
-    const corte=d.mes_corte?nomesMeses[d.mes_corte-1]:'nenhum';
-    document.getElementById('fornecedorStatus').innerHTML=`<strong>${escaparFornecedor(d.campus)}</strong> · corte da projeção: <strong>${corte}/${ano}</strong> · ${d.fornecedores.length} fornecedores com empenho ou pagamento.`;
-    if(orc){
-      const faltaGlobal=Math.max(0, Number(orc.dotacao_atualizada||0)-Number(orc.empenhado||0));
-      document.getElementById('orcamentoGlobalCards').innerHTML=`
-        <div class="metric"><span>Orçamento atualizado</span><strong>${moedaFornecedor(orc.dotacao_atualizada)}</strong></div>
-        <div class="metric"><span>Orçamento empenhado</span><strong>${moedaFornecedor(orc.empenhado)}</strong><small>${Number(orc.percentuais?.empenhado||0).toFixed(1)}% do orçamento</small></div>
-        <div class="metric"><span>Falta empenhar</span><strong>${moedaFornecedor(faltaGlobal)}</strong></div>
-        <div class="metric"><span>Liquidado</span><strong>${moedaFornecedor(orc.liquidado)}</strong></div>
-        <div class="metric"><span>Pago 2026</span><strong>${moedaFornecedor(orc.pago)}</strong></div>
-        <div class="metric"><span>RP pago</span><strong>${moedaFornecedor(orc.rp_pago)}</strong></div>`;
-      document.getElementById('orcamentoGlobalObservation').textContent=`Fechamento global do orçamento do campus. O valor empenhado considera o fechamento ORÇA+ após a conferência com o Portal; falta empenhar = orçamento atualizado − orçamento empenhado.`;
-    } else {
-      document.getElementById('orcamentoGlobalCards').innerHTML='<div class="metric wide"><span>Orçamento</span><strong>Cadastre o orçamento deste campus</strong></div>';
-      document.getElementById('orcamentoGlobalObservation').innerHTML='Cadastre a dotação atualizada em <a href="/orcamento">Orçamento</a> para calcular o quanto ainda falta empenhar.';
-    }
-    document.getElementById('fornecedorCards').innerHTML=`<div class="metric"><span>Total pago 2026 — fornecedores</span><strong>${moedaFornecedor(d.totais.total_pago)}</strong></div><div class="metric"><span>Empenho atual — fornecedores</span><strong>${moedaFornecedor(d.totais.empenhado_atual)}</strong></div><div class="metric"><span>Saldo de empenho</span><strong>${moedaFornecedor(d.totais.saldo_empenho)}</strong></div><div class="metric"><span>Estimativa a pagar</span><strong>${moedaFornecedor(d.totais.estimativa_restante)}</strong></div><div class="metric"><span>RP pago</span><strong>${moedaFornecedor(d.totais.rp_pago)}</strong></div><div class="metric"><span>Falta empenhar — fornecedores</span><strong>${moedaFornecedor(d.totais.falta_empenhar)}</strong></div>`;
+    const campus=document.getElementById('fornecedorCampus').value;
+    const ano=document.getElementById('fornecedorAno').value;
+    document.getElementById('fornecedorStatus').innerHTML='<strong>Carregando pagamentos, RP e projeção...</strong>';
+    const r=await fetch(`/api/fornecedores-pagamentos?campus=${encodeURIComponent(campus)}&ano=${ano}&meses_rp=${mesesRp}`);
+    const d=await r.json();
+    if(!r.ok)throw Error(d.erro||'Erro ao carregar fornecedores');
+    d.fornecedores.forEach(g=>g.ano=Number(ano));
+    fornecedoresCache=d.fornecedores;
+    document.getElementById('fornecedorStatus').innerHTML=`<strong>${esc(d.campus)}</strong> · corte: <strong>${d.mes_corte?nomesMeses[d.mes_corte-1]:'nenhum'}/${ano}</strong> · reserva RP: <strong>${mesesRp} mês(es)</strong> · ${d.fornecedores.length} fornecedores.`;
+    document.getElementById('fornecedorCards').innerHTML=`
+      <div class="metric"><span>Total pago ${ano}</span><strong>${moeda(d.totais.total_pago)}</strong></div>
+      <div class="metric"><span>Empenhado vigente</span><strong>${moeda(d.totais.empenhado_atual)}</strong></div>
+      <div class="metric"><span>Saldo de empenho</span><strong>${moeda(d.totais.saldo_empenho)}</strong></div>
+      <div class="metric"><span>RP disponível</span><strong>${moeda(d.totais.rp_saldo)}</strong></div>
+      <div class="metric"><span>Saldo a empenhar</span><strong>${moeda(d.totais.saldo_a_empenhar)}</strong></div>
+      <div class="metric"><span>Saldo final</span><strong>${moeda(d.totais.saldo_final)}</strong></div>`;
     document.getElementById('rpObservation').textContent=d.observacao_rp;
+    document.getElementById('recursosFinais').innerHTML=(d.recursos_finais||[]).length
+      ? d.recursos_finais.map(r=>`<div class="resource-card"><span>${esc(r.recurso)}</span><strong>${moeda(r.saldo)}</strong></div>`).join('')
+      : '<span>Nenhuma fonte/recurso identificada.</span>';
     renderFornecedorTable();
-  }catch(e){document.getElementById('fornecedorStatus').innerHTML=`<strong class="error">Erro:</strong> ${escaparFornecedor(e.message)}`}
+  }catch(e){document.getElementById('fornecedorStatus').innerHTML=`<strong class="error">Erro:</strong> ${esc(e.message)}`}
 }
-document.addEventListener('DOMContentLoaded',()=>{document.getElementById('filtroFornecedor').addEventListener('input',renderFornecedorTable);document.getElementById('fornecedorCampus').addEventListener('change',carregarFornecedores);document.getElementById('supplierModal').addEventListener('click',e=>{if(e.target.id==='supplierModal')fecharFornecedorModal()});carregarFornecedores()});
+
+document.addEventListener('DOMContentLoaded',()=>{
+  configurarOrdenacao();
+  document.getElementById('filtroFornecedor').addEventListener('input',renderFornecedorTable);
+  document.getElementById('fornecedorCampus').addEventListener('change',carregarFornecedores);
+  document.getElementById('fornecedorAno').addEventListener('change',carregarFornecedores);
+  document.getElementById('supplierModal').addEventListener('click',e=>{if(e.target.id==='supplierModal')fecharFornecedorModal()});
+  carregarFornecedores();
+});
 </script>
 {% endblock %}

@@ -25,7 +25,7 @@ def create_app():
     app.register_blueprint(importacao_bp)
 
     with app.app_context():
-        from app.models import Documento, EmpenhoImpactado, Importacao, DiaImportado, Orcamento, EmpenhoMovimento, ConferenciaPortal, ExecucaoPortalMensal
+        from app.models import Documento, EmpenhoImpactado, Importacao, DiaImportado, Orcamento, EmpenhoMovimento, ConferenciaPortal, ExecucaoPortalMensal, ContratoGerencial, VinculoFornecedorContrato
         from database.schema import ensure_schema
         ensure_schema()
 
