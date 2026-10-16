@@ -1,13 +1,14 @@
 import json
+import hashlib
 from decimal import Decimal
 from datetime import date, datetime
 from types import SimpleNamespace
 import calendar
 import re
 from flask import Blueprint, jsonify, render_template, request
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from app import db
-from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, ContratoGerencial, VinculoFornecedorContrato
+from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, ContratoGerencial, VinculoFornecedorContrato, FaturaCadastro
 from app.services.execucao_service import ExecucaoService
 
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -18,6 +19,30 @@ FASE_EMPENHO,FASE_LIQUIDACAO,FASE_PAGAMENTO=1,2,3
 def campus_selecionado():
     slug=request.args.get("campus","natal-zona-norte"); return next((u for u in UNIDADES if u["slug"]==slug and u.get("ug")),None)
 def money(v): return float(v or 0)
+
+def _normalizar_nome_fornecedor(valor):
+    """Normaliza nomes para comparação segura de fornecedores, preservando o texto original na tela."""
+    import unicodedata
+    texto = unicodedata.normalize("NFKD", str(valor or "")).encode("ascii", "ignore").decode("ascii").upper()
+    return re.sub(r"[^A-Z0-9]", "", texto)
+
+def _fornecedor_compativel(nome_fatura, nome_documento, codigo_fatura="", codigo_documento=""):
+    """Compara fornecedor por código, nome normalizado ou sigla inequívoca; nunca aceita vazio como correspondência."""
+    cf, cd = _normalizar_nome_fornecedor(codigo_fatura), _normalizar_nome_fornecedor(codigo_documento)
+    if cf and cd and cf == cd:
+        return True
+    nf, nd = _normalizar_nome_fornecedor(nome_fatura), _normalizar_nome_fornecedor(nome_documento)
+    if not nf or not nd:
+        return False
+    if nf == nd or (len(nf) >= 6 and (nf in nd or nd in nf)):
+        return True
+    # Siglas como CAERN são aceitas somente quando correspondem às iniciais do nome completo.
+    if len(nf) >= 3 and len(nf) <= 8 and nf.isalpha():
+        palavras = [x for x in re.findall(r"[A-Z]+", str(nome_documento or "").upper()) if x not in {"DE", "DA", "DO", "DAS", "DOS", "E", "LTDA", "SA", "S/A", "EPP"}]
+        sigla = "".join(x[0] for x in palavras)
+        if nf == sigla or nf in sigla:
+            return True
+    return False
 
 def _extrair_recurso(raw):
     """Extrai a fonte/recurso do JSON bruto do documento sem falhar com dados incompletos."""
@@ -1267,6 +1292,479 @@ def fornecedores_pagamentos():
             "da média mensal e pode ser alterada na tela."
         ),
     })
+
+
+
+@dashboard_bp.get("/pagamentos-documentos")
+def pagamentos_documentos():
+    """Consulta geral de documentos de pagamento e vínculo manual com faturas."""
+    return render_template("dashboard/pagamentos_documentos.html", unidades=UNIDADES, ano_atual=date.today().year)
+
+
+@dashboard_bp.get("/api/pagamentos-documentos")
+def api_pagamentos_documentos():
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    q = Documento.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), fase=FASE_PAGAMENTO)
+    inicio = (request.args.get("data_inicio") or "").strip()
+    fim = (request.args.get("data_fim") or "").strip()
+    fornecedor = (request.args.get("fornecedor") or "").strip()
+    documento = (request.args.get("documento") or "").strip()
+    try:
+        if inicio: q = q.filter(Documento.data_emissao >= date.fromisoformat(inicio))
+        if fim: q = q.filter(Documento.data_emissao <= date.fromisoformat(fim))
+    except ValueError:
+        return jsonify({"erro": "Data inválida. Use o formato AAAA-MM-DD."}), 400
+    if fornecedor:
+        q = q.filter(or_(Documento.favorecido_nome.ilike(f"%{fornecedor}%"), Documento.favorecido.ilike(f"%{fornecedor}%")))
+    if documento:
+        q = q.filter(or_(Documento.numero_documento.ilike(f"%{documento}%"), Documento.codigo.ilike(f"%{documento}%"), Documento.descricao.ilike(f"%{documento}%")))
+    regs = q.order_by(Documento.data_emissao.desc(), Documento.numero_documento.desc()).all()
+    faturas = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(FaturaCadastro.ano.desc(), FaturaCadastro.mes.desc(), FaturaCadastro.contrato).all()
+    alocacoes = {}
+    for fat in faturas:
+        for cod in (fat.pagamentos or []):
+            alocacoes.setdefault(str(cod), []).append(fat)
+    min_valor = request.args.get("valor_min", type=float)
+    max_valor = request.args.get("valor_max", type=float)
+    linhas = []
+    for doc in regs:
+        imps = EmpenhoImpactado.query.filter_by(codigo_documento=doc.codigo, fase=FASE_PAGAMENTO).all()
+        valor_exercicio = sum(money(i.valor_pago) for i in imps)
+        valor_rp = sum(money(i.valor_rp_pago) for i in imps)
+        total = valor_exercicio + valor_rp
+        if not imps:
+            total = money(doc.valor)
+        if min_valor is not None and total < min_valor: continue
+        if max_valor is not None and total > max_valor: continue
+        vinculadas = alocacoes.get(str(doc.codigo), [])
+        linhas.append({"codigo": str(doc.codigo), "documento": str(doc.numero_documento or doc.codigo),
+            "data": doc.data_emissao.isoformat() if doc.data_emissao else "", "fornecedor": doc.favorecido_nome or "SEM INFORMACAO",
+            "codigo_fornecedor": doc.favorecido or "", "descricao": doc.descricao or "", "valor": round(total, 2),
+            "valor_exercicio": round(valor_exercicio, 2), "valor_rp": round(valor_rp, 2),
+            "tipo": "DR" if str(doc.numero_documento or doc.codigo).upper().startswith("DR") else "OB/Outro",
+            "vinculado": bool(vinculadas), "faturas": [{"id": f.id, "contrato": f.contrato or "(sem contrato)", "mes": f"{f.mes:02d}/{f.ano}", "fornecedor": f.fornecedor or "", "processo": f.processo or "", "valor": money(f.valor)} for f in vinculadas]} )
+    fornecedores_por_contrato = {}
+    for vinc in VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all():
+        codigo_contrato = str(vinc.contrato.codigo if vinc.contrato else "").strip()
+        if codigo_contrato:
+            fornecedores_por_contrato.setdefault(codigo_contrato, []).append({"nome": str(vinc.fornecedor_nome or vinc.fornecedor_codigo or "").strip(), "codigo": str(vinc.fornecedor_codigo or "").strip()})
+    faturas_json = []
+    for f in faturas:
+        fornecedores_assoc = fornecedores_por_contrato.get(str(f.contrato or "").strip(), [])
+        fornecedor_principal = str(f.fornecedor or "").strip()
+        nomes_fornecedor = [fornecedor_principal] if fornecedor_principal else [x["nome"] for x in fornecedores_assoc if x["nome"]]
+        faturas_json.append({"id": f.id, "contrato": f.contrato or "(sem contrato)", "mes": f"{f.mes:02d}/{f.ano}", "fornecedor": fornecedor_principal, "fornecedores": nomes_fornecedor, "fornecedores_codigos": [x["codigo"] for x in fornecedores_assoc if x["codigo"]], "processo": f.processo or "", "valor": money(f.valor), "pagamentos": f.pagamentos or []})
+    return jsonify({"pagamentos": linhas, "total": len(linhas), "faturas": faturas_json, "campus": c["nome"]})
+
+
+@dashboard_bp.get("/processos")
+def processos_pagamento():
+    """Lista os processos de pagamento importados/cadastrados na aba PAGAMENTOS."""
+    return render_template("dashboard/processos.html", unidades=UNIDADES, ano_atual=date.today().year)
+
+
+@dashboard_bp.post("/api/processos-pagamento/<int:processo_id>/editar-valor")
+def editar_valor_processo_pagamento(processo_id):
+    """Permite corrigir o valor de um lançamento de processo/fatura já cadastrado."""
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    reg = FaturaCadastro.query.filter_by(id=processo_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+    if not reg:
+        return jsonify({"erro": "Lançamento de processo não encontrado."}), 404
+    d = request.get_json(silent=True) or {}
+    try:
+        bruto = str(d.get("valor", "")).strip().replace("R$", "").replace(" ", "")
+        if "," in bruto:
+            bruto = bruto.replace(".", "").replace(",", ".")
+        valor = float(bruto)
+        if valor < 0:
+            raise ValueError()
+    except (TypeError, ValueError):
+        return jsonify({"erro": "Informe um valor de fatura válido e não negativo."}), 400
+    reg.valor = round(valor, 2)
+    db.session.commit()
+    return jsonify({"ok": True, "id": reg.id, "valor": money(reg.valor)})
+
+
+@dashboard_bp.get("/api/processos-pagamento")
+def api_processos_pagamento():
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    try:
+        ano = int(request.args.get("ano", date.today().year))
+    except (TypeError, ValueError):
+        return jsonify({"erro": "Ano inválido."}), 400
+    q = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano)
+    termo = (request.args.get("q") or "").strip()
+    if termo:
+        q = q.filter(or_(FaturaCadastro.processo.ilike(f"%{termo}%"), FaturaCadastro.descricao.ilike(f"%{termo}%"), FaturaCadastro.contrato.ilike(f"%{termo}%"), FaturaCadastro.fornecedor.ilike(f"%{termo}%")))
+    regs = q.order_by(FaturaCadastro.mes, FaturaCadastro.contrato, FaturaCadastro.processo).all()
+    return jsonify({"processos": [{"id": x.id, "processo": x.processo, "descricao": x.descricao or "", "mes": x.mes, "ano": x.ano, "contrato": x.contrato or "", "fornecedor": x.fornecedor or "", "valor": money(x.valor), "origem": x.origem, "pagamentos_alocados": len(x.pagamentos or [])} for x in regs], "total": len(regs), "campus": c["nome"]})
+
+
+@dashboard_bp.get("/faturas")
+def faturas():
+    """Acompanhamento de faturas, pagamentos, deduções e processo administrativo."""
+    return render_template("dashboard/faturas.html", unidades=UNIDADES, ano_atual=date.today().year)
+
+
+@dashboard_bp.get("/api/faturas")
+def api_faturas():
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    try:
+        ano = int(request.args.get("ano", date.today().year))
+    except (TypeError, ValueError):
+        return jsonify({"erro": "Ano inválido."}), 400
+    fornecedor_filtro = (request.args.get("fornecedor") or "").strip()
+    query = Documento.query.filter(
+        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
+        Documento.fase == FASE_LIQUIDACAO,
+        Documento.data_emissao >= date(ano, 1, 1), Documento.data_emissao <= date(ano, 12, 31)
+    )
+    if fornecedor_filtro:
+        query = query.filter(or_(Documento.favorecido_nome.ilike(f"%{fornecedor_filtro}%"),
+                                    Documento.descricao.ilike(f"%{fornecedor_filtro}%")))
+    liquidacoes = query.order_by(Documento.data_emissao.desc()).all()
+
+    # Indexa empenhos e documentos de pagamento para associar a fatura ao fluxo financeiro.
+    pagamentos = Documento.query.filter(
+        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
+        Documento.fase == FASE_PAGAMENTO,
+    ).order_by(Documento.data_emissao).all()
+    pagamentos_por_empenho = {}
+    for pag in pagamentos:
+        imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all()
+        for imp in imps:
+            pagamentos_por_empenho.setdefault(str(imp.empenho_codigo), []).append((pag, imp))
+
+    linhas = []
+    for fat in liquidacoes:
+        impactos_fat = EmpenhoImpactado.query.filter_by(codigo_documento=fat.codigo, fase=FASE_LIQUIDACAO).all()
+        codigos_emp = sorted({str(i.empenho_codigo) for i in impactos_fat})
+        # Quando a API não retornou impactos, preserva a fatura e sinaliza a limitação.
+        docs_pag = {}
+        for emp_cod in codigos_emp:
+            for pag, imp in pagamentos_por_empenho.get(emp_cod, []):
+                key = (str(pag.codigo), str(emp_cod))
+                docs_pag[key] = (pag, imp)
+        lista_pag = []
+        total_pago = total_rp = total_deducao = 0.0
+        for (cod_pag, emp_cod), (pag, imp) in docs_pag.items():
+            vp, vrp = money(imp.valor_pago), money(imp.valor_rp_pago)
+            numero = str(pag.numero_documento or pag.codigo)
+            deducao = numero.upper().startswith("DR") or "DEDUC" in str(pag.descricao or "").upper()
+            if deducao:
+                total_deducao += vp + vrp
+            else:
+                total_pago += vp
+                total_rp += vrp
+            lista_pag.append({
+                "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
+                "competencia_pagamento": pag.data_emissao.strftime("%m/%Y") if pag.data_emissao else "",
+                "documento": numero, "codigo": str(pag.codigo), "empenho": codigo_empenho_exibicao(emp_cod),
+                "valor_exercicio": vp, "valor_rp": vrp, "total": vp + vrp,
+                "tipo": "Dedução/retenção" if deducao else ("Exercício + RP" if vp and vrp else ("RP" if vrp else "Exercício")),
+                "descricao": pag.descricao or ""
+            })
+        lista_pag.sort(key=lambda x: (x["data"], x["documento"]))
+        descricao = str(fat.descricao or "")
+        processo = str(fat.processo or "").strip()
+        if not processo:
+            m = re.search(r"(?:processo(?:\s+administrativo)?|proc\.?|n[uú]mero\s+do\s+processo)\s*[:#\-]?\s*([0-9]{5,}(?:[./-][0-9A-Za-z.-]+)*)", descricao, re.I)
+            processo = m.group(1) if m else ""
+        valor_fatura = money(fat.valor)
+        deducao_pendente = max(0.0, valor_fatura - total_pago - total_rp - total_deducao)
+        competencia = fat.data_emissao.strftime("%m/%Y") if fat.data_emissao else ""
+        # Preferência por competência explicitamente escrita na descrição (ex.: 08/2026).
+        m_comp = re.search(r"(?<!\d)(0?[1-9]|1[0-2])[/.-](20\d{2})(?!\d)", descricao)
+        if m_comp:
+            competencia = f"{int(m_comp.group(1)):02d}/{m_comp.group(2)}"
+        linhas.append({
+            "competencia": competencia,
+            "data_fatura": fat.data_emissao.strftime("%d/%m/%Y") if fat.data_emissao else "",
+            "documento_fatura": str(fat.numero_documento or fat.codigo), "codigo_fatura": str(fat.codigo),
+            "fornecedor": fat.favorecido_nome or fat.favorecido or "Não informado",
+            "processo": processo or "Não identificado", "descricao": descricao,
+            "valor_fatura": valor_fatura, "total_pago_exercicio": total_pago,
+            "total_pago_rp": total_rp, "total_deducoes": total_deducao,
+            "saldo_nao_baixado_estimado": deducao_pendente,
+            "status_deducao": "Dedução identificada" if total_deducao else "Verificar dedução/retenção",
+            "empenhos": [codigo_empenho_exibicao(x) for x in codigos_emp],
+            "pagamentos": lista_pag, "sem_impacto": not bool(impactos_fat)
+        })
+    # Cadastros manuais/importados: permanecem visíveis mesmo quando ainda não há liquidação importada.
+    manuais = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano).all()
+    codigos_ja = {str(x.get("codigo_fatura")) for x in linhas}
+    for reg in manuais:
+        lista_pag=[]; total_ex=total_rp=total_ded=0.0
+        for codigo in (reg.pagamentos or []):
+            pag=Documento.query.filter_by(codigo=str(codigo),fase=FASE_PAGAMENTO,ug=str(c["ug"]),gestao=str(c["gestao"])).first()
+            if not pag: continue
+            imps=EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo,fase=FASE_PAGAMENTO).all()
+            vp=sum(money(i.valor_pago) for i in imps); vrp=sum(money(i.valor_rp_pago) for i in imps)
+            numero=str(pag.numero_documento or pag.codigo)
+            ded=numero.upper().startswith("DR") or "DEDUC" in str(pag.descricao or "").upper()
+            if ded: total_ded += vp+vrp
+            else: total_ex += vp; total_rp += vrp
+            lista_pag.append({"data":pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
+                "competencia_pagamento":pag.data_emissao.strftime("%m/%Y") if pag.data_emissao else "",
+                "documento":numero,"codigo":str(pag.codigo),"empenho":"","valor_exercicio":vp,"valor_rp":vrp,
+                "total":vp+vrp,"tipo":"Dedução/retenção" if ded else ("RP" if vrp and not vp else ("Exercício + RP" if vp and vrp else "Exercício")),
+                "descricao":pag.descricao or ""})
+        linhas.append({"competencia":f"{reg.mes:02d}/{reg.ano}","data_fatura":"","documento_fatura":f"Cadastro #{reg.id}",
+            "codigo_fatura":f"cadastro-{reg.id}","fornecedor":reg.fornecedor or "Não informado","processo":reg.processo or "Não informado",
+            "descricao":reg.descricao or "Fatura cadastrada manualmente","valor_fatura":money(reg.valor),
+            "total_pago_exercicio":total_ex,"total_pago_rp":total_rp,"total_deducoes":total_ded,
+            "saldo_nao_baixado_estimado":max(0,money(reg.valor)-total_ex-total_rp-total_ded),
+            "status_deducao":"Pago" if total_ex+total_rp+total_ded >= money(reg.valor) else ("Pagamento parcial" if total_ex+total_rp+total_ded>0 else "Não pago"),
+            "empenhos":[],"pagamentos":lista_pag,"sem_impacto":False,"cadastro_id":reg.id,"contrato":reg.contrato,"origem":reg.origem})
+    return jsonify({"ano": ano, "campus": c["nome"], "faturas": linhas,
+                    "observacao": "Faturas cadastradas/importadas podem ter pagamentos alocados manualmente. As demais tentam associação automática por empenhos impactados. Confira pendências de dedução antes de considerá-las confirmadas."})
+
+
+
+@dashboard_bp.post("/api/faturas/cadastrar")
+def cadastrar_fatura():
+    c = campus_selecionado()
+    if not c: return jsonify({"erro":"Campus inválido."}), 400
+    d = request.get_json(silent=True) or {}
+    try:
+        mes, ano = int(d.get("mes")), int(d.get("ano"))
+        valor = float(str(d.get("valor","0")).replace(".","").replace(",","."))
+        if not 1 <= mes <= 12 or not 2000 <= ano <= 2100 or valor < 0: raise ValueError()
+    except (TypeError, ValueError):
+        return jsonify({"erro":"Informe mês, ano e valor válido da fatura."}), 400
+    processo = str(d.get("processo","")).strip()
+    contrato = str(d.get("contrato","")).strip()
+    fornecedor = str(d.get("fornecedor","")).strip()
+    descricao = str(d.get("descricao","")).strip()
+    chave = hashlib.sha256(f'{c["ug"]}|{c["gestao"]}|{ano}|{mes}|{processo}|{contrato}|{fornecedor}|{valor:.2f}'.encode()).hexdigest()
+    reg = FaturaCadastro.query.filter_by(chave_importacao=chave).first()
+    if not reg:
+        reg = FaturaCadastro(ug=str(c["ug"]),gestao=str(c["gestao"]),processo=processo,contrato=contrato,
+            fornecedor=fornecedor,descricao=descricao,mes=mes,ano=ano,valor=valor,pagamentos=[],origem="manual",chave_importacao=chave)
+        db.session.add(reg)
+    else:
+        reg.descricao=descricao
+    db.session.commit()
+    return jsonify({"ok":True,"id":reg.id,"duplicada":False})
+
+@dashboard_bp.get("/api/faturas/<int:fatura_id>/pagamentos-disponiveis")
+def pagamentos_disponiveis_fatura(fatura_id):
+    """Lista pagamentos posteriores à competência, do fornecedor e ainda não alocados."""
+    c = campus_selecionado()
+    reg = FaturaCadastro.query.filter_by(id=fatura_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    if not reg:
+        return jsonify({"erro": "Fatura cadastrada não encontrada."}), 404
+    from datetime import date
+    # A competência escolhida é inclusiva: listar documentos desde o primeiro
+    # dia do mês clicado, e não apenas a partir do mês seguinte.
+    limite = date(reg.ano, reg.mes, 1)
+    todos = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()
+    alocados = {str(cod) for f in todos for cod in (f.pagamentos or [])}
+    ja_desta = {str(cod) for cod in (reg.pagamentos or [])}
+    total_ja_alocado = 0.0
+    for cod in ja_desta:
+        doc_atual = Documento.query.filter_by(codigo=cod, fase=FASE_PAGAMENTO, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+        if doc_atual:
+            imp_atual = EmpenhoImpactado.query.filter_by(codigo_documento=doc_atual.codigo, fase=FASE_PAGAMENTO).all()
+            total_ja_alocado += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imp_atual)
+    q = Documento.query.filter(Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]), Documento.fase == FASE_PAGAMENTO, Documento.data_emissao >= limite)
+    fornecedor = (reg.fornecedor or "").strip()
+    # O fornecedor da fatura pode ser uma sigla/apelido (ex.: CAERN), enquanto o
+    # documento SIAFI usa a razão social. Acrescenta os fornecedores associados ao
+    # código de contrato e filtra em Python por nome/código normalizado.
+    nomes_aceitos = [fornecedor] if fornecedor else []
+    codigos_aceitos = []
+    if reg.contrato:
+        contrato_cfg = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=str(reg.contrato)).first()
+        if contrato_cfg:
+            vinculos_cfg = VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), contrato_id=contrato_cfg.id).all()
+            for v in vinculos_cfg:
+                if v.fornecedor_nome and v.fornecedor_nome not in nomes_aceitos: nomes_aceitos.append(v.fornecedor_nome)
+                if v.fornecedor_codigo: codigos_aceitos.append(str(v.fornecedor_codigo))
+    docs = q.order_by(Documento.data_emissao.asc()).all()
+    disponiveis = []
+    for pag in docs:
+        # Sem fornecedor definido não listar tudo: exige identificação por nome ou código.
+        if not nomes_aceitos and not codigos_aceitos:
+            continue
+        nome_doc = pag.favorecido_nome or ""
+        codigo_doc = str(pag.favorecido or "")
+        numero_doc = str(pag.numero_documento or pag.codigo).strip().upper()
+        descricao_doc = str(pag.descricao or "").upper()
+        nome_norm = _normalizar_nome_fornecedor(nome_doc)
+        # Pagamentos sem favorecido identificado também devem aparecer para
+        # permitir a conferência manual, independentemente do prefixo OB/DR.
+        eh_sem_info = ("SEMINFORMACAO" in nome_norm or nome_norm in {
+            "NAOINFORMADO", "NAOINFORMACAO", "NAOINFORMADA", "", "N/A", "NA"
+        })
+        eh_dr_sem_info = numero_doc.startswith("DR") and eh_sem_info
+        corresponde_fornecedor = (any(_fornecedor_compativel(n, nome_doc) for n in nomes_aceitos)
+            or any(_normalizar_nome_fornecedor(x) == _normalizar_nome_fornecedor(codigo_doc) for x in codigos_aceitos))
+        if not corresponde_fornecedor and not eh_sem_info:
+            continue
+        codigo = str(pag.codigo)
+        if codigo in alocados:
+            continue
+        imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all()
+        vp = sum(money(i.valor_pago) for i in imps)
+        vrp = sum(money(i.valor_rp_pago) for i in imps)
+        total = vp + vrp
+        if total <= 0:
+            continue
+        disponiveis.append({"codigo": codigo, "documento": str(pag.numero_documento or pag.codigo),
+            "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
+            "fornecedor": pag.favorecido_nome or "", "descricao": pag.descricao or "",
+            "tipo_documento": ("DR — fornecedor SEM INFORMACAO" if eh_dr_sem_info else
+                               ("Documento — fornecedor SEM INFORMACAO" if eh_sem_info else "OB/Ordem de pagamento")),
+            "valor_exercicio": vp, "valor_rp": vrp, "total": total, "ja_vinculado_a_esta_fatura": codigo in ja_desta})
+    return jsonify({"fatura_id": reg.id, "fornecedor": fornecedor, "competencia": f"{reg.mes:02d}/{reg.ano}",
+        "valor_fatura": money(reg.valor), "total_ja_alocado": total_ja_alocado,
+        "saldo_disponivel": max(0.0, money(reg.valor) - total_ja_alocado),
+        "pagamentos_ja_alocados": sorted(ja_desta), "pagamentos": disponiveis,
+        "observacao": "Documentos a partir do mês da fatura (inclusive), do fornecedor informado ou sem informação de fornecedor, e não vinculados a outra fatura."})
+
+
+@dashboard_bp.post("/api/faturas/<int:fatura_id>/alocar-pagamento")
+def alocar_pagamento_fatura(fatura_id):
+    c = campus_selecionado()
+    reg = FaturaCadastro.query.filter_by(id=fatura_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    if not reg:
+        return jsonify({"erro": "Fatura cadastrada não encontrada."}), 404
+    d = request.get_json(silent=True) or {}
+    codigos_novos = d.get("codigos_pagamento")
+    if codigos_novos is None:
+        codigos_novos = [d.get("codigo_pagamento", "")]
+    codigos_novos = list(dict.fromkeys(str(x).strip() for x in codigos_novos if str(x).strip()))
+    if not codigos_novos:
+        return jsonify({"erro": "Selecione pelo menos um pagamento."}), 400
+    todos = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()
+    alocados_outros = {str(cod) for f in todos if f.id != reg.id for cod in (f.pagamentos or [])}
+    atuais = list(dict.fromkeys(str(x) for x in (reg.pagamentos or [])))
+    soma_atual = 0.0
+    for codigo in atuais:
+        pag = Documento.query.filter_by(codigo=codigo, fase=FASE_PAGAMENTO, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+        if pag:
+            imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all()
+            soma_atual += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imps)
+    soma_nova = 0.0
+    for codigo in codigos_novos:
+        if codigo in alocados_outros:
+            return jsonify({"erro": f"O pagamento {codigo} já está vinculado a outra fatura."}), 409
+        pag = Documento.query.filter_by(codigo=codigo, fase=FASE_PAGAMENTO, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+        if not pag:
+            return jsonify({"erro": f"Documento de pagamento {codigo} não encontrado para este campus."}), 404
+        if pag.data_emissao and pag.data_emissao <= date(reg.ano, reg.mes, __import__('calendar').monthrange(reg.ano, reg.mes)[1]):
+            return jsonify({"erro": f"O pagamento {codigo} não ocorreu após a competência da fatura."}), 400
+        nomes_aceitos = [reg.fornecedor or '']
+        codigos_aceitos = []
+        if reg.contrato:
+            contrato_cfg = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=str(reg.contrato)).first()
+            if contrato_cfg:
+                for vinculo_cfg in VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), contrato_id=contrato_cfg.id).all():
+                    nomes_aceitos.append(vinculo_cfg.fornecedor_nome or '')
+                    codigos_aceitos.append(str(vinculo_cfg.fornecedor_codigo or ''))
+        numero_doc = str(pag.numero_documento or pag.codigo).strip().upper()
+        nome_doc = pag.favorecido_nome or ""
+        nome_norm = _normalizar_nome_fornecedor(nome_doc)
+        dr_sem_info = numero_doc.startswith("DR") and ("SEMINFORMACAO" in nome_norm or nome_norm in {"NAOINFORMADO", "NAOINFORMACAO", ""})
+        fornecedor_compativel = (any(_fornecedor_compativel(n, nome_doc) for n in nomes_aceitos if n.strip())
+            or any(_normalizar_nome_fornecedor(x) == _normalizar_nome_fornecedor(str(pag.favorecido or '')) for x in codigos_aceitos if x))
+        if not fornecedor_compativel and not dr_sem_info:
+            return jsonify({"erro": f"O pagamento {codigo} não corresponde ao fornecedor cadastrado ou associado ao contrato."}), 400
+        imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all()
+        soma_nova += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imps)
+    soma_nova_existente = 0.0
+    for codigo in codigos_novos:
+        if codigo in atuais:
+            pag = Documento.query.filter_by(codigo=codigo, fase=FASE_PAGAMENTO, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+            imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all() if pag else []
+            soma_nova_existente += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imps)
+    total_resultante = soma_atual + soma_nova - soma_nova_existente
+    if total_resultante > money(reg.valor) + 0.02:
+        return jsonify({"erro": f"A soma dos pagamentos (R$ {total_resultante:,.2f}) ultrapassa a tolerância de arredondamento de R$ 0,02 para a fatura (R$ {money(reg.valor):,.2f})."}), 400
+    reg.pagamentos = list(dict.fromkeys(atuais + codigos_novos))
+    db.session.commit()
+    return jsonify({"ok": True, "pagamentos": reg.pagamentos, "total_alocado": total_resultante, "saldo_fatura": max(0, money(reg.valor) - total_resultante)})
+
+@dashboard_bp.post("/api/faturas/importar-planilha")
+def importar_planilha_faturas():
+    c=campus_selecionado()
+    if not c: return jsonify({"erro":"Campus inválido."}),400
+    arquivo=request.files.get("arquivo")
+    if not arquivo: return jsonify({"erro":"Selecione a planilha XLSX."}),400
+    try:
+        import openpyxl
+        wb=openpyxl.load_workbook(arquivo,read_only=True,data_only=True)
+        if "PAGAMENTOS" not in wb.sheetnames: return jsonify({"erro":"A planilha não contém a aba PAGAMENTOS."}),400
+        ws=wb["PAGAMENTOS"]
+        # A planilha possui uma linha superior de títulos de fluxo (DIAD/DG) e
+        # a segunda linha com os cabeçalhos. Detectar o cabeçalho pelo conteúdo
+        # torna a importação resiliente a linhas de título inseridas no futuro.
+        todas = ws.iter_rows(values_only=True)
+        headers = None
+        rows = None
+        for idx, candidate in enumerate(todas):
+            nomes_cand = [str(x or "").strip().upper() for x in candidate]
+            if "PROCESSO" in nomes_cand and ("MÊS" in nomes_cand or "MES" in nomes_cand) and "ANO" in nomes_cand and "VALOR" in nomes_cand:
+                headers = candidate
+                rows = todas
+                break
+        if headers is None or rows is None:
+            return jsonify({"erro":"Não localizei na aba PAGAMENTOS uma linha com as colunas PROCESSO, MÊS, ANO e VALOR. Confira os cabeçalhos da planilha."}),400
+        nomes=[str(x or "").strip().upper() for x in headers]
+        def col(*opcoes):
+            for op in opcoes:
+                if op in nomes: return nomes.index(op)
+            return None
+        ip=col("PROCESSO"); ide=col("DESCRIÇÃO","DESCRICAO"); im=col("MÊS","MES"); iy=col("ANO")
+        ic=col("CONTRATO"); iv=col("VALOR"); iforn=col("FORNECEDOR","FAVORECIDO")
+        if im is None or iy is None or iv is None:
+            return jsonify({"erro":"A aba PAGAMENTOS precisa ter as colunas MÊS, ANO e VALOR."}),400
+        inseridas=atualizadas=ignoradas=0
+        for row in rows:
+            try:
+                mesv=row[im]; anov=row[iy]; valv=row[iv]
+                if mesv is None or anov is None or valv is None: ignoradas+=1; continue
+                mesmap={"JAN":1,"FEV":2,"MAR":3,"ABR":4,"MAI":5,"JUN":6,"JUL":7,"AGO":8,"SET":9,"OUT":10,"NOV":11,"DEZ":12}
+                try:
+                    mes = int(float(mesv))
+                except (TypeError, ValueError):
+                    mes = mesmap.get(str(mesv).strip().upper()[:3])
+                ano = int(float(anov))
+                if isinstance(valv, str):
+                    texto_valor = valv.strip().replace("R$", "").replace(" ", "")
+                    if "," in texto_valor:
+                        texto_valor = texto_valor.replace(".", "").replace(",", ".")
+                    valor = float(texto_valor)
+                else:
+                    valor = float(valv)
+                if not mes or not 1<=mes<=12 or not 2000<=ano<=2100 or valor<0: ignoradas+=1; continue
+                processo=str(row[ip] or "").strip() if ip is not None else ""
+                desc=str(row[ide] or "").strip() if ide is not None else ""
+                contrato=str(row[ic] or "").strip() if ic is not None else ""
+                fornecedor=str(row[iforn] or "").strip() if iforn is not None else ""
+                key=hashlib.sha256(f'{c["ug"]}|{c["gestao"]}|{ano}|{mes}|{processo}|{contrato}|{desc}|{valor:.2f}'.encode()).hexdigest()
+                reg=FaturaCadastro.query.filter_by(chave_importacao=key).first()
+                if reg:
+                    atualizadas+=1
+                    continue
+                db.session.add(FaturaCadastro(ug=str(c["ug"]),gestao=str(c["gestao"]),processo=processo,contrato=contrato,
+                    fornecedor=fornecedor,descricao=desc,mes=mes,ano=ano,valor=valor,pagamentos=[],origem="planilha",chave_importacao=key))
+                inseridas+=1
+            except (ValueError,TypeError,IndexError): ignoradas+=1
+        db.session.commit()
+        return jsonify({"ok":True,"inseridas":inseridas,"já_existentes":atualizadas,"ignoradas":ignoradas})
+    except Exception as exc:
+        db.session.rollback()
+        return jsonify({"erro":f"Falha ao importar a planilha: {exc}"}),400
 
 @dashboard_bp.get("/rp")
 def rp():

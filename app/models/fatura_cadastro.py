@@ -1,0 +1,21 @@
+from datetime import datetime
+from decimal import Decimal
+from app import db
+
+class FaturaCadastro(db.Model):
+    __tablename__ = "faturas_cadastro"
+    id = db.Column(db.Integer, primary_key=True)
+    ug = db.Column(db.String(30), nullable=False, index=True)
+    gestao = db.Column(db.String(30), nullable=False, index=True)
+    processo = db.Column(db.String(200), nullable=False, default="")
+    contrato = db.Column(db.String(150), nullable=False, default="")
+    fornecedor = db.Column(db.String(500), nullable=False, default="")
+    descricao = db.Column(db.Text, nullable=True)
+    mes = db.Column(db.Integer, nullable=False)
+    ano = db.Column(db.Integer, nullable=False)
+    valor = db.Column(db.Numeric(18,2), nullable=False, default=Decimal("0.00"))
+    pagamentos = db.Column(db.JSON, nullable=False, default=list)
+    origem = db.Column(db.String(30), nullable=False, default="manual")
+    chave_importacao = db.Column(db.String(64), nullable=True, unique=True)
+    criado_em = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    atualizado_em = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)

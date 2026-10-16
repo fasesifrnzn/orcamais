@@ -1,4 +1,33 @@
+## 0.5.81
+- Na janela de vinculação de pagamentos em Faturas, adiciona filtros por favorecido (fornecedor da fatura, SEM INFORMACAO, demais ou todos), mês, datas inicial/final e faixa de valores.
+- A seleção mantém os códigos dos documentos marcados mesmo quando filtros ocultam linhas, e informa a quantidade de pagamentos exibidos.
+
+## 0.5.80
+- Corrigida a seleção manual de faturas em Todos os pagamentos: lista de fornecedores preenchida também a partir dos fornecedores associados ao contrato quando o campo da fatura está vazio.
+- A competência/fatura fica vazia até selecionar o fornecedor e passa a listar apenas faturas compatíveis; o botão de vínculo exige fornecedor e fatura selecionados.
+
+## 0.5.79
+- Na página Todos os pagamentos, limita visualmente a descrição e exibe o texto completo ao passar o mouse (tooltip).
+- Oculta por padrão documentos sem fornecedor informado; adiciona checkbox para incluí-los. Os filtros por faixa de valor permanecem disponíveis para refinar a consulta.
+
+## 0.5.78
+- Na vinculação manual de pagamentos, separar a escolha em dois campos: fornecedor e competência mensal da fatura; filtrar as faturas do segundo campo pelo fornecedor selecionado e sugerir correspondência com o fornecedor do pagamento.
+
+## 0.5.77
+- Dashboard inicia com a data final no último dia do mês atual, evitando limitar a execução mensal ao mês anterior após importações recentes.
+
+## 0.5.74
+- Permite diferença de até R$ 0,02 na soma dos pagamentos vinculados à fatura, para tolerar arredondamentos. A interface informa quando a seleção excede o valor nominal dentro dessa tolerância.
+
 # Changelog
+
+## 0.5.68
+- Corrigida a importação da aba PAGAMENTOS: detecção da linha real de cabeçalho e conversão tolerante de mês/ano/valores.
+- Criada a página Processos para listar os processos de pagamento importados ou cadastrados, com busca e filtro por ano.
+- Reorganizada a página Faturas em matriz: uma linha por código de contrato e colunas mensais. Duplo clique em uma célula abre cadastro de processo/fatura.
+- Adicionado modal de cadastro que faltava no HTML, evitando erro JavaScript por elementos inexistentes.
+- Reimportação usa chave de identificação para não duplicar os registros já cadastrados.
+
 
 ## 0.5.61
 - Adicionada página Pagamentos por contrato, com visão mensal e detalhamento clicável por contrato ou competência.
@@ -115,3 +144,38 @@
 - Saldo por contrato, fornecedor, empenho e recurso.
 - Detalhamento dos pagamentos RP por empenho.
 - Consolidação do saldo disponível por recurso.
+
+## 0.5.67
+- Cadastro de fatura por duplo clique na célula mês/contrato da tabela de pagamentos.
+- Modal para registrar competência, processo, valor, fornecedor, contrato e descrição.
+- Alocação manual de documentos de pagamento em faturas cadastradas/importadas.
+- Importação idempotente da aba PAGAMENTOS de planilhas XLSX.
+- Cabeçalho e primeira coluna fixos durante a rolagem das tabelas.
+
+## 0.5.71
+- Corrige a seleção de pagamentos disponíveis para exigir correspondência do fornecedor da fatura ou de fornecedor associado ao código de contrato.
+- Normaliza acentos, pontuação e razão social para comparar fornecedores, sem listar documentos de outros favorecidos.
+- Corrige a validação do fornecedor também no momento de salvar a alocação.
+- Quando há várias faturas/processos na mesma célula mensal, abre um modal de seleção para acessar o detalhamento de cada uma.
+
+## 0.5.72
+- Layout responsivo de largura total, aproveitando a largura do navegador e reduzindo margens laterais.
+- Navegação adaptável, formulários e cartões mais compactos.
+- Tabelas com rolagem horizontal dentro do próprio contêiner, evitando cortar a página inteira.
+- Atualização visual global com hierarquia tipográfica, espaçamentos e estados de foco mais consistentes.
+
+
+## 0.5.73
+- Barra de progresso de pagamento nas células mensais e no detalhe da fatura, com saldo restante/completude no texto exibido ao passar o mouse.
+- Edição do valor de lançamentos na página Processos, refletindo o valor atualizado no acompanhamento de Faturas.
+- Inclusão de documentos DR com favorecido SEM INFORMACAO na lista de pagamentos disponíveis, além das ordens de pagamento usuais, com identificação explícita do tipo de documento.
+
+## 0.5.75
+- Na seleção de pagamentos de Faturas, incluir documentos com data a partir do primeiro dia da competência clicada (inclusive).
+- Exibir documentos do fornecedor da fatura e documentos sem informação de favorecido, mesmo quando o documento sem informação não tiver prefixo DR.
+- Continuar excluindo documentos já vinculados a outra fatura e documentos sem valor pago positivo.
+
+## 0.5.76
+- Nova página Todos os pagamentos com filtros por fornecedor/código, documento/descrição, intervalo de datas e faixa de valores.
+- Indicação visual de documentos vinculados (verde) e disponíveis (amarelo), com referência à fatura vinculada.
+- Ação para vincular pagamento disponível a uma fatura existente, escolhendo contrato e competência.

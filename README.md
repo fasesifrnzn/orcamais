@@ -73,3 +73,11 @@ A execução mensal, os detalhamentos e a visão por ação usam a mesma seleç�
 
 ### 0.5.43 — fallback operacional
 Se o host de Dados Abertos retornar 403/405 ou resetar a conexão, a importação passa automaticamente para a API oficial do Portal, com paginação, retry e retomada.
+
+
+## Versão 0.5.66 — Acompanhamento de faturas
+
+- Nova página **Faturas** para consultar documentos de liquidação por ano e fornecedor/descrição.
+- Exibe competência (priorizando MM/AAAA encontrada na descrição), valor da fatura, processo administrativo extraído da descrição, pagamentos do exercício, RP pago e documentos de dedução/retenção identificados.
+- Permite abrir detalhes dos pagamentos associados pelos empenhos impactados.
+- A tela é de consulta e não altera dados importados. A associação por empenho pode não identificar individualmente cada fatura quando há várias faturas no mesmo empenho; conferir os documentos relacionados antes de tratar a diferença como dedução pendente.
