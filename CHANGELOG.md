@@ -1,18 +1,39 @@
-## 0.5.75
-- Restaura e fixa a coluna de ação “Desvincular” no detalhamento da fatura, mantendo-a visível durante a rolagem horizontal.
-- Restaura o campo de data do pagamento no SIAFI por fatura, com migração aditiva segura para bancos existentes.
-- A busca padrão usa a data informada até 30 dias depois; sem data, busca desde o primeiro dia da competência por 90 dias.
-- Ordena pagamentos por data crescente e inclui filtro por tipo de favorecido, fornecedor/CNPJ, intervalo de datas e valores mínimo/máximo.
-- A seleção padrão prioriza fornecedor da fatura, SEM INFORMACAO e Banco do Brasil, mantendo opção para visualizar todos os favorecidos elegíveis.
+## 0.5.87
+- Preserva a página Todos os pagamentos e seus filtros por fornecedor, documento, datas, valores e status.
+- Na seleção de pagamentos da fatura, define a janela padrão de 90 dias a partir do primeiro dia da competência; quando há data no SIAFI, usa essa data até 30 dias depois.
+- Ordena os documentos por data crescente e prioriza no filtro inicial o fornecedor da fatura, documentos SEM INFORMACAO e Banco do Brasil; mantém opção para ver todos os favorecidos.
+- Mantém a ação Desvincular visível na tabela de pagamentos vinculados, mesmo com rolagem horizontal.
+- Melhora a mensagem quando uma requisição recebe HTML em vez de JSON.
 
-# Changelog
+## 0.5.83
+- Permite vincular documentos de dedução mesmo quando o favorecido não está associado ao fornecedor do contrato, desde que o documento esteja identificado como SEM INFORMACAO/NAO INFORMADO.
+- A validação no servidor aceita esses documentos independentemente do prefixo do número (DR, DF ou outro), mantendo as regras de competência, não duplicidade e limite financeiro.
+
+## 0.5.82
+- Corrigida a validação de competência ao vincular pagamentos a faturas: aceita documentos com data dentro do mês da competência (inclusive), rejeitando apenas documentos anteriores ao primeiro dia do mês.
+
+## 0.5.81
+- Na janela de vinculação de pagamentos em Faturas, adiciona filtros por favorecido (fornecedor da fatura, SEM INFORMACAO, demais ou todos), mês, datas inicial/final e faixa de valores.
+- A seleção mantém os códigos dos documentos marcados mesmo quando filtros ocultam linhas, e informa a quantidade de pagamentos exibidos.
+
+## 0.5.80
+- Corrigida a seleção manual de faturas em Todos os pagamentos: lista de fornecedores preenchida também a partir dos fornecedores associados ao contrato quando o campo da fatura está vazio.
+- A competência/fatura fica vazia até selecionar o fornecedor e passa a listar apenas faturas compatíveis; o botão de vínculo exige fornecedor e fatura selecionados.
+
+## 0.5.79
+- Na página Todos os pagamentos, limita visualmente a descrição e exibe o texto completo ao passar o mouse (tooltip).
+- Oculta por padrão documentos sem fornecedor informado; adiciona checkbox para incluí-los. Os filtros por faixa de valor permanecem disponíveis para refinar a consulta.
+
+## 0.5.78
+- Na vinculação manual de pagamentos, separar a escolha em dois campos: fornecedor e competência mensal da fatura; filtrar as faturas do segundo campo pelo fornecedor selecionado e sugerir correspondência com o fornecedor do pagamento.
+
+## 0.5.77
+- Dashboard inicia com a data final no último dia do mês atual, evitando limitar a execução mensal ao mês anterior após importações recentes.
 
 ## 0.5.74
-- Restaurada a ação **Desvincular** em cada pagamento já associado à fatura, com confirmação e atualização do saldo após a operação.
-- Ampliada a consulta de pagamentos elegíveis para até 60 dias após o fim da competência e sem bloqueio por favorecido, para incluir Banco do Brasil, retenções e documentos DR com fornecedor SEM INFORMACAO.
-- Removida a validação que impedia vincular documentos de retenção/garantia apenas por terem favorecido diferente do fornecedor da fatura.
-- Mantida a validação de data posterior à competência e o limite para não ultrapassar o valor da fatura.
+- Permite diferença de até R$ 0,02 na soma dos pagamentos vinculados à fatura, para tolerar arredondamentos. A interface informa quando a seleção excede o valor nominal dentro dessa tolerância.
 
+# Changelog
 
 ## 0.5.68
 - Corrigida a importação da aba PAGAMENTOS: detecção da linha real de cabeçalho e conversão tolerante de mês/ano/valores.
@@ -162,3 +183,32 @@
 - Barra de progresso de pagamento nas células mensais e no detalhe da fatura, com saldo restante/completude no texto exibido ao passar o mouse.
 - Edição do valor de lançamentos na página Processos, refletindo o valor atualizado no acompanhamento de Faturas.
 - Inclusão de documentos DR com favorecido SEM INFORMACAO na lista de pagamentos disponíveis, além das ordens de pagamento usuais, com identificação explícita do tipo de documento.
+
+## 0.5.75
+- Na seleção de pagamentos de Faturas, incluir documentos com data a partir do primeiro dia da competência clicada (inclusive).
+- Exibir documentos do fornecedor da fatura e documentos sem informação de favorecido, mesmo quando o documento sem informação não tiver prefixo DR.
+- Continuar excluindo documentos já vinculados a outra fatura e documentos sem valor pago positivo.
+
+## 0.5.76
+- Nova página Todos os pagamentos com filtros por fornecedor/código, documento/descrição, intervalo de datas e faixa de valores.
+- Indicação visual de documentos vinculados (verde) e disponíveis (amarelo), com referência à fatura vinculada.
+- Ação para vincular pagamento disponível a uma fatura existente, escolhendo contrato e competência.
+
+
+## 0.5.84
+- Permitir desvincular individualmente um documento de pagamento no detalhe da fatura.
+- Solicitar confirmação antes da desvinculação e atualizar o saldo/alocação após a operação.
+- O documento de pagamento permanece no sistema e fica disponível para nova vinculação, sujeito às validações existentes.
+
+
+## 0.5.85
+- Permite informar na fatura a data do pagamento no SIAFI.
+- Permite localizar documentos de pagamento de todos os favorecidos nessa data e sugerir uma combinação que totalize o saldo da fatura.
+- Mantém as validações de vínculo duplicado e limite financeiro.
+
+
+## 0.5.86
+- Tratar a data de pagamento informada no SIAFI como início da busca, e não como data exata.
+- Buscar documentos de todos os favorecidos entre a data inicial e os 30 dias seguintes, incluindo retenções e depósitos em garantia registrados depois do pagamento principal.
+- Ajustar a sugestão de combinação exata e os filtros iniciais para usar a mesma janela de 31 dias.
+- Permitir que a validação do servidor aceite documentos de favorecidos diferentes dentro dessa janela, mantendo as regras de duplicidade e limite financeiro.

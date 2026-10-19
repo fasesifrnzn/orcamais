@@ -7,11 +7,11 @@ def ensure_schema():
     """Cria tabelas novas e acrescenta colunas novas sem apagar dados existentes."""
     db.create_all()
 
-    # 0.5.75: data inicial do pagamento no SIAFI para orientar a busca de documentos da fatura.
-    insp_fat = inspect(db.engine)
-    if insp_fat.has_table("faturas_cadastro"):
-        fat_cols = {c["name"] for c in insp_fat.get_columns("faturas_cadastro")}
-        if "data_pagamento_siafi" not in fat_cols:
+    # 0.5.85: data do pagamento no SIAFI informada na fatura.
+    inspector_fat = inspect(db.engine)
+    if inspector_fat.has_table("faturas_cadastro"):
+        cols_fat = {c["name"] for c in inspector_fat.get_columns("faturas_cadastro")}
+        if "data_pagamento_siafi" not in cols_fat:
             with db.engine.begin() as conn:
                 conn.execute(text("ALTER TABLE faturas_cadastro ADD COLUMN data_pagamento_siafi DATE NULL"))
 

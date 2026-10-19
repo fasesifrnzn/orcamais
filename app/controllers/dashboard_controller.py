@@ -1295,6 +1295,70 @@ def fornecedores_pagamentos():
 
 
 
+@dashboard_bp.get("/pagamentos-documentos")
+def pagamentos_documentos():
+    """Consulta geral de documentos de pagamento e vínculo manual com faturas."""
+    return render_template("dashboard/pagamentos_documentos.html", unidades=UNIDADES, ano_atual=date.today().year)
+
+
+@dashboard_bp.get("/api/pagamentos-documentos")
+def api_pagamentos_documentos():
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    q = Documento.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), fase=FASE_PAGAMENTO)
+    inicio = (request.args.get("data_inicio") or "").strip()
+    fim = (request.args.get("data_fim") or "").strip()
+    fornecedor = (request.args.get("fornecedor") or "").strip()
+    documento = (request.args.get("documento") or "").strip()
+    try:
+        if inicio: q = q.filter(Documento.data_emissao >= date.fromisoformat(inicio))
+        if fim: q = q.filter(Documento.data_emissao <= date.fromisoformat(fim))
+    except ValueError:
+        return jsonify({"erro": "Data inválida. Use o formato AAAA-MM-DD."}), 400
+    if fornecedor:
+        q = q.filter(or_(Documento.favorecido_nome.ilike(f"%{fornecedor}%"), Documento.favorecido.ilike(f"%{fornecedor}%")))
+    if documento:
+        q = q.filter(or_(Documento.numero_documento.ilike(f"%{documento}%"), Documento.codigo.ilike(f"%{documento}%"), Documento.descricao.ilike(f"%{documento}%")))
+    regs = q.order_by(Documento.data_emissao.desc(), Documento.numero_documento.desc()).all()
+    faturas = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(FaturaCadastro.ano.desc(), FaturaCadastro.mes.desc(), FaturaCadastro.contrato).all()
+    alocacoes = {}
+    for fat in faturas:
+        for cod in (fat.pagamentos or []):
+            alocacoes.setdefault(str(cod), []).append(fat)
+    min_valor = request.args.get("valor_min", type=float)
+    max_valor = request.args.get("valor_max", type=float)
+    linhas = []
+    for doc in regs:
+        imps = EmpenhoImpactado.query.filter_by(codigo_documento=doc.codigo, fase=FASE_PAGAMENTO).all()
+        valor_exercicio = sum(money(i.valor_pago) for i in imps)
+        valor_rp = sum(money(i.valor_rp_pago) for i in imps)
+        total = valor_exercicio + valor_rp
+        if not imps:
+            total = money(doc.valor)
+        if min_valor is not None and total < min_valor: continue
+        if max_valor is not None and total > max_valor: continue
+        vinculadas = alocacoes.get(str(doc.codigo), [])
+        linhas.append({"codigo": str(doc.codigo), "documento": str(doc.numero_documento or doc.codigo),
+            "data": doc.data_emissao.isoformat() if doc.data_emissao else "", "fornecedor": doc.favorecido_nome or "SEM INFORMACAO",
+            "codigo_fornecedor": doc.favorecido or "", "descricao": doc.descricao or "", "valor": round(total, 2),
+            "valor_exercicio": round(valor_exercicio, 2), "valor_rp": round(valor_rp, 2),
+            "tipo": "DR" if str(doc.numero_documento or doc.codigo).upper().startswith("DR") else "OB/Outro",
+            "vinculado": bool(vinculadas), "faturas": [{"id": f.id, "contrato": f.contrato or "(sem contrato)", "mes": f"{f.mes:02d}/{f.ano}", "fornecedor": f.fornecedor or "", "processo": f.processo or "", "valor": money(f.valor)} for f in vinculadas]} )
+    fornecedores_por_contrato = {}
+    for vinc in VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all():
+        codigo_contrato = str(vinc.contrato.codigo if vinc.contrato else "").strip()
+        if codigo_contrato:
+            fornecedores_por_contrato.setdefault(codigo_contrato, []).append({"nome": str(vinc.fornecedor_nome or vinc.fornecedor_codigo or "").strip(), "codigo": str(vinc.fornecedor_codigo or "").strip()})
+    faturas_json = []
+    for f in faturas:
+        fornecedores_assoc = fornecedores_por_contrato.get(str(f.contrato or "").strip(), [])
+        fornecedor_principal = str(f.fornecedor or "").strip()
+        nomes_fornecedor = [fornecedor_principal] if fornecedor_principal else [x["nome"] for x in fornecedores_assoc if x["nome"]]
+        faturas_json.append({"id": f.id, "contrato": f.contrato or "(sem contrato)", "mes": f"{f.mes:02d}/{f.ano}", "fornecedor": fornecedor_principal, "fornecedores": nomes_fornecedor, "fornecedores_codigos": [x["codigo"] for x in fornecedores_assoc if x["codigo"]], "processo": f.processo or "", "valor": money(f.valor), "pagamentos": f.pagamentos or []})
+    return jsonify({"pagamentos": linhas, "total": len(linhas), "faturas": faturas_json, "campus": c["nome"]})
+
+
 @dashboard_bp.get("/processos")
 def processos_pagamento():
     """Lista os processos de pagamento importados/cadastrados na aba PAGAMENTOS."""
@@ -1491,8 +1555,9 @@ def cadastrar_fatura():
     db.session.commit()
     return jsonify({"ok":True,"id":reg.id,"duplicada":False})
 
-@dashboard_bp.post("/api/faturas/<int:fatura_id>/data-pagamento")
-def salvar_data_pagamento_fatura(fatura_id):
+@dashboard_bp.post("/api/faturas/<int:fatura_id>/data-pagamento-siafi")
+def salvar_data_pagamento_siafi(fatura_id):
+    """Registra a data do pagamento no SIAFI para localizar documentos do mesmo dia."""
     c = campus_selecionado()
     reg = FaturaCadastro.query.filter_by(id=fatura_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
     if not reg:
@@ -1503,7 +1568,7 @@ def salvar_data_pagamento_fatura(fatura_id):
         try:
             reg.data_pagamento_siafi = date.fromisoformat(valor)
         except ValueError:
-            return jsonify({"erro": "Data inválida. Informe uma data válida."}), 400
+            return jsonify({"erro": "Informe uma data válida."}), 400
     else:
         reg.data_pagamento_siafi = None
     db.session.commit()
@@ -1516,16 +1581,16 @@ def pagamentos_disponiveis_fatura(fatura_id):
     reg = FaturaCadastro.query.filter_by(id=fatura_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
     if not reg:
         return jsonify({"erro": "Fatura cadastrada não encontrada."}), 404
-    from calendar import monthrange
     from datetime import date, timedelta
-    # Padrão: data informada no SIAFI até 30 dias depois; sem data, do 1º dia
-    # da competência até 90 dias depois. Os filtros da tela refinam esse conjunto.
-    if reg.data_pagamento_siafi:
-        inicio = reg.data_pagamento_siafi
-        limite_final = inicio + timedelta(days=30)
-    else:
-        inicio = date(reg.ano, reg.mes, 1)
-        limite_final = inicio + timedelta(days=90)
+    # A competência é inclusiva. Quando há data inicial do pagamento no SIAFI,
+    # procurar documentos desse dia e dos 30 dias seguintes, pois retenções e
+    # depósitos em garantia podem ser registrados posteriormente.
+    limite = date(reg.ano, reg.mes, 1)
+    data_inicial_siafi = reg.data_pagamento_siafi
+    # Com data SIAFI, usar a data como início e buscar por 30 dias corridos.
+    # Sem data SIAFI, usar o primeiro dia da competência e limitar a 90 dias.
+    data_final_siafi = data_inicial_siafi + timedelta(days=30) if data_inicial_siafi else None
+    data_final_competencia = limite + timedelta(days=90) if not data_inicial_siafi else None
     todos = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()
     alocados = {str(cod) for f in todos for cod in (f.pagamentos or [])}
     ja_desta = {str(cod) for cod in (reg.pagamentos or [])}
@@ -1535,21 +1600,50 @@ def pagamentos_disponiveis_fatura(fatura_id):
         if doc_atual:
             imp_atual = EmpenhoImpactado.query.filter_by(codigo_documento=doc_atual.codigo, fase=FASE_PAGAMENTO).all()
             total_ja_alocado += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imp_atual)
-    q = Documento.query.filter(Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]), Documento.fase == FASE_PAGAMENTO, Documento.data_emissao >= inicio, Documento.data_emissao <= limite_final)
+    q = Documento.query.filter(Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]), Documento.fase == FASE_PAGAMENTO)
+    if data_inicial_siafi:
+        # Janela inclusiva de 31 dias: data inicial + 30 dias corridos.
+        q = q.filter(Documento.data_emissao >= data_inicial_siafi,
+                     Documento.data_emissao <= data_final_siafi)
+    else:
+        q = q.filter(Documento.data_emissao >= limite,
+                     Documento.data_emissao <= data_final_competencia)
     fornecedor = (reg.fornecedor or "").strip()
-    # Buscar todos os favorecidos dentro da janela: retenções e depósitos em
-    # garantia podem aparecer em nome do Banco do Brasil ou sem fornecedor.
-    docs = q.order_by(Documento.data_emissao.asc()).all()
+    # O fornecedor da fatura pode ser uma sigla/apelido (ex.: CAERN), enquanto o
+    # documento SIAFI usa a razão social. Acrescenta os fornecedores associados ao
+    # código de contrato e filtra em Python por nome/código normalizado.
+    nomes_aceitos = [fornecedor] if fornecedor else []
+    codigos_aceitos = []
+    if reg.contrato:
+        contrato_cfg = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=str(reg.contrato)).first()
+        if contrato_cfg:
+            vinculos_cfg = VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), contrato_id=contrato_cfg.id).all()
+            for v in vinculos_cfg:
+                if v.fornecedor_nome and v.fornecedor_nome not in nomes_aceitos: nomes_aceitos.append(v.fornecedor_nome)
+                if v.fornecedor_codigo: codigos_aceitos.append(str(v.fornecedor_codigo))
+    docs = q.order_by(Documento.data_emissao.asc(), Documento.numero_documento.asc(), Documento.codigo.asc()).all()
     disponiveis = []
     for pag in docs:
+        # Sem fornecedor definido não listar tudo: exige identificação por nome ou código.
+        if not nomes_aceitos and not codigos_aceitos:
+            continue
         nome_doc = pag.favorecido_nome or ""
+        codigo_doc = str(pag.favorecido or "")
         numero_doc = str(pag.numero_documento or pag.codigo).strip().upper()
+        descricao_doc = str(pag.descricao or "").upper()
         nome_norm = _normalizar_nome_fornecedor(nome_doc)
-        eh_sem_info = ("SEMINFORMACAO" in nome_norm or nome_norm in {"NAOINFORMADO", "NAOINFORMACAO", ""})
+        # Pagamentos sem favorecido identificado também devem aparecer para
+        # permitir a conferência manual, independentemente do prefixo OB/DR.
+        eh_sem_info = ("SEMINFORMACAO" in nome_norm or nome_norm in {
+            "NAOINFORMADO", "NAOINFORMACAO", "NAOINFORMADA", "", "N/A", "NA"
+        })
         eh_dr_sem_info = numero_doc.startswith("DR") and eh_sem_info
-        eh_banco = "BANCODOBRASIL" in nome_norm or "00000000000191" in nome_norm
-        fornecedor_norm = _normalizar_nome_fornecedor(fornecedor)
-        corresponde_fornecedor = bool(fornecedor_norm and fornecedor_norm in nome_norm)
+        corresponde_fornecedor = (any(_fornecedor_compativel(n, nome_doc) for n in nomes_aceitos)
+            or any(_normalizar_nome_fornecedor(x) == _normalizar_nome_fornecedor(codigo_doc) for x in codigos_aceitos))
+        favorecido_banco_brasil = _normalizar_nome_fornecedor(nome_doc) in {"BANCODOBRASILSA", "BANCODOBRASIL"} or str(pag.favorecido or "").replace(".", "").replace("/", "").replace("-", "") == "00000000000191"
+        data_siafi_compativel = bool(data_inicial_siafi and pag.data_emissao and data_inicial_siafi <= pag.data_emissao <= data_final_siafi)
+        if not (data_siafi_compativel or corresponde_fornecedor or eh_sem_info or favorecido_banco_brasil):
+            continue
         codigo = str(pag.codigo)
         if codigo in alocados:
             continue
@@ -1561,17 +1655,17 @@ def pagamentos_disponiveis_fatura(fatura_id):
             continue
         disponiveis.append({"codigo": codigo, "documento": str(pag.numero_documento or pag.codigo),
             "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
-            "data_iso": pag.data_emissao.isoformat() if pag.data_emissao else "",
-            "fornecedor": pag.favorecido_nome or "", "descricao": pag.descricao or "",
-            "tipo_documento": "DR — fornecedor SEM INFORMACAO" if eh_dr_sem_info else "OB/Ordem de pagamento",
+            "fornecedor": pag.favorecido_nome or "", "codigo_fornecedor": str(pag.favorecido or ""), "descricao": pag.descricao or "",
+            "tipo_documento": ("DR — fornecedor SEM INFORMACAO" if eh_dr_sem_info else
+                               ("Documento — fornecedor SEM INFORMACAO" if eh_sem_info else "OB/Ordem de pagamento")),
             "valor_exercicio": vp, "valor_rp": vrp, "total": total, "ja_vinculado_a_esta_fatura": codigo in ja_desta})
     return jsonify({"fatura_id": reg.id, "fornecedor": fornecedor, "competencia": f"{reg.mes:02d}/{reg.ano}",
         "valor_fatura": money(reg.valor), "total_ja_alocado": total_ja_alocado,
         "saldo_disponivel": max(0.0, money(reg.valor) - total_ja_alocado),
         "pagamentos_ja_alocados": sorted(ja_desta), "pagamentos": disponiveis,
-        "data_inicio_busca": inicio.isoformat(), "data_fim_busca": limite_final.isoformat(),
         "data_pagamento_siafi": reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",
-        "observacao": "Documentos até 60 dias após o fim da competência, de todos os favorecidos, incluindo retenções e depósitos em garantia; confira a descrição antes de vincular."})
+        "data_final_busca": (data_final_siafi if data_inicial_siafi else data_final_competencia).isoformat(),
+        "observacao": (f"Documentos de todos os favorecidos entre {data_inicial_siafi:%d/%m/%Y} e {data_final_siafi:%d/%m/%Y} (data inicial + 30 dias), ainda não vinculados a outra fatura." if data_inicial_siafi else f"Documentos a partir de {limite:%d/%m/%Y} até {data_final_competencia:%d/%m/%Y} (90 dias desde o início da competência), ainda não vinculados a outra fatura.")})
 
 
 @dashboard_bp.post("/api/faturas/<int:fatura_id>/alocar-pagamento")
@@ -1603,10 +1697,32 @@ def alocar_pagamento_fatura(fatura_id):
         pag = Documento.query.filter_by(codigo=codigo, fase=FASE_PAGAMENTO, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
         if not pag:
             return jsonify({"erro": f"Documento de pagamento {codigo} não encontrado para este campus."}), 404
-        if pag.data_emissao and pag.data_emissao <= date(reg.ano, reg.mes, __import__('calendar').monthrange(reg.ano, reg.mes)[1]):
-            return jsonify({"erro": f"O pagamento {codigo} não ocorreu após a competência da fatura."}), 400
-        # Permitir documentos de outros favorecidos: retenções, DR sem informação
-        # e depósitos em garantia podem compor a mesma fatura.
+        # A competência é inclusiva: documentos datados dentro do mês da fatura
+        # (inclusive o primeiro e o último dia) podem ser vinculados. Só rejeitar
+        # documentos anteriores ao primeiro dia da competência.
+        from datetime import date
+        inicio_competencia = date(reg.ano, reg.mes, 1)
+        if pag.data_emissao and pag.data_emissao < inicio_competencia and not (reg.data_pagamento_siafi and pag.data_emissao == reg.data_pagamento_siafi):
+            return jsonify({"erro": f"O pagamento {codigo} é anterior à competência da fatura ({reg.mes:02d}/{reg.ano})."}), 400
+        nomes_aceitos = [reg.fornecedor or '']
+        codigos_aceitos = []
+        if reg.contrato:
+            contrato_cfg = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=str(reg.contrato)).first()
+            if contrato_cfg:
+                for vinculo_cfg in VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), contrato_id=contrato_cfg.id).all():
+                    nomes_aceitos.append(vinculo_cfg.fornecedor_nome or '')
+                    codigos_aceitos.append(str(vinculo_cfg.fornecedor_codigo or ''))
+        numero_doc = str(pag.numero_documento or pag.codigo).strip().upper()
+        nome_doc = pag.favorecido_nome or ""
+        nome_norm = _normalizar_nome_fornecedor(nome_doc)
+        pagamento_sem_info = ("SEMINFORMACAO" in nome_norm or nome_norm in {"NAOINFORMADO", "NAOINFORMACAO", "NAOINFORMADA", "", "N/A", "NA"})
+        fornecedor_compativel = (any(_fornecedor_compativel(n, nome_doc) for n in nomes_aceitos if n.strip())
+            or any(_normalizar_nome_fornecedor(x) == _normalizar_nome_fornecedor(str(pag.favorecido or '')) for x in codigos_aceitos if x))
+        pagamento_banco_brasil = _normalizar_nome_fornecedor(nome_doc) in {"BANCODOBRASILSA", "BANCODOBRASIL"} or str(pag.favorecido or "").replace(".", "").replace("/", "").replace("-", "") == "00000000000191"
+        from datetime import timedelta
+        data_siafi_compativel = bool(reg.data_pagamento_siafi and pag.data_emissao and reg.data_pagamento_siafi <= pag.data_emissao <= reg.data_pagamento_siafi + timedelta(days=30))
+        if not fornecedor_compativel and not pagamento_sem_info and not pagamento_banco_brasil and not data_siafi_compativel:
+            return jsonify({"erro": f"O pagamento {codigo} não corresponde ao fornecedor cadastrado ou associado ao contrato."}), 400
         imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all()
         soma_nova += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imps)
     soma_nova_existente = 0.0
@@ -1616,26 +1732,40 @@ def alocar_pagamento_fatura(fatura_id):
             imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all() if pag else []
             soma_nova_existente += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imps)
     total_resultante = soma_atual + soma_nova - soma_nova_existente
-    if total_resultante > money(reg.valor) + 0.009:
-        return jsonify({"erro": f"A soma dos pagamentos (R$ {total_resultante:,.2f}) ultrapassa o valor da fatura (R$ {money(reg.valor):,.2f})."}), 400
+    if total_resultante > money(reg.valor) + 0.02:
+        return jsonify({"erro": f"A soma dos pagamentos (R$ {total_resultante:,.2f}) ultrapassa a tolerância de arredondamento de R$ 0,02 para a fatura (R$ {money(reg.valor):,.2f})."}), 400
     reg.pagamentos = list(dict.fromkeys(atuais + codigos_novos))
     db.session.commit()
     return jsonify({"ok": True, "pagamentos": reg.pagamentos, "total_alocado": total_resultante, "saldo_fatura": max(0, money(reg.valor) - total_resultante)})
 
-@dashboard_bp.post("/api/faturas/<int:fatura_id>/desvincular-pagamento")
-def desvincular_pagamento_fatura(fatura_id):
+
+@dashboard_bp.post("/api/faturas/<int:fatura_id>/desalocar-pagamento")
+def desalocar_pagamento_fatura(fatura_id):
+    """Remove um documento da lista de pagamentos vinculados a uma fatura."""
     c = campus_selecionado()
-    reg = FaturaCadastro.query.filter_by(id=fatura_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    reg = FaturaCadastro.query.filter_by(id=fatura_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
     if not reg:
         return jsonify({"erro": "Fatura cadastrada não encontrada."}), 404
     d = request.get_json(silent=True) or {}
     codigo = str(d.get("codigo_pagamento") or "").strip()
+    if not codigo:
+        return jsonify({"erro": "Informe o documento de pagamento a desvincular."}), 400
     atuais = [str(x) for x in (reg.pagamentos or [])]
-    if not codigo or codigo not in atuais:
+    if codigo not in atuais:
         return jsonify({"erro": "Esse pagamento não está vinculado a esta fatura."}), 404
     reg.pagamentos = [x for x in atuais if x != codigo]
     db.session.commit()
-    return jsonify({"ok": True, "pagamentos": reg.pagamentos})
+    total_alocado = 0.0
+    for cod in reg.pagamentos or []:
+        pag = Documento.query.filter_by(codigo=cod, fase=FASE_PAGAMENTO, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+        if not pag:
+            continue
+        imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all()
+        total_alocado += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imps)
+    return jsonify({"ok": True, "pagamentos": reg.pagamentos, "total_alocado": total_alocado, "saldo_fatura": max(0, money(reg.valor) - total_alocado)})
+
 
 @dashboard_bp.post("/api/faturas/importar-planilha")
 def importar_planilha_faturas():
