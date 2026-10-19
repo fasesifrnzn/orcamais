@@ -198,3 +198,10 @@
 - Permite informar na fatura a data do pagamento no SIAFI.
 - Permite localizar documentos de pagamento de todos os favorecidos nessa data e sugerir uma combinação que totalize o saldo da fatura.
 - Mantém as validações de vínculo duplicado e limite financeiro.
+
+
+## 0.5.86
+- Tratar a data de pagamento informada no SIAFI como início da busca, e não como data exata.
+- Buscar documentos de todos os favorecidos entre a data inicial e os 30 dias seguintes, incluindo retenções e depósitos em garantia registrados depois do pagamento principal.
+- Ajustar a sugestão de combinação exata e os filtros iniciais para usar a mesma janela de 31 dias.
+- Permitir que a validação do servidor aceite documentos de favorecidos diferentes dentro dessa janela, mantendo as regras de duplicidade e limite financeiro.

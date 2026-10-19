@@ -1581,10 +1581,13 @@ def pagamentos_disponiveis_fatura(fatura_id):
     reg = FaturaCadastro.query.filter_by(id=fatura_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
     if not reg:
         return jsonify({"erro": "Fatura cadastrada não encontrada."}), 404
-    from datetime import date
-    # A competência escolhida é inclusiva: listar documentos desde o primeiro
-    # dia do mês clicado, e não apenas a partir do mês seguinte.
+    from datetime import date, timedelta
+    # A competência é inclusiva. Quando há data inicial do pagamento no SIAFI,
+    # procurar documentos desse dia e dos 30 dias seguintes, pois retenções e
+    # depósitos em garantia podem ser registrados posteriormente.
     limite = date(reg.ano, reg.mes, 1)
+    data_inicial_siafi = reg.data_pagamento_siafi
+    data_final_siafi = data_inicial_siafi + timedelta(days=30) if data_inicial_siafi else None
     todos = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()
     alocados = {str(cod) for f in todos for cod in (f.pagamentos or [])}
     ja_desta = {str(cod) for cod in (reg.pagamentos or [])}
@@ -1595,10 +1598,10 @@ def pagamentos_disponiveis_fatura(fatura_id):
             imp_atual = EmpenhoImpactado.query.filter_by(codigo_documento=doc_atual.codigo, fase=FASE_PAGAMENTO).all()
             total_ja_alocado += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imp_atual)
     q = Documento.query.filter(Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]), Documento.fase == FASE_PAGAMENTO)
-    if reg.data_pagamento_siafi:
-        # Quando a data do SIAFI é informada, buscar documentos de qualquer favorecido
-        # registrados exatamente naquele dia (retenções/depósitos podem ter outro favorecido).
-        q = q.filter(Documento.data_emissao == reg.data_pagamento_siafi)
+    if data_inicial_siafi:
+        # Janela inclusiva de 31 dias: data inicial + 30 dias corridos.
+        q = q.filter(Documento.data_emissao >= data_inicial_siafi,
+                     Documento.data_emissao <= data_final_siafi)
     else:
         q = q.filter(Documento.data_emissao >= limite)
     fornecedor = (reg.fornecedor or "").strip()
@@ -1634,8 +1637,8 @@ def pagamentos_disponiveis_fatura(fatura_id):
         corresponde_fornecedor = (any(_fornecedor_compativel(n, nome_doc) for n in nomes_aceitos)
             or any(_normalizar_nome_fornecedor(x) == _normalizar_nome_fornecedor(codigo_doc) for x in codigos_aceitos))
         favorecido_banco_brasil = _normalizar_nome_fornecedor(nome_doc) in {"BANCODOBRASILSA", "BANCODOBRASIL"} or str(pag.favorecido or "").replace(".", "").replace("/", "").replace("-", "") == "00000000000191"
-        mesma_data_siafi = bool(reg.data_pagamento_siafi and pag.data_emissao == reg.data_pagamento_siafi)
-        if not (mesma_data_siafi or corresponde_fornecedor or eh_sem_info or favorecido_banco_brasil):
+        data_siafi_compativel = bool(data_inicial_siafi and pag.data_emissao and data_inicial_siafi <= pag.data_emissao <= data_final_siafi)
+        if not (data_siafi_compativel or corresponde_fornecedor or eh_sem_info or favorecido_banco_brasil):
             continue
         codigo = str(pag.codigo)
         if codigo in alocados:
@@ -1657,7 +1660,7 @@ def pagamentos_disponiveis_fatura(fatura_id):
         "saldo_disponivel": max(0.0, money(reg.valor) - total_ja_alocado),
         "pagamentos_ja_alocados": sorted(ja_desta), "pagamentos": disponiveis,
         "data_pagamento_siafi": reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",
-        "observacao": (f"Documentos de todos os favorecidos na data SIAFI {reg.data_pagamento_siafi:%d/%m/%Y}, ainda não vinculados a outra fatura." if reg.data_pagamento_siafi else "Documentos a partir do mês da fatura (inclusive), do fornecedor informado ou sem informação de fornecedor, e não vinculados a outra fatura.")})
+        "observacao": (f"Documentos de todos os favorecidos entre {data_inicial_siafi:%d/%m/%Y} e {data_final_siafi:%d/%m/%Y} (data inicial + 30 dias), ainda não vinculados a outra fatura." if data_inicial_siafi else "Documentos a partir do mês da fatura (inclusive), do fornecedor informado ou sem informação de fornecedor, e não vinculados a outra fatura.")})
 
 
 @dashboard_bp.post("/api/faturas/<int:fatura_id>/alocar-pagamento")
@@ -1711,7 +1714,8 @@ def alocar_pagamento_fatura(fatura_id):
         fornecedor_compativel = (any(_fornecedor_compativel(n, nome_doc) for n in nomes_aceitos if n.strip())
             or any(_normalizar_nome_fornecedor(x) == _normalizar_nome_fornecedor(str(pag.favorecido or '')) for x in codigos_aceitos if x))
         pagamento_banco_brasil = _normalizar_nome_fornecedor(nome_doc) in {"BANCODOBRASILSA", "BANCODOBRASIL"} or str(pag.favorecido or "").replace(".", "").replace("/", "").replace("-", "") == "00000000000191"
-        data_siafi_compativel = bool(reg.data_pagamento_siafi and pag.data_emissao == reg.data_pagamento_siafi)
+        from datetime import timedelta
+        data_siafi_compativel = bool(reg.data_pagamento_siafi and pag.data_emissao and reg.data_pagamento_siafi <= pag.data_emissao <= reg.data_pagamento_siafi + timedelta(days=30))
         if not fornecedor_compativel and not pagamento_sem_info and not pagamento_banco_brasil and not data_siafi_compativel:
             return jsonify({"erro": f"O pagamento {codigo} não corresponde ao fornecedor cadastrado ou associado ao contrato."}), 400
         imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all()
