@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.74
+- Restaurada a ação **Desvincular** em cada pagamento já associado à fatura, com confirmação e atualização do saldo após a operação.
+- Ampliada a consulta de pagamentos elegíveis para até 60 dias após o fim da competência e sem bloqueio por favorecido, para incluir Banco do Brasil, retenções e documentos DR com fornecedor SEM INFORMACAO.
+- Removida a validação que impedia vincular documentos de retenção/garantia apenas por terem favorecido diferente do fornecedor da fatura.
+- Mantida a validação de data posterior à competência e o limite para não ultrapassar o valor da fatura.
+
+
 ## 0.5.68
 - Corrigida a importação da aba PAGAMENTOS: detecção da linha real de cabeçalho e conversão tolerante de mês/ano/valores.
 - Criada a página Processos para listar os processos de pagamento importados ou cadastrados, com busca e filtro por ano.
