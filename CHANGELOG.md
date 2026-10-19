@@ -1,3 +1,10 @@
+## 0.5.75
+- Restaura e fixa a coluna de ação “Desvincular” no detalhamento da fatura, mantendo-a visível durante a rolagem horizontal.
+- Restaura o campo de data do pagamento no SIAFI por fatura, com migração aditiva segura para bancos existentes.
+- A busca padrão usa a data informada até 30 dias depois; sem data, busca desde o primeiro dia da competência por 90 dias.
+- Ordena pagamentos por data crescente e inclui filtro por tipo de favorecido, fornecedor/CNPJ, intervalo de datas e valores mínimo/máximo.
+- A seleção padrão prioriza fornecedor da fatura, SEM INFORMACAO e Banco do Brasil, mantendo opção para visualizar todos os favorecidos elegíveis.
+
 # Changelog
 
 ## 0.5.74

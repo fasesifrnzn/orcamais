@@ -1459,7 +1459,7 @@ def api_faturas():
             "total_pago_exercicio":total_ex,"total_pago_rp":total_rp,"total_deducoes":total_ded,
             "saldo_nao_baixado_estimado":max(0,money(reg.valor)-total_ex-total_rp-total_ded),
             "status_deducao":"Pago" if total_ex+total_rp+total_ded >= money(reg.valor) else ("Pagamento parcial" if total_ex+total_rp+total_ded>0 else "Não pago"),
-            "empenhos":[],"pagamentos":lista_pag,"sem_impacto":False,"cadastro_id":reg.id,"contrato":reg.contrato,"origem":reg.origem})
+            "empenhos":[],"pagamentos":lista_pag,"sem_impacto":False,"cadastro_id":reg.id,"contrato":reg.contrato,"origem":reg.origem,"data_pagamento_siafi":reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else ""})
     return jsonify({"ano": ano, "campus": c["nome"], "faturas": linhas,
                     "observacao": "Faturas cadastradas/importadas podem ter pagamentos alocados manualmente. As demais tentam associação automática por empenhos impactados. Confira pendências de dedução antes de considerá-las confirmadas."})
 
@@ -1491,6 +1491,24 @@ def cadastrar_fatura():
     db.session.commit()
     return jsonify({"ok":True,"id":reg.id,"duplicada":False})
 
+@dashboard_bp.post("/api/faturas/<int:fatura_id>/data-pagamento")
+def salvar_data_pagamento_fatura(fatura_id):
+    c = campus_selecionado()
+    reg = FaturaCadastro.query.filter_by(id=fatura_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    if not reg:
+        return jsonify({"erro": "Fatura cadastrada não encontrada."}), 404
+    d = request.get_json(silent=True) or {}
+    valor = str(d.get("data_pagamento_siafi") or "").strip()
+    if valor:
+        try:
+            reg.data_pagamento_siafi = date.fromisoformat(valor)
+        except ValueError:
+            return jsonify({"erro": "Data inválida. Informe uma data válida."}), 400
+    else:
+        reg.data_pagamento_siafi = None
+    db.session.commit()
+    return jsonify({"ok": True, "data_pagamento_siafi": reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else ""})
+
 @dashboard_bp.get("/api/faturas/<int:fatura_id>/pagamentos-disponiveis")
 def pagamentos_disponiveis_fatura(fatura_id):
     """Lista pagamentos posteriores à competência, do fornecedor e ainda não alocados."""
@@ -1500,8 +1518,14 @@ def pagamentos_disponiveis_fatura(fatura_id):
         return jsonify({"erro": "Fatura cadastrada não encontrada."}), 404
     from calendar import monthrange
     from datetime import date, timedelta
-    limite = date(reg.ano, reg.mes, monthrange(reg.ano, reg.mes)[1])
-    limite_final = limite + timedelta(days=60)
+    # Padrão: data informada no SIAFI até 30 dias depois; sem data, do 1º dia
+    # da competência até 90 dias depois. Os filtros da tela refinam esse conjunto.
+    if reg.data_pagamento_siafi:
+        inicio = reg.data_pagamento_siafi
+        limite_final = inicio + timedelta(days=30)
+    else:
+        inicio = date(reg.ano, reg.mes, 1)
+        limite_final = inicio + timedelta(days=90)
     todos = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()
     alocados = {str(cod) for f in todos for cod in (f.pagamentos or [])}
     ja_desta = {str(cod) for cod in (reg.pagamentos or [])}
@@ -1511,7 +1535,7 @@ def pagamentos_disponiveis_fatura(fatura_id):
         if doc_atual:
             imp_atual = EmpenhoImpactado.query.filter_by(codigo_documento=doc_atual.codigo, fase=FASE_PAGAMENTO).all()
             total_ja_alocado += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imp_atual)
-    q = Documento.query.filter(Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]), Documento.fase == FASE_PAGAMENTO, Documento.data_emissao > limite, Documento.data_emissao <= limite_final)
+    q = Documento.query.filter(Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]), Documento.fase == FASE_PAGAMENTO, Documento.data_emissao >= inicio, Documento.data_emissao <= limite_final)
     fornecedor = (reg.fornecedor or "").strip()
     # Buscar todos os favorecidos dentro da janela: retenções e depósitos em
     # garantia podem aparecer em nome do Banco do Brasil ou sem fornecedor.
@@ -1523,6 +1547,9 @@ def pagamentos_disponiveis_fatura(fatura_id):
         nome_norm = _normalizar_nome_fornecedor(nome_doc)
         eh_sem_info = ("SEMINFORMACAO" in nome_norm or nome_norm in {"NAOINFORMADO", "NAOINFORMACAO", ""})
         eh_dr_sem_info = numero_doc.startswith("DR") and eh_sem_info
+        eh_banco = "BANCODOBRASIL" in nome_norm or "00000000000191" in nome_norm
+        fornecedor_norm = _normalizar_nome_fornecedor(fornecedor)
+        corresponde_fornecedor = bool(fornecedor_norm and fornecedor_norm in nome_norm)
         codigo = str(pag.codigo)
         if codigo in alocados:
             continue
@@ -1534,6 +1561,7 @@ def pagamentos_disponiveis_fatura(fatura_id):
             continue
         disponiveis.append({"codigo": codigo, "documento": str(pag.numero_documento or pag.codigo),
             "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
+            "data_iso": pag.data_emissao.isoformat() if pag.data_emissao else "",
             "fornecedor": pag.favorecido_nome or "", "descricao": pag.descricao or "",
             "tipo_documento": "DR — fornecedor SEM INFORMACAO" if eh_dr_sem_info else "OB/Ordem de pagamento",
             "valor_exercicio": vp, "valor_rp": vrp, "total": total, "ja_vinculado_a_esta_fatura": codigo in ja_desta})
@@ -1541,6 +1569,8 @@ def pagamentos_disponiveis_fatura(fatura_id):
         "valor_fatura": money(reg.valor), "total_ja_alocado": total_ja_alocado,
         "saldo_disponivel": max(0.0, money(reg.valor) - total_ja_alocado),
         "pagamentos_ja_alocados": sorted(ja_desta), "pagamentos": disponiveis,
+        "data_inicio_busca": inicio.isoformat(), "data_fim_busca": limite_final.isoformat(),
+        "data_pagamento_siafi": reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",
         "observacao": "Documentos até 60 dias após o fim da competência, de todos os favorecidos, incluindo retenções e depósitos em garantia; confira a descrição antes de vincular."})
 
 

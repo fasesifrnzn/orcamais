@@ -7,6 +7,14 @@ def ensure_schema():
     """Cria tabelas novas e acrescenta colunas novas sem apagar dados existentes."""
     db.create_all()
 
+    # 0.5.75: data inicial do pagamento no SIAFI para orientar a busca de documentos da fatura.
+    insp_fat = inspect(db.engine)
+    if insp_fat.has_table("faturas_cadastro"):
+        fat_cols = {c["name"] for c in insp_fat.get_columns("faturas_cadastro")}
+        if "data_pagamento_siafi" not in fat_cols:
+            with db.engine.begin() as conn:
+                conn.execute(text("ALTER TABLE faturas_cadastro ADD COLUMN data_pagamento_siafi DATE NULL"))
+
     # 0.5.27: execução mensal oficial do Portal (Dados Abertos).
 
     # Evolução do cadastro de orçamento: uma dotação passa a ser registrada
