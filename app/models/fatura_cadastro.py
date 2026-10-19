@@ -15,6 +15,7 @@ class FaturaCadastro(db.Model):
     ano = db.Column(db.Integer, nullable=False)
     valor = db.Column(db.Numeric(18,2), nullable=False, default=Decimal("0.00"))
     pagamentos = db.Column(db.JSON, nullable=False, default=list)
+    data_pagamento_siafi = db.Column(db.Date, nullable=True)
     origem = db.Column(db.String(30), nullable=False, default="manual")
     chave_importacao = db.Column(db.String(64), nullable=True, unique=True)
     criado_em = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)

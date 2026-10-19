@@ -1,3 +1,10 @@
+## 0.5.83
+- Permite vincular documentos de dedução mesmo quando o favorecido não está associado ao fornecedor do contrato, desde que o documento esteja identificado como SEM INFORMACAO/NAO INFORMADO.
+- A validação no servidor aceita esses documentos independentemente do prefixo do número (DR, DF ou outro), mantendo as regras de competência, não duplicidade e limite financeiro.
+
+## 0.5.82
+- Corrigida a validação de competência ao vincular pagamentos a faturas: aceita documentos com data dentro do mês da competência (inclusive), rejeitando apenas documentos anteriores ao primeiro dia do mês.
+
 ## 0.5.81
 - Na janela de vinculação de pagamentos em Faturas, adiciona filtros por favorecido (fornecedor da fatura, SEM INFORMACAO, demais ou todos), mês, datas inicial/final e faixa de valores.
 - A seleção mantém os códigos dos documentos marcados mesmo quando filtros ocultam linhas, e informa a quantidade de pagamentos exibidos.
@@ -179,3 +186,15 @@
 - Nova página Todos os pagamentos com filtros por fornecedor/código, documento/descrição, intervalo de datas e faixa de valores.
 - Indicação visual de documentos vinculados (verde) e disponíveis (amarelo), com referência à fatura vinculada.
 - Ação para vincular pagamento disponível a uma fatura existente, escolhendo contrato e competência.
+
+
+## 0.5.84
+- Permitir desvincular individualmente um documento de pagamento no detalhe da fatura.
+- Solicitar confirmação antes da desvinculação e atualizar o saldo/alocação após a operação.
+- O documento de pagamento permanece no sistema e fica disponível para nova vinculação, sujeito às validações existentes.
+
+
+## 0.5.85
+- Permite informar na fatura a data do pagamento no SIAFI.
+- Permite localizar documentos de pagamento de todos os favorecidos nessa data e sugerir uma combinação que totalize o saldo da fatura.
+- Mantém as validações de vínculo duplicado e limite financeiro.
