@@ -1,10 +1,3 @@
-## 0.5.87
-- Preserva a página Todos os pagamentos e seus filtros por fornecedor, documento, datas, valores e status.
-- Na seleção de pagamentos da fatura, define a janela padrão de 90 dias a partir do primeiro dia da competência; quando há data no SIAFI, usa essa data até 30 dias depois.
-- Ordena os documentos por data crescente e prioriza no filtro inicial o fornecedor da fatura, documentos SEM INFORMACAO e Banco do Brasil; mantém opção para ver todos os favorecidos.
-- Mantém a ação Desvincular visível na tabela de pagamentos vinculados, mesmo com rolagem horizontal.
-- Melhora a mensagem quando uma requisição recebe HTML em vez de JSON.
-
 ## 0.5.83
 - Permite vincular documentos de dedução mesmo quando o favorecido não está associado ao fornecedor do contrato, desde que o documento esteja identificado como SEM INFORMACAO/NAO INFORMADO.
 - A validação no servidor aceita esses documentos independentemente do prefixo do número (DR, DF ou outro), mantendo as regras de competência, não duplicidade e limite financeiro.
@@ -212,3 +205,14 @@
 - Buscar documentos de todos os favorecidos entre a data inicial e os 30 dias seguintes, incluindo retenções e depósitos em garantia registrados depois do pagamento principal.
 - Ajustar a sugestão de combinação exata e os filtros iniciais para usar a mesma janela de 31 dias.
 - Permitir que a validação do servidor aceite documentos de favorecidos diferentes dentro dessa janela, mantendo as regras de duplicidade e limite financeiro.
+\n## 0.5.88\n- Unifica a página Pagamentos: controle de pagamentos e saldos recolhível por padrão acima dos filtros e da listagem de documentos.\n- Adiciona página Empenhos com quadro de controle recolhível e consulta detalhada com filtros por fornecedor, número e faixa de valores.\n
+
+## 0.5.89
+- Unifica Faturas e Processos em uma única página.
+- O quadro Controle de faturas fica recolhido por padrão e pode ser expandido/recolhido.
+- A lista de processos, filtros, importação da aba PAGAMENTOS e edição de valores fica abaixo do quadro.
+- Menu passa a exibir um único acesso para Faturas e processos.
+
+## 0.5.90
+- Corrige o quadro de pagamentos para exibir todos os contratos gerenciais cadastrados, mesmo sem pagamentos no exercício, com valores zerados.
+- Exibe os fornecedores vinculados ao contrato cadastrado quando disponíveis.

@@ -1,7 +1,20 @@
 {% extends "base.html" %}
-{% block title %}Todos os pagamentos | ORÇA+{% endblock %}
+{% block title %}Pagamentos | ORÇA+{% endblock %}
 {% block content %}
-<section class="page-header"><div><h1>Todos os pagamentos</h1><p>Consulte os documentos de pagamento, filtre os resultados e confira ou faça o vínculo com uma fatura por contrato e competência.</p></div></section>
+<section class="page-header"><div><h1>Pagamentos</h1><p>Controle de pagamentos e saldos, seguido da consulta detalhada de todos os documentos de pagamento.</p></div></section>
+<details class="card" id="controle-pagamentos" style="margin-bottom:1rem">
+<summary style="cursor:pointer;font-weight:700;padding:.25rem">Exibir Controle de pagamentos e saldos</summary>
+<div style="padding-top:1rem">
+<div class="toolbar">
+<label>Campus<br><select id="pagCampus">{% for u in unidades %}<option value="{{u.slug}}" {% if u.slug=='natal-zona-norte' %}selected{% endif %} {% if not u.ug %}disabled{% endif %}>{{u.nome}}{% if not u.ug %} — sem UG própria{% endif %}</option>{% endfor %}</select></label>
+<label>Exercício<br><select id="pagAno">{% for ano in range(ano_atual-3, ano_atual+2) %}<option value="{{ano}}" {% if ano==ano_atual %}selected{% endif %}>{{ano}}</option>{% endfor %}</select></label>
+<label>Filtrar fornecedor/contrato<br><input id="pagFiltro" type="search" placeholder="Fornecedor ou código de contrato"></label>
+<button type="button" class="btn btn-primary" onclick="carregarPagamentosControle()">Consultar</button>
+</div>
+<div id="pagControleStatus" class="muted">Expanda este quadro e clique em Consultar para carregar o controle.</div>
+<div class="cards-grid cards-grid-4" id="pagControleCards"></div>
+<div class="table-wrapper"><table id="pagTabelaControle" style="min-width:1800px;width:100%"><thead><tr><th>Contrato</th><th>Fornecedores vinculados</th>{% for n in ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'] %}<th>{{n}}</th>{% endfor %}<th>Total pago</th><th>Pago exercício</th><th>RP pago</th><th>Saldo empenho</th><th>Saldo RP</th></tr></thead><tbody><tr><td colspan="19">Quadro oculto por padrão; expanda para consultar.</td></tr></tbody></table></div>
+</div></details>
 <section class="card" style="padding:1rem;margin-bottom:1rem">
 <form id="pag-filtros" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end">
 <label>Fornecedor / código<br><input id="pag-fornecedor" placeholder="Nome, CNPJ ou favorecido"></label>
@@ -16,6 +29,24 @@
 <dialog id="pag-vinculo-modal" style="width:min(680px,95vw);border:0;border-radius:12px;padding:1.25rem;box-shadow:0 12px 50px #0004"><form method="dialog"><button style="float:right">Fechar</button></form><h2>Vincular pagamento a uma fatura</h2><p id="pag-modal-resumo"></p><label>1. Fornecedor da fatura<br><select id="pag-fornecedor-alvo" style="width:100%;margin:.4rem 0 .75rem"></select></label><label>2. Mês / competência da fatura<br><select id="pag-fatura-alvo" style="width:100%;margin:.4rem 0 1rem"></select></label><div id="pag-alvo-info" style="margin-bottom:1rem"></div><button type="button" class="btn btn-primary" id="pag-confirmar-vinculo">Vincular pagamento</button></dialog>
 {% endblock %}
 {% block scripts %}<script>
+async function carregarPagamentosControle(){
+ const status=document.getElementById('pagControleStatus'); status.textContent='Consultando pagamentos e saldos...';
+ const campus=document.getElementById('pagCampus').value, ano=document.getElementById('pagAno').value;
+ try{
+  const p=new URLSearchParams({campus,ano});
+  const [r,rs]=await Promise.all([fetch('/api/pagamentos-contratos?'+p),fetch('/api/fornecedores-pagamentos?'+p+'&meses_rp=2')]);
+  const d=await r.json(),sd=await rs.json(); if(!r.ok)throw Error(d.erro||'Falha na consulta');
+  const moeda=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const norm=v=>String(v||'').trim().toLocaleLowerCase('pt-BR');
+  const f=norm(document.getElementById('pagFiltro').value);
+  const rows=(d.contratos||[]).filter(g=>norm((g.contrato||'')+' '+(g.fornecedor||'')).includes(f));
+  const tb=document.querySelector('#pagTabelaControle tbody');
+  tb.innerHTML=rows.map(g=>`<tr><td>${g.contrato||'—'}</td><td>${(g.fornecedores_lista||[g.fornecedor]).filter(Boolean).length} fornecedor(es)</td>${Array.from({length:12},(_,i)=>`<td>${moeda(g.meses?.[String(i+1)]||0)}</td>`).join('')}<td>${moeda(g.total_pago)}</td><td>${moeda(g.total_ano)}</td><td>${moeda(g.total_rp)}</td><td>—</td><td>—</td></tr>`).join('')||'<tr><td colspan="19">Nenhum registro encontrado.</td></tr>';
+  document.getElementById('pagControleCards').innerHTML=[['Total pago',d.totais?.total_pago],['Contratos',d.totais?.contratos],['Documentos sem impacto',d.totais?.documentos_sem_impacto],['Exercício',d.ano]].map(([l,v])=>`<div class="card metric-card"><span>${l}</span><strong>${l==='Total pago'?moeda(v):String(v??'—')}</strong></div>`).join('');
+  status.textContent=`${rows.length} contratos exibidos · exercício ${d.ano}. ${d.observacao||''}`;
+ }catch(e){status.textContent='Erro ao carregar controle: '+e.message}
+}
+</script><script>
 (()=>{const $=id=>document.getElementById(id),campus=()=>new URLSearchParams(location.search).get('campus')||'natal-zona-norte',esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),fmt=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),data=v=>v?new Date(v+'T12:00:00').toLocaleDateString('pt-BR'):'—';let pagamentos=[],faturas=[],selecionado=null;
 async function carregar(){ $('pag-status-msg').textContent='Consultando documentos...';try{const p=new URLSearchParams({campus:campus()});[['fornecedor','pag-fornecedor'],['documento','pag-documento'],['data_inicio','pag-inicio'],['data_fim','pag-fim'],['valor_min','pag-min'],['valor_max','pag-max']].forEach(([k,id])=>{if($(id).value.trim())p.set(k,$(id).value.trim())});const r=await fetch('/api/pagamentos-documentos?'+p),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao consultar');pagamentos=d.pagamentos||[];faturas=d.faturas||[];render();}catch(e){$('pag-status-msg').textContent='Erro: '+e.message}}
 function semFornecedor(x){const n=String(x.fornecedor||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();return !n||n==='SEM INFORMACAO'||n==='SEM INFORMAÇÃO'||n==='NAO INFORMADO'||n==='NÃO INFORMADO'}

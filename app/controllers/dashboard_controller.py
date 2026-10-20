@@ -953,6 +953,31 @@ def api_pagamentos_contratos():
         for p in g["pagamentos"]:
             p["contrato"] = codigo_contrato
             cg["pagamentos"].append(p)
+    # Inclui todos os contratos gerenciais cadastrados, mesmo sem pagamentos no exercício.
+    # Assim, contratos como ALMOXARIFADO aparecem com valores zerados quando não há movimentação.
+    contratos_configurados = ContratoGerencial.query.filter_by(
+        ug=str(c["ug"]), gestao=str(c["gestao"])
+    ).all()
+    for contrato_cfg in contratos_configurados:
+        codigo = str(contrato_cfg.codigo or "").strip()
+        if not codigo:
+            continue
+        if codigo not in contratos_agrupados:
+            contratos_agrupados[codigo] = {
+                "id": codigo, "contrato": codigo, "fornecedor": "",
+                "codigo_fornecedor": "", "fornecedores": {},
+                "meses": {str(m): 0.0 for m in range(1, 13)},
+                "total_pago": 0.0, "total_ano": 0.0, "total_rp": 0.0,
+                "pagamentos": []
+            }
+        linha_cfg = contratos_agrupados[codigo]
+        for vinculo in VinculoFornecedorContrato.query.filter_by(
+            ug=str(c["ug"]), gestao=str(c["gestao"]), contrato_id=contrato_cfg.id
+        ).all():
+            nome_vinculado = str(vinculo.fornecedor_nome or vinculo.fornecedor_codigo or "").strip()
+            if nome_vinculado:
+                linha_cfg["fornecedores"][str(vinculo.fornecedor_codigo)] = nome_vinculado
+
     linhas = sorted(contratos_agrupados.values(), key=lambda x: x["contrato"].casefold())
     for g in linhas:
         g["fornecedores_lista"] = sorted(set(g["fornecedores"].values()), key=str.casefold)
@@ -1587,10 +1612,7 @@ def pagamentos_disponiveis_fatura(fatura_id):
     # depósitos em garantia podem ser registrados posteriormente.
     limite = date(reg.ano, reg.mes, 1)
     data_inicial_siafi = reg.data_pagamento_siafi
-    # Com data SIAFI, usar a data como início e buscar por 30 dias corridos.
-    # Sem data SIAFI, usar o primeiro dia da competência e limitar a 90 dias.
     data_final_siafi = data_inicial_siafi + timedelta(days=30) if data_inicial_siafi else None
-    data_final_competencia = limite + timedelta(days=90) if not data_inicial_siafi else None
     todos = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()
     alocados = {str(cod) for f in todos for cod in (f.pagamentos or [])}
     ja_desta = {str(cod) for cod in (reg.pagamentos or [])}
@@ -1606,8 +1628,7 @@ def pagamentos_disponiveis_fatura(fatura_id):
         q = q.filter(Documento.data_emissao >= data_inicial_siafi,
                      Documento.data_emissao <= data_final_siafi)
     else:
-        q = q.filter(Documento.data_emissao >= limite,
-                     Documento.data_emissao <= data_final_competencia)
+        q = q.filter(Documento.data_emissao >= limite)
     fornecedor = (reg.fornecedor or "").strip()
     # O fornecedor da fatura pode ser uma sigla/apelido (ex.: CAERN), enquanto o
     # documento SIAFI usa a razão social. Acrescenta os fornecedores associados ao
@@ -1621,7 +1642,7 @@ def pagamentos_disponiveis_fatura(fatura_id):
             for v in vinculos_cfg:
                 if v.fornecedor_nome and v.fornecedor_nome not in nomes_aceitos: nomes_aceitos.append(v.fornecedor_nome)
                 if v.fornecedor_codigo: codigos_aceitos.append(str(v.fornecedor_codigo))
-    docs = q.order_by(Documento.data_emissao.asc(), Documento.numero_documento.asc(), Documento.codigo.asc()).all()
+    docs = q.order_by(Documento.data_emissao.asc()).all()
     disponiveis = []
     for pag in docs:
         # Sem fornecedor definido não listar tudo: exige identificação por nome ou código.
@@ -1655,7 +1676,7 @@ def pagamentos_disponiveis_fatura(fatura_id):
             continue
         disponiveis.append({"codigo": codigo, "documento": str(pag.numero_documento or pag.codigo),
             "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
-            "fornecedor": pag.favorecido_nome or "", "codigo_fornecedor": str(pag.favorecido or ""), "descricao": pag.descricao or "",
+            "fornecedor": pag.favorecido_nome or "", "descricao": pag.descricao or "",
             "tipo_documento": ("DR — fornecedor SEM INFORMACAO" if eh_dr_sem_info else
                                ("Documento — fornecedor SEM INFORMACAO" if eh_sem_info else "OB/Ordem de pagamento")),
             "valor_exercicio": vp, "valor_rp": vrp, "total": total, "ja_vinculado_a_esta_fatura": codigo in ja_desta})
@@ -1664,8 +1685,7 @@ def pagamentos_disponiveis_fatura(fatura_id):
         "saldo_disponivel": max(0.0, money(reg.valor) - total_ja_alocado),
         "pagamentos_ja_alocados": sorted(ja_desta), "pagamentos": disponiveis,
         "data_pagamento_siafi": reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",
-        "data_final_busca": (data_final_siafi if data_inicial_siafi else data_final_competencia).isoformat(),
-        "observacao": (f"Documentos de todos os favorecidos entre {data_inicial_siafi:%d/%m/%Y} e {data_final_siafi:%d/%m/%Y} (data inicial + 30 dias), ainda não vinculados a outra fatura." if data_inicial_siafi else f"Documentos a partir de {limite:%d/%m/%Y} até {data_final_competencia:%d/%m/%Y} (90 dias desde o início da competência), ainda não vinculados a outra fatura.")})
+        "observacao": (f"Documentos de todos os favorecidos entre {data_inicial_siafi:%d/%m/%Y} e {data_final_siafi:%d/%m/%Y} (data inicial + 30 dias), ainda não vinculados a outra fatura." if data_inicial_siafi else "Documentos a partir do mês da fatura (inclusive), do fornecedor informado ou sem informação de fornecedor, e não vinculados a outra fatura.")})
 
 
 @dashboard_bp.post("/api/faturas/<int:fatura_id>/alocar-pagamento")
