@@ -264,6 +264,24 @@ def periodo_query(ano=2026):
         return ini,fim
     except ValueError:
         raise ValueError("Período inválido. Use DD/MM/AAAA.")
+def impactos_por_documentos(documentos, fase):
+    """Carrega impactos em lote para evitar uma consulta SQL por documento."""
+    codigos = [str(d.codigo) for d in documentos if getattr(d, "codigo", None) is not None]
+    if not codigos:
+        return {}
+    resultado = {}
+    # Divide em lotes para respeitar limites de parâmetros de bancos SQL.
+    for inicio in range(0, len(codigos), 500):
+        lote = codigos[inicio:inicio + 500]
+        itens = EmpenhoImpactado.query.filter(
+            EmpenhoImpactado.fase == fase,
+            EmpenhoImpactado.codigo_documento.in_(lote),
+        ).all()
+        for item in itens:
+            resultado.setdefault(str(item.codigo_documento), []).append(item)
+    return resultado
+
+
 def impactos_por_empenho(ug, fase, ano, campo=None):
     """Agrupa impactos por NE usando o código resumido retornado pela API."""
     if campo is None:
@@ -891,8 +909,9 @@ def api_pagamentos_contratos():
     total_mes = {str(m): 0.0 for m in range(1, 13)}
     total_ano = 0.0
     sem_impacto = 0
+    impactos_docs = impactos_por_documentos(docs, FASE_PAGAMENTO)
     for doc in docs:
-        impactos = EmpenhoImpactado.query.filter_by(codigo_documento=doc.codigo, fase=FASE_PAGAMENTO).all()
+        impactos = impactos_docs.get(str(doc.codigo), [])
         if not impactos:
             sem_impacto += 1
             continue
@@ -1111,10 +1130,9 @@ def fornecedores_pagamentos():
     ).all()
 
     meses_com_dado = set()
+    impactos_pagamentos = impactos_por_documentos(pagamentos, FASE_PAGAMENTO)
     for doc in pagamentos:
-        impactos = EmpenhoImpactado.query.filter_by(
-            codigo_documento=doc.codigo, fase=FASE_PAGAMENTO
-        ).all()
+        impactos = impactos_pagamentos.get(str(doc.codigo), [])
         for imp in impactos:
             if money(imp.valor_pago) > 0:
                 meses_com_dado.add(doc.data_emissao.month)
@@ -1151,10 +1169,9 @@ def fornecedores_pagamentos():
         Documento.data_emissao >= date(ano_anterior, 1, 1),
         Documento.data_emissao <= date(ano_anterior, 12, 31),
     ).all()
+    impactos_pagamentos_ant = impactos_por_documentos(pagamentos_ant, FASE_PAGAMENTO)
     for doc in pagamentos_ant:
-        impactos = EmpenhoImpactado.query.filter_by(
-            codigo_documento=doc.codigo, fase=FASE_PAGAMENTO
-        ).all()
+        impactos = impactos_pagamentos_ant.get(str(doc.codigo), [])
         for imp in impactos:
             emp = ant_codigo.get(str(imp.empenho_codigo)) or ant_numero.get(str(imp.empenho_codigo))
             if not emp:
@@ -1172,9 +1189,7 @@ def fornecedores_pagamentos():
         if not doc.data_emissao:
             continue
         mes_key = f"{ano}-{doc.data_emissao.month:02d}"
-        impactos = EmpenhoImpactado.query.filter_by(
-            codigo_documento=doc.codigo, fase=FASE_PAGAMENTO
-        ).all()
+        impactos = impactos_pagamentos.get(str(doc.codigo), [])
         for imp in impactos:
             pago = money(imp.valor_pago)
             rp_pago = money(imp.valor_rp_pago)
@@ -2046,6 +2061,12 @@ def api_rp():
             "A classificação de RP vem de Empenhos Impactados."
         ),
     })
+
+@dashboard_bp.get("/empenhos")
+def pagina_empenhos():
+    """Página de consulta de empenhos e saldos."""
+    return render_template("dashboard/empenhos_consulta.html", unidades=UNIDADES, ano_atual=date.today().year)
+
 
 @dashboard_bp.get("/api/empenhos")
 def empenhos():

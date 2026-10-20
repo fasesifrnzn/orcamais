@@ -216,3 +216,7 @@
 ## 0.5.90
 - Corrige o quadro de pagamentos para exibir todos os contratos gerenciais cadastrados, mesmo sem pagamentos no exercício, com valores zerados.
 - Exibe os fornecedores vinculados ao contrato cadastrado quando disponíveis.
+## 0.5.91
+- Corrige a rota da página `/empenhos`, que estava ausente apesar de existir a API e o template.
+- Reduz consultas SQL repetidas no carregamento de pagamentos e no painel de fornecedores, carregando impactos financeiros em lote.
+- Mantém os cálculos e vínculos existentes; requer validação funcional no ambiente com banco real.
