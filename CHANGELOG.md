@@ -230,3 +230,11 @@
 - Otimiza a listagem de pagamentos carregando impactos em lote, eliminando consulta SQL por documento.
 - Remove chamada paralela redundante à API de fornecedores no quadro de pagamentos.
 - Exibe tempo de resposta da consulta do quadro de pagamentos para apoiar a medição de desempenho.
+
+## 0.5.94
+- Removido o quadro de controle de empenhos e saldos; a página apresenta somente filtros e lista de empenhos.
+- Adicionada ordenação clicando nos cabeçalhos das colunas.
+- Número do empenho abre histórico de emissão, reforços, anulações e uso por liquidações/pagamentos.
+
+## 0.5.95
+- Tornar clicável o número de cada pagamento na listagem para abrir modal com os detalhes disponíveis, incluindo descrição completa, fornecedor, valores, classificação orçamentária, impactos por empenho e faturas vinculadas.

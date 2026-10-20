@@ -1386,7 +1386,16 @@ def api_pagamentos_documentos():
             "codigo_fornecedor": doc.favorecido or "", "descricao": doc.descricao or "", "valor": round(total, 2),
             "valor_exercicio": round(valor_exercicio, 2), "valor_rp": round(valor_rp, 2),
             "tipo": "DR" if str(doc.numero_documento or doc.codigo).upper().startswith("DR") else "OB/Outro",
-            "vinculado": bool(vinculadas), "faturas": [{"id": f.id, "contrato": f.contrato or "(sem contrato)", "mes": f"{f.mes:02d}/{f.ano}", "fornecedor": f.fornecedor or "", "processo": f.processo or "", "valor": money(f.valor)} for f in vinculadas]} )
+            "vinculado": bool(vinculadas), "contrato": doc.contrato or "", "processo": doc.processo or "",
+            "origem_pagamento": doc.origem_pagamento or "", "grupo_despesa": doc.grupo_despesa or "",
+            "elemento_despesa": doc.elemento_despesa or "", "modalidade_aplicacao": doc.modalidade_aplicacao or "",
+            "plano_orcamentario": doc.plano_orcamentario or "", "acao": doc.acao or "",
+            "funcao": doc.funcao or "", "subfuncao": doc.subfuncao or "",
+            "tipo_despesa": doc.tipo_despesa or "", "natureza_despesa": doc.natureza_despesa or "",
+            "categoria_gerencial": doc.categoria_gerencial or "", "valor_documento": money(doc.valor),
+            "impactos": [{"empenho": str(i.empenho_codigo or ""), "valor": money(i.valor),
+                "liquidado": money(i.valor_liquidado), "pago": money(i.valor_pago), "rp_pago": money(i.valor_rp_pago)} for i in imps],
+            "faturas": [{"id": f.id, "contrato": f.contrato or "(sem contrato)", "mes": f"{f.mes:02d}/{f.ano}", "fornecedor": f.fornecedor or "", "processo": f.processo or "", "valor": money(f.valor)} for f in vinculadas]} )
     fornecedores_por_contrato = {}
     for vinc in VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all():
         codigo_contrato = str(vinc.contrato.codigo if vinc.contrato else "").strip()
@@ -2109,6 +2118,85 @@ def empenhos():
             "a_liquidar": round(valor - liquidado, 2),
         })
     return jsonify({"empenhos": saida, "total": len(saida), "ano": ano, "campus": c["nome"]})
+
+@dashboard_bp.get("/api/empenhos/historico")
+def historico_empenho():
+    """Retorna o histórico de emissão/reforços/anulações e utilização do empenho."""
+    c = campus_selecionado()
+    codigo = str(request.args.get("codigo", "")).strip()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    if not codigo:
+        return jsonify({"erro": "Informe o código do empenho."}), 400
+
+    # A lista usa codigo interno do documento, número SIAFI ou código exibido.
+    # Procuramos por ambos os identificadores porque a importação pode guardar
+    # o número do empenho em campos distintos conforme a origem do arquivo.
+    doc_emp = Documento.query.filter(
+        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
+        Documento.fase == FASE_EMPENHO,
+        or_(Documento.codigo == codigo, Documento.numero_documento == codigo),
+    ).first()
+    chaves = {codigo}
+    if doc_emp:
+        chaves.update({str(doc_emp.codigo or ""), str(doc_emp.numero_documento or "")})
+    chaves = {x for x in chaves if x}
+    movs = EmpenhoMovimento.query.filter(
+        EmpenhoMovimento.ug == str(c["ug"]),
+        EmpenhoMovimento.gestao == str(c["gestao"]),
+        or_(EmpenhoMovimento.empenho_codigo.in_(chaves), EmpenhoMovimento.numero_documento.in_(chaves)),
+    ).order_by(EmpenhoMovimento.data_operacao, EmpenhoMovimento.id).all()
+
+    eventos = []
+    acumulado = Decimal("0.00")
+    for m in movs:
+        op = str(m.operacao or "Movimentação").upper()
+        valor = Decimal(m.valor or 0)
+        if any(t in op for t in ("ANUL", "CANCEL", "ESTORNO", "REDUCAO", "REDUÇÃO")):
+            acumulado -= abs(valor)
+        elif any(t in op for t in ("INCLUSAO", "INCLUSÃO", "EMISSAO", "EMISSÃO", "REFORCO", "REFORÇO")):
+            acumulado += abs(valor)
+        eventos.append({
+            "data": m.data_operacao.strftime("%d/%m/%Y") if m.data_operacao else "",
+            "operacao": m.operacao or "Movimentação", "documento": m.numero_documento or "",
+            "descricao": "Emissão/reforço/anulação do empenho", "valor": round(float(valor), 2),
+            "acumulado": round(float(acumulado), 2), "ordem": m.data_operacao.isoformat() if m.data_operacao else "",
+        })
+
+    # Liquidações e pagamentos são a utilização do empenho; buscar impactos em
+    # lote e associar seus documentos evita consultas individuais por movimento.
+    impactos = EmpenhoImpactado.query.filter(EmpenhoImpactado.empenho_codigo.in_(chaves)).all()
+    codigos_doc = {str(i.codigo_documento) for i in impactos if i.codigo_documento}
+    if codigos_doc:
+        docs_uso = Documento.query.filter(
+            Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
+            Documento.fase.in_([FASE_LIQUIDACAO, FASE_PAGAMENTO]), Documento.codigo.in_(codigos_doc),
+        ).order_by(Documento.data_emissao, Documento.codigo).all()
+        imps_por_doc = {}
+        for imp in impactos:
+            imps_por_doc.setdefault(str(imp.codigo_documento), []).append(imp)
+        for d in docs_uso:
+            relacionados = imps_por_doc.get(str(d.codigo), [])
+            if d.fase == FASE_LIQUIDACAO:
+                valor = sum((Decimal(i.valor_liquidado or 0) for i in relacionados), Decimal("0.00"))
+                operacao = "Uso — liquidação"
+            else:
+                valor = sum((Decimal(i.valor_pago or 0) + Decimal(i.valor_rp_pago or 0) for i in relacionados), Decimal("0.00"))
+                operacao = "Uso — pagamento"
+            eventos.append({
+                "data": d.data_emissao.strftime("%d/%m/%Y") if d.data_emissao else "",
+                "operacao": operacao, "documento": d.numero_documento or d.codigo or "",
+                "descricao": d.descricao or d.favorecido_nome or d.favorecido or "Documento de execução",
+                "valor": round(float(valor), 2), "acumulado": round(float(acumulado), 2),
+                "ordem": d.data_emissao.isoformat() if d.data_emissao else "",
+            })
+    eventos.sort(key=lambda x: (x.get("ordem", ""), x.get("documento", "")))
+    return jsonify({
+        "codigo": codigo,
+        "fornecedor": ((doc_emp.favorecido_nome if doc_emp else "") or (doc_emp.favorecido if doc_emp else "") or ""),
+        "valor_atual": round(float(doc_emp.valor or 0), 2) if doc_emp else round(float(acumulado), 2),
+        "movimentos": [{k: v for k, v in ev.items() if k != "ordem"} for ev in eventos],
+    })
 
 @dashboard_bp.get("/api/orcamento")
 def api_orcamento():
