@@ -1369,8 +1369,10 @@ def api_pagamentos_documentos():
     min_valor = request.args.get("valor_min", type=float)
     max_valor = request.args.get("valor_max", type=float)
     linhas = []
+    # Carrega todos os impactos em lote; evita uma consulta SQL por documento de pagamento.
+    impactos_regs = impactos_por_documentos(regs, FASE_PAGAMENTO)
     for doc in regs:
-        imps = EmpenhoImpactado.query.filter_by(codigo_documento=doc.codigo, fase=FASE_PAGAMENTO).all()
+        imps = impactos_regs.get(str(doc.codigo), [])
         valor_exercicio = sum(money(i.valor_pago) for i in imps)
         valor_rp = sum(money(i.valor_rp_pago) for i in imps)
         total = valor_exercicio + valor_rp
@@ -2070,14 +2072,43 @@ def pagina_empenhos():
 
 @dashboard_bp.get("/api/empenhos")
 def empenhos():
-    c=campus_selecionado();ano=int(request.args.get("ano",2026))
-    if not c:return jsonify({"erro":"Campus inválido."}),400
-    emp=Documento.query.filter(Documento.ug==str(c["ug"]),Documento.fase==1,Documento.data_emissao>=date(ano,1,1),Documento.data_emissao<=date(ano,12,31)).all();liq=impactos_por_empenho(c["ug"],2,ano);pag=impactos_por_empenho(c["ug"],3,ano);grupos={}
-    for d in emp:
-        key=(d.favorecido or "",d.contrato or "Sem contrato informado");g=grupos.setdefault(key,{"fornecedor":d.favorecido_nome or d.favorecido or "Não informado","codigo_fornecedor":d.favorecido or "","tipo_fornecedor":d.tipo_fornecedor or "Não informado","contrato":d.contrato or "Sem contrato informado","empenhado":0,"liquidado":0,"pago":0,"empenhos":[]});e=money(d.valor);chaves={str(d.codigo),str(d.numero_documento or "")};l=sum(liq.get(k,0) for k in chaves);p=sum(pag.get(k,0) for k in chaves);g["empenhado"]+=e;g["liquidado"]+=l;g["pago"]+=p;g["empenhos"].append({"documento":codigo_empenho_exibicao(d.codigo),"data":d.data_emissao.strftime("%d/%m/%Y") if d.data_emissao else "","valor":e,"liquidado":l,"pago":p,"saldo":e-p,"a_liquidar":e-l,"natureza":d.natureza_despesa or d.elemento_despesa or "Não informado"})
-    out=list(grupos.values())
-    for g in out:g["saldo"]=g["empenhado"]-g["pago"];g["a_liquidar"]=g["empenhado"]-g["liquidado"]
-    return jsonify(sorted(out,key=lambda x:x["empenhado"],reverse=True))
+    """Consulta individual de empenhos, com impactos financeiros carregados em lote."""
+    c = campus_selecionado()
+    try:
+        ano = int(request.args.get("ano", date.today().year))
+    except (TypeError, ValueError):
+        return jsonify({"erro": "Ano inválido."}), 400
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    inicio, fim = date(ano, 1, 1), date(ano, 12, 31)
+    empenhos_docs = Documento.query.filter(
+        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
+        Documento.fase == FASE_EMPENHO,
+        Documento.data_emissao >= inicio, Documento.data_emissao <= fim,
+    ).order_by(Documento.data_emissao.desc(), Documento.numero_documento.desc()).all()
+    liq = impactos_por_empenho(c["ug"], FASE_LIQUIDACAO, ano)
+    pag = impactos_por_empenho(c["ug"], FASE_PAGAMENTO, ano)
+    saida = []
+    for d in empenhos_docs:
+        chaves = {str(d.codigo), str(d.numero_documento or "")}
+        liquidado = sum(liq.get(k, 0) for k in chaves)
+        pago = sum(pag.get(k, 0) for k in chaves)
+        valor = money(d.valor)
+        saida.append({
+            "empenho": codigo_empenho_exibicao(d.codigo or d.numero_documento),
+            "numero": str(d.numero_documento or d.codigo or ""),
+            "codigo": str(d.codigo or ""),
+            "data": d.data_emissao.strftime("%d/%m/%Y") if d.data_emissao else "",
+            "fornecedor": d.favorecido_nome or d.favorecido or "Não informado",
+            "codigo_fornecedor": d.favorecido or "",
+            "tipo_fornecedor": d.tipo_fornecedor or "Não informado",
+            "contrato": d.contrato or "Sem contrato informado",
+            "natureza": d.natureza_despesa or d.elemento_despesa or "Não informado",
+            "empenhado": round(valor, 2), "liquidado": round(liquidado, 2),
+            "pago": round(pago, 2), "saldo": round(valor - pago, 2),
+            "a_liquidar": round(valor - liquidado, 2),
+        })
+    return jsonify({"empenhos": saida, "total": len(saida), "ano": ano, "campus": c["nome"]})
 
 @dashboard_bp.get("/api/orcamento")
 def api_orcamento():

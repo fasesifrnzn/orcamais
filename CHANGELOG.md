@@ -220,3 +220,13 @@
 - Corrige a rota da página `/empenhos`, que estava ausente apesar de existir a API e o template.
 - Reduz consultas SQL repetidas no carregamento de pagamentos e no painel de fornecedores, carregando impactos financeiros em lote.
 - Mantém os cálculos e vínculos existentes; requer validação funcional no ambiente com banco real.
+
+## 0.5.92
+- Restaura links clicáveis na tabela de controle de pagamentos: contrato, fornecedores, valores mensais e total pago abrem o detalhamento dos documentos associados.
+- Permite consultar documentos por competência, inclusive competências zeradas para investigar ausência de impactos.
+
+## 0.5.93
+- Corrige consulta de empenhos para retornar registros individuais com número, data, fornecedor, natureza e valores financeiros.
+- Otimiza a listagem de pagamentos carregando impactos em lote, eliminando consulta SQL por documento.
+- Remove chamada paralela redundante à API de fornecedores no quadro de pagamentos.
+- Exibe tempo de resposta da consulta do quadro de pagamentos para apoiar a medição de desempenho.
