@@ -247,3 +247,4 @@
 ## 0.5.97
 - Corrige a rotina diária para reprocessar uma janela móvel de até 45 dias (configurável por AUTO_SYNC_LOOKBACK_DAYS), evitando que marcadores com zero documentos impeçam novas tentativas de importação.
 - Limita a janela à data oficial publicada pelo Portal e à data corrente.
+\n## 0.5.98\n- A importação normal passa a executar também a importação de documentos individuais via API após atualizar o consolidado mensal de Dados Abertos.\n- O histórico da execução passa a distinguir os resultados do consolidado e dos documentos; zero documentos gera aviso explícito.\n
