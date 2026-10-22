@@ -768,11 +768,13 @@ def api_execucao_orcamento_empenhos():
             item["data"] = mov.data_operacao
 
     empenhos = []
+    codigos_incluidos = set()
     for codigo, item in consolidados.items():
         valor = item["valor"].quantize(Decimal("0.01"))
         if abs(valor) < Decimal("0.005"):
             continue
         d = item["emp"]
+        codigos_incluidos.add(str(d.codigo))
         empenhos.append({
             "empenho": codigo_empenho_exibicao(codigo),
             "data": item["data"].strftime("%d/%m/%Y") if item["data"] else "",
@@ -782,6 +784,30 @@ def api_execucao_orcamento_empenhos():
             "valor": valor,
             "valor_atual": money(d.valor),
             "divergencia": item["divergencia"],
+            "origem_valor": "movimentos do exercício",
+        })
+
+    # Complementa a listagem com empenhos emitidos no exercício que não têm
+    # movimento correspondente importado/relacionado. Sem esse fallback, a
+    # janela mostra apenas NEs com EmpenhoMovimento e omite empenhos válidos.
+    # O valor do documento é mostrado como valor vigente; não é somado ao
+    # total de fluxo oficial para evitar misturar estoque e execução anual.
+    for d in docs:
+        codigo = str(d.codigo or "")
+        if codigo in codigos_incluidos:
+            continue
+        if not d.data_emissao or not (inicio <= d.data_emissao <= fim):
+            continue
+        empenhos.append({
+            "empenho": codigo_empenho_exibicao(str(d.numero_documento or d.codigo)),
+            "data": d.data_emissao.strftime("%d/%m/%Y"),
+            "fornecedor": d.favorecido_nome or d.favorecido or "Não informado",
+            "contrato": d.contrato or "",
+            "natureza": d.natureza_despesa or d.elemento_despesa or "Não informado",
+            "valor": money(d.valor or 0),
+            "valor_atual": money(d.valor or 0),
+            "divergencia": True,
+            "origem_valor": "documento de empenho; movimento não localizado",
         })
 
     empenhos.sort(key=lambda x: (x["data"], x["empenho"]))
@@ -803,6 +829,8 @@ def api_execucao_orcamento_empenhos():
         "diferenca_portal": diferenca,
         "reconciliado": abs(diferenca) <= Decimal("0.01"),
         "conceito": "fluxo de execução no exercício",
+        "observacao_detalhamento": "A lista inclui empenhos com movimento do exercício e complementa com documentos emitidos no exercício sem movimento localizado. Para estes últimos, valor é o valor vigente do documento, não fluxo anual.",
+        "quantidade_empenhos": len(empenhos),
     })
 
 
@@ -2122,6 +2150,7 @@ def empenhos():
             "codigo_fornecedor": d.favorecido or "",
             "tipo_fornecedor": d.tipo_fornecedor or "Não informado",
             "contrato": d.contrato or "Sem contrato informado",
+            "acao": str(d.acao or "Não informado").strip() or "Não informado",
             "natureza": d.natureza_despesa or d.elemento_despesa or "Não informado",
             "empenhado": round(valor, 2), "liquidado": round(liquidado, 2),
             "pago": round(pago, 2), "saldo": round(valor - pago, 2),
