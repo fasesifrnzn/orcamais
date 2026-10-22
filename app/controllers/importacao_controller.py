@@ -60,11 +60,56 @@ def _executar_job(app, job_id, campus, di, df, forcar, fase_somente=None):
             job = JOBS[job_id]
             service = ExecucaoService(campus["ug"], campus["gestao"])
             try:
-                resultado = service.importar_portal_aberto(
+                resultado_portal = service.importar_portal_aberto(
                     di, df, forcar=forcar,
                     progress_callback=lambda **p: _atualizar_job(job_id, **p)
                 )
-                _atualizar_job(job_id, status="concluida", progresso=100, mensagem="Importação concluída", resultado=resultado)
+                # Os Dados Abertos alimentam o consolidado mensal e o histórico
+                # dos NEs, mas não substituem os documentos individuais que
+                # abastecem a consulta de pagamentos/liquidações/empenhos.
+                _atualizar_job(
+                    job_id, progresso=50,
+                    mensagem="Consolidado atualizado; importando documentos individuais pela API oficial...",
+                    fase="API"
+                )
+                resultado_api = service.importar_incremental(
+                    di, df, forcar=forcar,
+                    progress_callback=lambda **p: _atualizar_job(
+                        job_id,
+                        progresso=50 + int((p.get("progresso", 0) or 0) * 0.5),
+                        mensagem=p.get("mensagem", "Importando documentos pela API..."),
+                        fase=p.get("fase", "API"),
+                        documentos=p.get("documentos", 0),
+                        impactos=p.get("impactos", 0)
+                    ),
+                    fase_somente=fase_somente
+                )
+                fases_api = {k:v for k,v in resultado_api.items() if k in ("1","2","3") and isinstance(v,dict)}
+                total_docs_api = sum(int(v.get("documentos",0) or 0) for v in fases_api.values())
+                total_impactos_api = sum(int(v.get("impactos",0) or 0) for v in fases_api.values())
+                resultado = {
+                    "fonte_consolidado": resultado_portal,
+                    "fonte_documentos": resultado_api,
+                    "documentos": total_docs_api,
+                    "impactos": total_impactos_api,
+                }
+                if total_docs_api == 0:
+                    resultado["aviso"] = (
+                        "Consolidado atualizado, mas a API não persistiu documentos individuais. "
+                        "Consulte fonte_documentos/conferencia_portal e o diagnóstico da API."
+                    )
+                    _atualizar_job(
+                        job_id, status="concluida_com_alerta", progresso=100,
+                        mensagem="Consolidado atualizado; API retornou zero documentos. Verifique o diagnóstico.",
+                        documentos=0, impactos=0, resultado=resultado
+                    )
+                else:
+                    _atualizar_job(
+                        job_id, status="concluida", progresso=100,
+                        mensagem="Consolidado e documentos individuais importados",
+                        documentos=total_docs_api, impactos=total_impactos_api,
+                        resultado=resultado
+                    )
             except Exception as exc_portal:
                 # O host de Dados Abertos do Portal pode bloquear o download
                 # automatizado com 403/405 ou resetar a conexão (WinError 10054).

@@ -523,6 +523,8 @@ class ExecucaoService:
             db.session.query(EmpenhoMovimento).filter(
                 EmpenhoMovimento.ug == ug,
                 EmpenhoMovimento.gestao == gestao,
+                EmpenhoMovimento.data_operacao >= inicio,
+                EmpenhoMovimento.data_operacao <= fim,
             ).delete(synchronize_session=False)
             # Limpa apenas NEs futuros que versões anteriores possam ter gravado
             # fora do intervalo solicitado. Competências anteriores permanecem.
