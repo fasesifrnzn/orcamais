@@ -5,7 +5,7 @@ from datetime import date, datetime
 from types import SimpleNamespace
 import calendar
 import re
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, jsonify, render_template, request, current_app
 from sqlalchemy import func, or_
 from app import db
 from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, ContratoGerencial, VinculoFornecedorContrato, FaturaCadastro
@@ -473,9 +473,19 @@ def fonte_atualizacao():
     if ultima_importacao and ultima_importacao.atualizado_em:
         consultado = ultima_importacao.atualizado_em.strftime("%d/%m/%Y %H:%M")
 
+    # A data de atualização é extraída do HTML oficial, não inferida da competência importada.
+    from app.services.portal_data_atualizacao_service import ler_status_portal, consultar_data_portal
+    portal_status = ler_status_portal()
+    if not portal_status or os.getenv("PORTAL_DATA_ATUALIZACAO_REFRESH_ON_VIEW", "0").lower() in ("1", "true", "sim", "yes"):
+        try:
+            portal_status = consultar_data_portal(ug=ug)
+        except Exception as exc:
+            current_app.logger.warning("Não foi possível consultar data de atualização do Portal: %s", exc)
     return jsonify({
         "fonte": "Portal da Transparência do Governo Federal",
-        "dados_atualizados_ate": dados_ate,
+        "dados_atualizados_ate": portal_status.get("data_atualizacao_portal_br", dados_ate),
+        "data_atualizacao_portal": portal_status.get("data_atualizacao_portal_br", "não consultada"),
+        "consultado_em": portal_status.get("consultado_em", consultado),
         "consultado_em": consultado,
         "status": "ok" if ultima_importacao else "sem_importacao",
         "origem": "Dados Abertos / execução da despesa",

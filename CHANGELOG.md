@@ -238,3 +238,12 @@
 
 ## 0.5.95
 - Tornar clicável o número de cada pagamento na listagem para abrir modal com os detalhes disponíveis, incluindo descrição completa, fornecedor, valores, classificação orçamentária, impactos por empenho e faturas vinculadas.
+
+## 0.5.96
+- Extrair do HTML do Portal da Transparência a etiqueta “Dados atualizados até” e persistir a data e o horário da consulta.
+- Exibir a data oficial de atualização na página inicial.
+- Executar a rotina incremental diariamente às 07:00 (fuso configurado), avançando a importação a partir do último dia importado e respeitando a data publicada pelo Portal e a data atual.
+
+## 0.5.97
+- Corrige a rotina diária para reprocessar uma janela móvel de até 45 dias (configurável por AUTO_SYNC_LOOKBACK_DAYS), evitando que marcadores com zero documentos impeçam novas tentativas de importação.
+- Limita a janela à data oficial publicada pelo Portal e à data corrente.
