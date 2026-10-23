@@ -261,3 +261,6 @@
 ## 0.5.107
 - Corrige a API da página Execução para calcular empenhado, liquidado e pago pela soma dos documentos únicos importados por fase, em vez do fechamento ExecucaoPortalMensal.
 - Mantém os valores de orçamento ajustados pelas transferências internas e centralizações para a Reitoria.
+
+## 0.5.108
+- Corrige falha de inicialização: restaura app/services/execucao_service.py, que havia sido sobrescrito indevidamente pelo conteúdo do controller e causava importação circular de ExecucaoService.
