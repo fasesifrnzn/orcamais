@@ -794,6 +794,95 @@ def api_execucao_orcamento():
         "documentos_liquidacao":len(identidades[FASE_LIQUIDACAO]),
         "documentos_pagamento":len(identidades[FASE_PAGAMENTO])}})
 
+@dashboard_bp.get("/api/execucao-orcamento/documentos")
+def api_execucao_orcamento_documentos():
+    """Lista os documentos que compõem o indicador selecionado na execução."""
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    try:
+        ano = int(request.args.get("ano", 2026))
+    except (TypeError, ValueError):
+        return jsonify({"erro": "Ano inválido."}), 400
+    fase_txt = (request.args.get("fase") or "").strip().lower()
+    fases = {"empenhado": FASE_EMPENHO, "liquidado": FASE_LIQUIDACAO, "pago": FASE_PAGAMENTO}
+    if fase_txt not in fases:
+        return jsonify({"erro": "Fase inválida."}), 400
+    fase = fases[fase_txt]
+    categoria = (request.args.get("categoria") or "").strip()
+    inicio, fim = date(ano, 1, 1), date(ano, 12, 31)
+    docs = Documento.query.filter(
+        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
+        Documento.fase == fase, Documento.data_emissao >= inicio,
+        Documento.data_emissao <= fim,
+    ).order_by(Documento.data_emissao.desc(), Documento.numero_documento.desc()).all()
+
+    docs_empenho = Documento.query.filter_by(
+        ug=str(c["ug"]), gestao=str(c["gestao"]), fase=FASE_EMPENHO
+    ).all()
+    emp_map = {}
+    for emp in docs_empenho:
+        if emp.codigo: emp_map[str(emp.codigo)] = emp
+        if emp.numero_documento: emp_map[str(emp.numero_documento)] = emp
+
+    impactos = EmpenhoImpactado.query.join(
+        Documento,
+        (Documento.codigo == EmpenhoImpactado.codigo_documento) &
+        (Documento.fase == EmpenhoImpactado.fase)
+    ).filter(
+        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
+        Documento.fase == fase, Documento.data_emissao >= inicio,
+        Documento.data_emissao <= fim,
+    ).all()
+    impactos_por_doc = {}
+    impactos_vistos = set()
+    for imp in impactos:
+        unique = str(imp.chave or imp.id)
+        if unique in impactos_vistos:
+            continue
+        impactos_vistos.add(unique)
+        impactos_por_doc.setdefault(str(imp.codigo_documento), []).append(imp)
+
+    linhas = []
+    vistos = set()
+    total = Decimal("0")
+    for doc in docs:
+        identidade = str(doc.codigo or doc.numero_documento or "").strip()
+        if not identidade or identidade in vistos:
+            continue
+        vistos.add(identidade)
+        imps = impactos_por_doc.get(str(doc.codigo), [])
+        acoes = {str(emp_map.get(str(imp.empenho_codigo)).acao or "").strip()
+                 for imp in imps if emp_map.get(str(imp.empenho_codigo)) and str(emp_map.get(str(imp.empenho_codigo)).acao or "").strip()}
+        acao_doc = str(doc.acao or "").strip()
+        acao = acao_doc or (next(iter(acoes)) if len(acoes) == 1 else "Não informado")
+        if categoria and acao != categoria:
+            continue
+        valor_documento = Decimal(str(doc.valor or 0))
+        if fase == FASE_LIQUIDACAO:
+            valor_itens = sum((Decimal(str(imp.valor_liquidado or 0)) for imp in imps), Decimal("0"))
+            valor = valor_itens if valor_itens > 0 else valor_documento
+        else:
+            valor = valor_documento
+        total += valor
+        linhas.append({
+            "codigo": str(doc.codigo or ""),
+            "documento": str(doc.numero_documento or doc.codigo or "—"),
+            "data": doc.data_emissao.strftime("%d/%m/%Y") if doc.data_emissao else "—",
+            "fornecedor": str(doc.favorecido_nome or doc.favorecido or "Não informado"),
+            "descricao": str(doc.descricao or ""),
+            "acao": acao,
+            "valor_documento": float(valor_documento),
+            "valor_considerado": float(valor),
+            "fonte_valor": "itens de liquidação da API" if fase == FASE_LIQUIDACAO and valor != valor_documento else "documento importado da API",
+        })
+    return jsonify({
+        "campus": c["nome"], "ano": ano, "fase": fase_txt, "categoria": categoria,
+        "documentos": linhas, "quantidade": len(linhas), "total": float(total),
+        "observacao": "Pago pode superar a liquidação do exercício quando inclui pagamentos de Restos a Pagar de exercícios anteriores."
+    })
+
+
 @dashboard_bp.get("/api/execucao-orcamento/empenhos")
 def api_execucao_orcamento_empenhos():
     """Detalha a ação pelo mesmo conceito do fechamento anual: fluxo de empenho.
