@@ -8,7 +8,7 @@ import re
 from flask import Blueprint, jsonify, render_template, request, current_app
 from sqlalchemy import func, or_
 from app import db
-from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, ContratoGerencial, VinculoFornecedorContrato, FaturaCadastro
+from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, ContratoGerencial, VinculoFornecedorContrato, FaturaCadastro, AlteracaoRubrica
 from app.services.execucao_service import ExecucaoService
 
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -1419,9 +1419,19 @@ def api_pagamentos_documentos():
         if min_valor is not None and total < min_valor: continue
         if max_valor is not None and total > max_valor: continue
         vinculadas = alocacoes.get(str(doc.codigo), [])
+        descricoes_empenhos = []
+        for impacto in imps:
+            emp_ref = emp_map.get(str(impacto.empenho_codigo))
+            if emp_ref:
+                descricao_emp = (emp_ref.descricao or "").strip()
+                identificador_emp = str(emp_ref.numero_documento or emp_ref.codigo or impacto.empenho_codigo)
+                if descricao_emp and not any(x["empenho"] == identificador_emp for x in descricoes_empenhos):
+                    descricoes_empenhos.append({"empenho": identificador_emp, "descricao": descricao_emp})
         linhas.append({"codigo": str(doc.codigo), "documento": str(doc.numero_documento or doc.codigo),
             "data": doc.data_emissao.isoformat() if doc.data_emissao else "", "fornecedor": doc.favorecido_nome or "SEM INFORMACAO",
-            "codigo_fornecedor": doc.favorecido or "", "descricao": doc.descricao or "", "valor": round(total, 2),
+            "codigo_fornecedor": doc.favorecido or "", "descricao": doc.descricao or "",
+            "descricao_empenho": " | ".join(f'{x["empenho"]}: {x["descricao"]}' for x in descricoes_empenhos),
+            "descricoes_empenhos": descricoes_empenhos, "valor": round(total, 2),
             "valor_exercicio": round(valor_exercicio, 2), "valor_rp": round(valor_rp, 2),
             "tipo": "DR" if str(doc.numero_documento or doc.codigo).upper().startswith("DR") else "OB/Outro",
             "vinculado": bool(vinculadas), "contrato": doc.contrato or "", "processo": doc.processo or "",
@@ -2243,8 +2253,15 @@ def api_orcamento():
     if not c:
         return jsonify({"erro": "Campus inválido."}), 400
     rows = Orcamento.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano).all()
-    if not rows:
+    alteracoes = AlteracaoRubrica.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano).all()
+    if not rows and not alteracoes:
         return jsonify(None)
+    valores_ajustados = {str(o.categoria): Decimal(str(o.valor or 0)) for o in rows}
+    for a in alteracoes:
+        valores_ajustados[a.rubrica_origem] = valores_ajustados.get(a.rubrica_origem, Decimal("0")) - Decimal(str(a.valor or 0))
+        if a.tipo != "centralizacao_reitoria":
+            valores_ajustados[a.rubrica_destino] = valores_ajustados.get(a.rubrica_destino, Decimal("0")) + Decimal(str(a.valor or 0))
+    valores_ajustados = {k: max(Decimal("0"), v) for k, v in valores_ajustados.items()}
     try: ini,fim=periodo_query(ano)
     except ValueError as exc:return jsonify({"erro":str(exc)}),400
     r = ExecucaoService(c["ug"], c["gestao"]).resumo(ini,fim)
@@ -2252,12 +2269,57 @@ def api_orcamento():
     base = sum(money(o.valor) for o in rows)
     rp0 = sum(money(o.saldo_rp_inicial) for o in rows if o.saldo_rp_inicial is not None)
     return jsonify({
-        "ano": ano, "dotacao_inicial": base, "dotacao_atualizada": base,
+        "ano": ano, "dotacao_inicial": base, "dotacao_atualizada": sum(valores_ajustados.values(), Decimal("0")),
         "saldo_rp_inicial": rp0, "empenhado": e, "liquidado": l, "pago": p,
         "rp_pago": rp, "saldo_rp": max(0, rp0-rp),
         "percentuais": {"empenhado": e/base*100 if base else 0, "liquidado": l/base*100 if base else 0, "pago": p/base*100 if base else 0},
-        "categorias": [{"categoria": o.categoria, "valor": money(o.valor), "saldo_rp_inicial": money(o.saldo_rp_inicial)} for o in rows]
+        "categorias": [{"categoria": cat, "valor": float(valor), "saldo_rp_inicial": money(next((o.saldo_rp_inicial for o in rows if o.categoria == cat), 0))} for cat, valor in sorted(valores_ajustados.items())],
+        "alteracoes": [{"id": a.id, "origem": a.rubrica_origem, "destino": a.rubrica_destino, "valor": money(a.valor), "tipo": a.tipo, "justificativa": a.justificativa or "", "criado_em": a.criado_em.isoformat() if a.criado_em else ""} for a in sorted(alteracoes, key=lambda x:x.id, reverse=True)]
     })
+
+@dashboard_bp.post("/api/alteracoes-rubrica")
+def api_criar_alteracao_rubrica():
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    dados = request.get_json(silent=True) or {}
+    try:
+        ano = int(dados.get("ano", 2026))
+        origem = str(dados.get("origem") or "").strip()
+        destino = str(dados.get("destino") or "").strip()
+        tipo = str(dados.get("tipo") or "transferencia").strip()
+        raw = str(dados.get("valor") or "").strip()
+        valor = Decimal(raw.replace(".", "").replace(",", ".")) if "," in raw else Decimal(raw)
+        justificativa = str(dados.get("justificativa") or "").strip()
+        if not origem or (tipo != "centralizacao_reitoria" and not destino):
+            raise ValueError("Informe a rubrica de origem e destino.")
+        if origem == destino:
+            raise ValueError("A origem e o destino devem ser diferentes.")
+        if tipo not in ("transferencia", "centralizacao_reitoria"):
+            raise ValueError("Tipo de alteração inválido.")
+        if valor <= 0:
+            raise ValueError("O valor deve ser maior que zero.")
+        saldo_origem = next((Decimal(str(o.valor or 0)) for o in Orcamento.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano, categoria=origem).all()), Decimal("0"))
+        anteriores = AlteracaoRubrica.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano, rubrica_origem=origem).all()
+        saldo_origem -= sum((Decimal(str(a.valor or 0)) for a in anteriores), Decimal("0"))
+        if saldo_origem < valor:
+            raise ValueError(f"Saldo insuficiente na rubrica de origem. Saldo disponível: R$ {saldo_origem:.2f}.")
+        if tipo == "centralizacao_reitoria":
+            destino = "Centralização para Reitoria"
+        else:
+            existe_destino = Orcamento.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano, categoria=destino).first()
+            if not existe_destino:
+                raise ValueError("A rubrica de destino precisa estar cadastrada no orçamento deste campus.")
+        a = AlteracaoRubrica(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano, rubrica_origem=origem, rubrica_destino=destino, valor=valor, tipo=tipo, justificativa=justificativa)
+        db.session.add(a); db.session.commit()
+        return jsonify({"ok": True, "id": a.id})
+    except (ValueError, ArithmeticError) as exc:
+        db.session.rollback()
+        return jsonify({"erro": str(exc)}), 400
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Falha ao registrar alteração de rubrica")
+        return jsonify({"erro": "Não foi possível registrar a alteração."}), 500
 
 @dashboard_bp.get("/api/orcamento-acoes")
 def api_orcamento_acoes():

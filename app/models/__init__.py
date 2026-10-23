@@ -1,3 +1,4 @@
+from app.models.alteracao_rubrica import AlteracaoRubrica
 from app.models.fatura_cadastro import FaturaCadastro
 from app.models.documento import Documento
 from app.models.empenho_impactado import EmpenhoImpactado

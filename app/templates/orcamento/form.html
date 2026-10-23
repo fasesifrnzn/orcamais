@@ -48,8 +48,23 @@
     </table>
   </div>
 </section>
-{% endblock %}
-{% block scripts %}
+
+
+<section class="card" style="margin-top:1rem">
+  <div class="section-head"><div><h2>Alterações de rubrica e centralizações</h2><small>Registre remanejamentos entre rubricas ou centralização de recursos para a Reitoria. O valor será abatido da origem automaticamente.</small></div></div>
+  <form id="formAlteracaoRubrica" class="form-grid">
+    <div class="field"><label>Tipo de alteração</label><select id="altTipo"><option value="transferencia">Transferência entre rubricas</option><option value="centralizacao_reitoria">Centralização para a Reitoria</option></select></div>
+    <div class="field"><label>Ano</label><input id="altAno" type="number" min="2000" max="2100" value="2026" required></div>
+    <div class="field"><label>Rubrica de origem (será debitada)</label><select id="altOrigem" required><option value="">Selecione...</option></select></div>
+    <div class="field" id="altDestinoWrap"><label>Rubrica de destino (será creditada)</label><select id="altDestino" required><option value="">Selecione...</option></select></div>
+    <div class="field"><label>Valor (R$)</label><input id="altValor" inputmode="decimal" placeholder="100,00" required></div>
+    <div class="field full"><label>Justificativa / documento de referência</label><input id="altJustificativa" maxlength="1000" placeholder="Ex.: remanejamento autorizado pela portaria..."></div>
+    <div class="actions full"><button class="button importar-btn" type="submit">Registrar alteração</button></div>
+  </form>
+  <div id="altResultado" style="margin:.75rem 0"></div>
+  <div class="budget-table-wrap"><table class="budget-table" id="listaAlteracoes"><thead><tr><th>Origem</th><th>Destino</th><th>Tipo</th><th>Valor</th><th>Justificativa</th><th>Data</th></tr></thead><tbody><tr><td colspan="6">Carregando...</td></tr></tbody></table></div>
+</section>
+\n{% endblock %}\n{% block scripts %}
 <script>
 function moedaOrc(v){return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(v||0))}
 function escOrc(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
@@ -70,6 +85,12 @@ async function carregarLista(){
   const tbody=document.querySelector('#listaOrcamentos tbody');
   if(!d || !d.categorias || !d.categorias.length){tbody.innerHTML='<tr><td colspan="3">Nenhum orçamento cadastrado.</td></tr>';return}
   tbody.innerHTML=d.categorias.map(x=>`<tr><td>${escOrc(x.categoria)}</td><td><strong>${moedaOrc(x.valor)}</strong></td><td>${x.saldo_rp_inicial==null?'—':moedaOrc(x.saldo_rp_inicial)}</td></tr>`).join('');
+  const alts=d.alteracoes||[];document.querySelector('#listaAlteracoes tbody').innerHTML=alts.length?alts.map(a=>`<tr><td>${escOrc(a.origem)}</td><td>${escOrc(a.destino)}</td><td>${a.tipo==='centralizacao_reitoria'?'Centralização Reitoria':'Transferência'}</td><td>${moedaOrc(a.valor)}</td><td>${escOrc(a.justificativa)}</td><td>${escOrc(a.criado_em?new Date(a.criado_em).toLocaleString('pt-BR'):'')}</td></tr>`).join(''):'<tr><td colspan="6">Nenhuma alteração registrada.</td></tr>';
+  atualizarRubricasAlteracao(d.categorias||[]);
+}
+function atualizarRubricasAlteracao(categorias){
+ const opts='<option value="">Selecione...</option>'+categorias.map(x=>`<option value="${escOrc(x.categoria)}">${escOrc(x.categoria)} — ${moedaOrc(x.valor)}</option>`).join('');
+ document.getElementById('altOrigem').innerHTML=opts;document.getElementById('altDestino').innerHTML=opts;
 }
 document.getElementById('formOrcamento').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -77,6 +98,15 @@ document.getElementById('formOrcamento').addEventListener('submit',async e=>{
   document.getElementById('resultado').innerHTML=d.ok?`<strong>Orçamento salvo.</strong> ${escOrc(d.categoria)} · ${moedaOrc(d.valor)}`:`<strong class="error">Erro:</strong> ${escOrc(d.erro)}`;
   if(d.ok) carregarLista();
 });
+document.getElementById('formAlteracaoRubrica').addEventListener('submit',async e=>{
+ e.preventDefault();const resultado=document.getElementById('altResultado');resultado.textContent='Registrando...';
+ const payload={campus:document.getElementById('orcCampus').value,ano:document.getElementById('altAno').value,tipo:document.getElementById('altTipo').value,origem:document.getElementById('altOrigem').value,destino:document.getElementById('altDestino').value,valor:document.getElementById('altValor').value,justificativa:document.getElementById('altJustificativa').value};
+ const r=await fetch('/api/alteracoes-rubrica?campus='+encodeURIComponent(payload.campus),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();
+ resultado.innerHTML=d.ok?'<strong>Alteração registrada.</strong>':'<strong class="error">'+escOrc(d.erro||'Falha ao registrar')+'</strong>';
+ if(d.ok){document.getElementById('altValor').value='';document.getElementById('altJustificativa').value='';carregarLista()}
+});
+document.getElementById('altTipo').addEventListener('change',()=>{const central=document.getElementById('altTipo').value==='centralizacao_reitoria';document.getElementById('altDestinoWrap').style.display=central?'none':'';document.getElementById('altDestino').required=!central});
+document.getElementById('altAno').addEventListener('change',()=>{document.getElementById('orcAno').value=document.getElementById('altAno').value;carregarAcoes()});
 document.getElementById('orcCampus').addEventListener('change',carregarAcoes);
 document.getElementById('orcAno').addEventListener('change',carregarAcoes);
 document.addEventListener('DOMContentLoaded',carregarAcoes);
