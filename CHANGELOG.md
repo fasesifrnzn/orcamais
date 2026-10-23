@@ -267,3 +267,7 @@
 
 ## 0.5.109
 - Corrige total de liquidações: quando o documento da API não traz valor principal, soma os valores_liquidado dos itens impactados retornados pela API, sem duplicar a mesma chave de impacto.
+
+## 0.5.110
+- Corrige rota de pagamentos: define o mapa de empenhos usado para recuperar descrição completa e vínculos, evitando erro 500/HTML na API.
+- Melhora mensagem da tela quando a API retorna resposta não JSON.

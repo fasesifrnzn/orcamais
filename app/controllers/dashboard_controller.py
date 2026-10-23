@@ -1520,6 +1520,21 @@ def api_pagamentos_documentos():
     min_valor = request.args.get("valor_min", type=float)
     max_valor = request.args.get("valor_max", type=float)
     linhas = []
+    # Mapa dos empenhos para recuperar descrição completa e identificar os
+    # documentos de origem dos pagamentos. Este mapa precisa existir neste
+    # endpoint; sem ele a rota retorna HTTP 500 e o navegador recebe HTML.
+    docs_empenho = Documento.query.filter(
+        Documento.ug == str(c["ug"]),
+        Documento.gestao == str(c["gestao"]),
+        Documento.fase == FASE_EMPENHO,
+    ).all()
+    emp_map = {}
+    for emp_doc in docs_empenho:
+        if emp_doc.codigo:
+            emp_map[str(emp_doc.codigo)] = emp_doc
+        if emp_doc.numero_documento:
+            emp_map[str(emp_doc.numero_documento)] = emp_doc
+
     # Carrega todos os impactos em lote; evita uma consulta SQL por documento de pagamento.
     impactos_regs = impactos_por_documentos(regs, FASE_PAGAMENTO)
     for doc in regs:
