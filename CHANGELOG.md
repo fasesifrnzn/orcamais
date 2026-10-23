@@ -272,3 +272,5 @@
 - Corrige rota de pagamentos: define o mapa de empenhos usado para recuperar descrição completa e vínculos, evitando erro 500/HTML na API.
 - Melhora mensagem da tela quando a API retorna resposta não JSON.
 \n## 0.5.111\n- Execução: adiciona modal de documentos por fase (empenhado, liquidado e pago), acessível pelos valores por ação e pelos totais gerais.\n- O modal exibe documento, data, fornecedor, ação, descrição, valor original e valor contabilizado.\n- Explicita que pagamentos de Restos a Pagar podem fazer o pago superar a liquidação do exercício.\n
+## 0.5.112
+- Pagamentos: limita a listagem ao ano vigente e calcula o valor exibido apenas com pagamentos do exercício, excluindo valores de Restos a Pagar.

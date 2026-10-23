@@ -1586,7 +1586,17 @@ def api_pagamentos_documentos():
     c = campus_selecionado()
     if not c:
         return jsonify({"erro": "Campus inválido."}), 400
-    q = Documento.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), fase=FASE_PAGAMENTO)
+    ano_vigente = date.today().year
+    # Esta tela lista somente pagamentos do exercício vigente. Restos a Pagar
+    # são excluídos pelo ano do documento e pelo componente valor_pago (exercício),
+    # sem somar valor_rp_pago ao total exibido.
+    q = Documento.query.filter(
+        Documento.ug == str(c["ug"]),
+        Documento.gestao == str(c["gestao"]),
+        Documento.fase == FASE_PAGAMENTO,
+        Documento.data_emissao >= date(ano_vigente, 1, 1),
+        Documento.data_emissao <= date(ano_vigente, 12, 31),
+    )
     inicio = (request.args.get("data_inicio") or "").strip()
     fim = (request.args.get("data_fim") or "").strip()
     fornecedor = (request.args.get("fornecedor") or "").strip()
@@ -1630,9 +1640,15 @@ def api_pagamentos_documentos():
         imps = impactos_regs.get(str(doc.codigo), [])
         valor_exercicio = sum(money(i.valor_pago) for i in imps)
         valor_rp = sum(money(i.valor_rp_pago) for i in imps)
-        total = valor_exercicio + valor_rp
+        # Não incluir pagamentos de RP nesta página. Sem itens de impacto,
+        # manter o valor do documento apenas quando houver documento do exercício;
+        # documentos compostos exclusivamente por RP (valor_exercicio == 0) são omitidos.
+        total = valor_exercicio
         if not imps:
             total = money(doc.valor)
+            valor_exercicio = total
+        if valor_exercicio <= 0:
+            continue
         if min_valor is not None and total < min_valor: continue
         if max_valor is not None and total > max_valor: continue
         vinculadas = alocacoes.get(str(doc.codigo), [])
@@ -1649,7 +1665,7 @@ def api_pagamentos_documentos():
             "codigo_fornecedor": doc.favorecido or "", "descricao": doc.descricao or "",
             "descricao_empenho": " | ".join(f'{x["empenho"]}: {x["descricao"]}' for x in descricoes_empenhos),
             "descricoes_empenhos": descricoes_empenhos, "valor": round(total, 2),
-            "valor_exercicio": round(valor_exercicio, 2), "valor_rp": round(valor_rp, 2),
+            "valor_exercicio": round(valor_exercicio, 2), "valor_rp": 0.0,
             "tipo": "DR" if str(doc.numero_documento or doc.codigo).upper().startswith("DR") else "OB/Outro",
             "vinculado": bool(vinculadas), "contrato": doc.contrato or "", "processo": doc.processo or "",
             "origem_pagamento": doc.origem_pagamento or "", "grupo_despesa": doc.grupo_despesa or "",
