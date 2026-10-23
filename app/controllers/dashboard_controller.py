@@ -674,36 +674,107 @@ def api_execucao_orcamento():
     if not c: return jsonify({"erro":"Campus inválido."}),400
     ano=int(request.args.get("ano",2026))
     orcamentos=Orcamento.query.filter_by(ug=str(c["ug"]),gestao=str(c["gestao"]),ano=ano).all()
-    orc_por_cat={str(o.categoria or "").strip():money(o.valor) for o in orcamentos}
+    alteracoes=AlteracaoRubrica.query.filter_by(ug=str(c["ug"]),gestao=str(c["gestao"]),ano=ano).all()
+    # A coluna Orçamento representa a dotação cadastrada já ajustada pelas
+    # transferências internas e pelas centralizações para a Reitoria.
+    orc_por_cat={str(o.categoria or "").strip():Decimal(str(o.valor or 0)) for o in orcamentos}
+    for alt in alteracoes:
+        origem=str(alt.rubrica_origem or "").strip()
+        destino=str(alt.rubrica_destino or "").strip()
+        valor=Decimal(str(alt.valor or 0))
+        orc_por_cat[origem]=orc_por_cat.get(origem,Decimal("0"))-valor
+        if alt.tipo != "centralizacao_reitoria":
+            orc_por_cat[destino]=orc_por_cat.get(destino,Decimal("0"))+valor
+    # Nunca mostrar dotação negativa por efeito de arredondamento/dados legados.
+    orc_por_cat={k:max(Decimal("0"),v) for k,v in orc_por_cat.items()}
 
-    rows_exec = _execucao_rows_por_periodo(c["ug"], c["gestao"], f"{ano:04d}-01", f"{ano:04d}-12")
-    acumulado={}
-    for r in rows_exec:
-        cat=str(r.acao or "Não informado").strip() or "Não informado"
-        item=acumulado.setdefault(cat,{"empenhado":Decimal("0"),"liquidado":Decimal("0"),"pago":Decimal("0")})
-        item["empenhado"] += Decimal(r.empenhado or 0)
-        item["liquidado"] += Decimal(r.liquidado or 0)
-        item["pago"] += Decimal(r.pago or 0)
+    # Fonte dos indicadores: soma dos documentos importados da API, por fase.
+    # Não usar ExecucaoPortalMensal nem EmpenhoImpactado para somar valores,
+    # pois isso mistura fechamento mensal/impactos com o valor dos documentos.
+    inicio, fim = date(ano, 1, 1), date(ano, 12, 31)
+    documentos = Documento.query.filter(
+        Documento.ug == str(c["ug"]),
+        Documento.gestao == str(c["gestao"]),
+        Documento.fase.in_([FASE_EMPENHO, FASE_LIQUIDACAO, FASE_PAGAMENTO]),
+        Documento.data_emissao >= inicio,
+        Documento.data_emissao <= fim,
+    ).order_by(Documento.data_emissao, Documento.codigo).all()
+
+    docs_empenho = [d for d in documentos if int(d.fase) == FASE_EMPENHO]
+    emp_por_codigo = {str(d.codigo): d for d in docs_empenho if d.codigo}
+    emp_por_numero = {str(d.numero_documento): d for d in docs_empenho if d.numero_documento}
+
+    impactos = EmpenhoImpactado.query.join(
+        Documento,
+        (Documento.codigo == EmpenhoImpactado.codigo_documento) &
+        (Documento.fase == EmpenhoImpactado.fase)
+    ).filter(
+        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
+        Documento.fase.in_([FASE_LIQUIDACAO, FASE_PAGAMENTO]),
+        Documento.data_emissao >= inicio, Documento.data_emissao <= fim,
+    ).all()
+    acoes_por_documento = {}
+    for imp in impactos:
+        emp = emp_por_codigo.get(str(imp.empenho_codigo)) or emp_por_numero.get(str(imp.empenho_codigo))
+        if emp and str(emp.acao or "").strip():
+            acoes_por_documento.setdefault((str(imp.codigo_documento), int(imp.fase)), set()).add(str(emp.acao).strip())
+
+    acumulado = {}
+    totais_documentos = {
+        FASE_EMPENHO: Decimal("0"), FASE_LIQUIDACAO: Decimal("0"), FASE_PAGAMENTO: Decimal("0")
+    }
+    identidades = {FASE_EMPENHO: set(), FASE_LIQUIDACAO: set(), FASE_PAGAMENTO: set()}
+    for doc in documentos:
+        fase = int(doc.fase)
+        identidade = str(doc.codigo or doc.numero_documento or "").strip()
+        if not identidade or identidade in identidades[fase]:
+            continue
+        identidades[fase].add(identidade)
+        valor = Decimal(str(doc.valor or 0))
+        totais_documentos[fase] += valor
+
+        acao = str(doc.acao or "").strip()
+        if not acao and fase in (FASE_LIQUIDACAO, FASE_PAGAMENTO):
+            relacionadas = acoes_por_documento.get((str(doc.codigo), fase), set())
+            if len(relacionadas) == 1:
+                acao = next(iter(relacionadas))
+        acao = acao or "Não informado"
+        item = acumulado.setdefault(acao, {
+            "empenhado": Decimal("0"), "liquidado": Decimal("0"), "pago": Decimal("0")
+        })
+        if fase == FASE_EMPENHO:
+            item["empenhado"] += valor
+        elif fase == FASE_LIQUIDACAO:
+            item["liquidado"] += valor
+        elif fase == FASE_PAGAMENTO:
+            item["pago"] += valor
 
     dados=[]
     for cat,item in acumulado.items():
-        o=orc_por_cat.get(cat)
+        o_decimal=orc_por_cat.get(cat)
+        o=float(o_decimal) if o_decimal is not None else None
         e,l,p=money(item["empenhado"]),money(item["liquidado"]),money(item["pago"])
         dados.append({"categoria":cat,"acao_curta":simplificar_acao(cat),"orcamento":o,"empenhado":e,"liquidado":l,"pago":p,
             "perc_empenhado":(e/o*100) if o else None,"perc_liquidado":(l/o*100) if o else None,
             "perc_pago":(p/o*100) if o else None,"saldo_empenhar":(o-e) if o is not None else None})
-    for cat,o in orc_por_cat.items():
+    for cat,o_decimal in orc_por_cat.items():
         if not any(d["categoria"]==cat for d in dados):
+            o=float(o_decimal)
             dados.append({"categoria":cat,"acao_curta":simplificar_acao(cat),"orcamento":o,"empenhado":0,"liquidado":0,"pago":0,
                 "perc_empenhado":0,"perc_liquidado":0,"perc_pago":0,"saldo_empenhar":o})
     dados.sort(key=lambda d:(-(d["orcamento"] or 0),str(d["categoria"]).lower()))
-    return jsonify({"campus":c["nome"],"ano":ano,"data_corte":"dados oficiais do Portal já importados no banco",
-        "observacao":"Execução mensal e execução por ação usam o mesmo fechamento oficial persistido em ExecucaoPortalMensal, com fallback de gestão aplicado por competência apenas para bases antigas.",
-        "categorias":dados,"globais":{"orcamento_conhecido":sum(orc_por_cat.values()),
+    return jsonify({"campus":c["nome"],"ano":ano,"data_corte":"soma dos documentos da API importados no banco",
+        "observacao":"Empenhado, liquidado e pago são somas dos documentos únicos importados por fase. Os impactos servem somente para relacionar liquidações/pagamentos à ação do empenho; não são somados aos totais.",
+        "categorias":dados,"globais":{"orcamento_conhecido":float(sum(orc_por_cat.values(), Decimal("0"))),
         "quantidade_categorias_com_orcamento":len(orc_por_cat),
         "empenhado_nas_categorias_com_orcamento":sum(d["empenhado"] for d in dados if d["orcamento"] is not None),
         "falta_empenhar_nas_categorias_com_orcamento":sum(max(0,d["saldo_empenhar"]) for d in dados if d["saldo_empenhar"] is not None),
-        "empenhado_total_identificado":sum(d["empenhado"] for d in dados),"liquidado_total_identificado":sum(d["liquidado"] for d in dados),"pago_total_identificado":sum(d["pago"] for d in dados)}})
+        "empenhado_total_identificado":float(totais_documentos[FASE_EMPENHO]),
+        "liquidado_total_identificado":float(totais_documentos[FASE_LIQUIDACAO]),
+        "pago_total_identificado":float(totais_documentos[FASE_PAGAMENTO]),
+        "documentos_empenho":len(identidades[FASE_EMPENHO]),
+        "documentos_liquidacao":len(identidades[FASE_LIQUIDACAO]),
+        "documentos_pagamento":len(identidades[FASE_PAGAMENTO])}})
 
 @dashboard_bp.get("/api/execucao-orcamento/empenhos")
 def api_execucao_orcamento_empenhos():
@@ -733,6 +804,30 @@ def api_execucao_orcamento_empenhos():
     ).all()
     docs_por_codigo = {str(d.codigo): d for d in docs}
     docs_por_resumido = {str(d.numero_documento): d for d in docs if d.numero_documento}
+
+    def numero_ne_exibicao(doc, codigo_fallback="", ano_ref=None):
+        """Exibe o NE no padrão AAAANExxxxxx, mesmo quando a API armazenou só o sufixo."""
+        candidatos = [
+            str(getattr(doc, "numero_documento", "") or "").strip(),
+            str(getattr(doc, "codigo", "") or "").strip(),
+            str(codigo_fallback or "").strip(),
+        ]
+        # Preferir um identificador que já contenha o padrão AAAANE.
+        for candidato in candidatos:
+            match = re.search(r"(\\d{4}NE\\d+)", candidato.upper())
+            if match:
+                return match.group(1)
+            # Código SIAFI completo: UG + gestão + AAAANE + sequência.
+            convertido = codigo_empenho_exibicao(candidato)
+            if re.match(r"^\\d{4}NE\\d+$", convertido.upper()):
+                return convertido.upper()
+        # Em algumas importações, numero_documento/empenho_codigo veio apenas
+        # como número sequencial (ex.: 9). Reconstruir o padrão oficial.
+        for candidato in candidatos:
+            if candidato.isdigit():
+                ano_ne = str(ano_ref or ano)
+                return f"{ano_ne}NE{int(candidato):06d}"
+        return candidatos[0] or candidatos[1] or candidatos[2]
 
     def sinal_operacao(op):
         texto = str(op or "").upper()
@@ -776,7 +871,7 @@ def api_execucao_orcamento_empenhos():
         d = item["emp"]
         codigos_incluidos.add(str(d.codigo))
         empenhos.append({
-            "empenho": codigo_empenho_exibicao(codigo),
+            "empenho": numero_ne_exibicao(item["emp"], codigo, item["data"].year if item["data"] else ano),
             "data": item["data"].strftime("%d/%m/%Y") if item["data"] else "",
             "fornecedor": d.favorecido_nome or d.favorecido or "Não informado",
             "contrato": d.contrato or "",
@@ -799,7 +894,7 @@ def api_execucao_orcamento_empenhos():
         if not d.data_emissao or not (inicio <= d.data_emissao <= fim):
             continue
         empenhos.append({
-            "empenho": codigo_empenho_exibicao(str(d.numero_documento or d.codigo)),
+            "empenho": numero_ne_exibicao(d, d.codigo, d.data_emissao.year if d.data_emissao else ano),
             "data": d.data_emissao.strftime("%d/%m/%Y"),
             "fornecedor": d.favorecido_nome or d.favorecido or "Não informado",
             "contrato": d.contrato or "",
