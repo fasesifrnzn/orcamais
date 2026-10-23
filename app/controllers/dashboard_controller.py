@@ -714,10 +714,22 @@ def api_execucao_orcamento():
         Documento.data_emissao >= inicio, Documento.data_emissao <= fim,
     ).all()
     acoes_por_documento = {}
+    liquidado_por_documento = {}
+    # Na API do SIAFI, o documento de liquidação pode vir sem valor no campo
+    # principal; o valor liquidado está nos itens de empenho impactados.
+    # Somamos esses itens uma única vez por chave de registro da API.
+    impactos_vistos = set()
     for imp in impactos:
+        chave_impacto = str(imp.chave or imp.id)
+        if chave_impacto in impactos_vistos:
+            continue
+        impactos_vistos.add(chave_impacto)
+        chave_doc = (str(imp.codigo_documento), int(imp.fase))
         emp = emp_por_codigo.get(str(imp.empenho_codigo)) or emp_por_numero.get(str(imp.empenho_codigo))
         if emp and str(emp.acao or "").strip():
-            acoes_por_documento.setdefault((str(imp.codigo_documento), int(imp.fase)), set()).add(str(emp.acao).strip())
+            acoes_por_documento.setdefault(chave_doc, set()).add(str(emp.acao).strip())
+        if int(imp.fase) == FASE_LIQUIDACAO:
+            liquidado_por_documento[chave_doc] = liquidado_por_documento.get(chave_doc, Decimal("0")) + Decimal(str(imp.valor_liquidado or 0))
 
     acumulado = {}
     totais_documentos = {
@@ -731,6 +743,12 @@ def api_execucao_orcamento():
             continue
         identidades[fase].add(identidade)
         valor = Decimal(str(doc.valor or 0))
+        if fase == FASE_LIQUIDACAO:
+            # Preferir a soma dos itens de liquidação retornados pela API;
+            # usar o valor do documento como fallback se não houver impactos.
+            valor_impactos = liquidado_por_documento.get((str(doc.codigo), fase), Decimal("0"))
+            if valor_impactos > 0:
+                valor = valor_impactos
         totais_documentos[fase] += valor
 
         acao = str(doc.acao or "").strip()

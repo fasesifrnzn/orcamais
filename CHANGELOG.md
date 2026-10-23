@@ -264,3 +264,6 @@
 
 ## 0.5.108
 - Corrige falha de inicialização: restaura app/services/execucao_service.py, que havia sido sobrescrito indevidamente pelo conteúdo do controller e causava importação circular de ExecucaoService.
+
+## 0.5.109
+- Corrige total de liquidações: quando o documento da API não traz valor principal, soma os valores_liquidado dos itens impactados retornados pela API, sem duplicar a mesma chave de impacto.
