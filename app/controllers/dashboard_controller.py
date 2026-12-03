@@ -2,6 +2,7 @@ import json
 import hashlib
 from decimal import Decimal
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from types import SimpleNamespace
 import calendar
 import re
@@ -1587,15 +1588,9 @@ def api_pagamentos_documentos():
     if not c:
         return jsonify({"erro": "Campus inválido."}), 400
     ano_vigente = date.today().year
-    # Esta tela lista somente pagamentos do exercício vigente. Restos a Pagar
-    # são excluídos pelo ano do documento e pelo componente valor_pago (exercício),
-    # sem somar valor_rp_pago ao total exibido.
     q = Documento.query.filter(
-        Documento.ug == str(c["ug"]),
-        Documento.gestao == str(c["gestao"]),
-        Documento.fase == FASE_PAGAMENTO,
-        Documento.data_emissao >= date(ano_vigente, 1, 1),
-        Documento.data_emissao <= date(ano_vigente, 12, 31),
+        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]), Documento.fase == FASE_PAGAMENTO,
+        Documento.data_emissao >= date(ano_vigente, 1, 1), Documento.data_emissao <= date(ano_vigente, 12, 31),
     )
     inicio = (request.args.get("data_inicio") or "").strip()
     fim = (request.args.get("data_fim") or "").strip()
@@ -1640,9 +1635,6 @@ def api_pagamentos_documentos():
         imps = impactos_regs.get(str(doc.codigo), [])
         valor_exercicio = sum(money(i.valor_pago) for i in imps)
         valor_rp = sum(money(i.valor_rp_pago) for i in imps)
-        # Não incluir pagamentos de RP nesta página. Sem itens de impacto,
-        # manter o valor do documento apenas quando houver documento do exercício;
-        # documentos compostos exclusivamente por RP (valor_exercicio == 0) são omitidos.
         total = valor_exercicio
         if not imps:
             total = money(doc.valor)
@@ -1735,7 +1727,147 @@ def api_processos_pagamento():
     if termo:
         q = q.filter(or_(FaturaCadastro.processo.ilike(f"%{termo}%"), FaturaCadastro.descricao.ilike(f"%{termo}%"), FaturaCadastro.contrato.ilike(f"%{termo}%"), FaturaCadastro.fornecedor.ilike(f"%{termo}%")))
     regs = q.order_by(FaturaCadastro.mes, FaturaCadastro.contrato, FaturaCadastro.processo).all()
-    return jsonify({"processos": [{"id": x.id, "processo": x.processo, "descricao": x.descricao or "", "mes": x.mes, "ano": x.ano, "contrato": x.contrato or "", "fornecedor": x.fornecedor or "", "valor": money(x.valor), "origem": x.origem, "pagamentos_alocados": len(x.pagamentos or [])} for x in regs], "total": len(regs), "campus": c["nome"]})
+    contratos = sorted({str(x.contrato or "").strip() for x in FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all() if str(x.contrato or "").strip()})
+    return jsonify({"processos": [{"id": x.id, "processo": x.processo, "descricao": x.descricao or "", "mes": x.mes, "ano": x.ano, "contrato": x.contrato or "", "fornecedor": x.fornecedor or "", "valor": money(x.valor), "origem": x.origem, "pagamentos_alocados": len(x.pagamentos or []), "cor_contrato": x.cor_contrato or "", "suap_autorizado_em": x.suap_autorizado_em.isoformat(sep=" ") if x.suap_autorizado_em else "", "suap_autorizado_por": x.suap_autorizado_por or "", "siafi_documento_pagamento": x.siafi_documento_pagamento or "", "siafi_pago_em": x.siafi_pago_em.isoformat(sep=" ") if x.siafi_pago_em else "", "status": "PAGO_SIAFI" if x.siafi_documento_pagamento else ("AUTORIZADO_SUAP" if x.suap_autorizado_em else "PENDENTE")} for x in regs], "contratos": contratos, "total": len(regs), "campus": c["nome"], "usuario_sugerido": _usuario_requisicao()})
+
+
+def _agora_local():
+    """Data/hora local do campus para trilha de auditoria."""
+    return datetime.now(ZoneInfo("America/Fortaleza")).replace(tzinfo=None)
+
+
+def _usuario_requisicao():
+    """Obtém identidade injetada pelo proxy/SSO, quando disponível."""
+    for key in ("X-Authenticated-User", "X-Forwarded-User", "X-Remote-User"):
+        valor = (request.headers.get(key) or "").strip()
+        if valor:
+            return valor[:200]
+    return (request.environ.get("REMOTE_USER") or "").strip()[:200]
+
+
+def _processo_json(reg):
+    return {"id": reg.id, "processo": reg.processo, "descricao": reg.descricao or "", "mes": reg.mes,
+        "ano": reg.ano, "contrato": reg.contrato or "", "fornecedor": reg.fornecedor or "", "valor": money(reg.valor),
+        "cor_contrato": reg.cor_contrato or "", "suap_autorizado_em": reg.suap_autorizado_em.isoformat(sep=" ") if reg.suap_autorizado_em else "",
+        "suap_autorizado_por": reg.suap_autorizado_por or "", "siafi_documento_pagamento": reg.siafi_documento_pagamento or "",
+        "siafi_pago_em": reg.siafi_pago_em.isoformat(sep=" ") if reg.siafi_pago_em else ""}
+
+
+def _validar_dados_processo(dados, ano_padrao=None):
+    dados = dados or {}
+    processo = str(dados.get("processo", "")).strip()
+    if not processo:
+        raise ValueError("Informe o número do processo.")
+    ano = int(dados.get("ano") or ano_padrao or date.today().year)
+    mes = int(dados.get("mes") or date.today().month)
+    if ano < 2000 or ano > date.today().year + 5: raise ValueError("Ano inválido.")
+    if mes < 1 or mes > 12: raise ValueError("Mês inválido.")
+    bruto = str(dados.get("valor", "0")).strip().replace("R$", "").replace(" ", "")
+    if "," in bruto: bruto = bruto.replace(".", "").replace(",", ".")
+    valor = Decimal(bruto or "0")
+    if valor < 0: raise ValueError("O valor não pode ser negativo.")
+    contrato = str(dados.get("contrato", "")).strip()
+    cor = str(dados.get("cor_contrato", "")).strip()
+    if cor and not re.fullmatch(r"#[0-9A-Fa-f]{6}", cor): raise ValueError("Cor de contrato inválida.")
+    return {"processo": processo, "descricao": str(dados.get("descricao", "")).strip(), "mes": mes, "ano": ano,
+        "contrato": contrato, "fornecedor": str(dados.get("fornecedor", "")).strip(), "valor": valor, "cor_contrato": cor or None}
+
+
+@dashboard_bp.post("/api/processos-pagamento")
+def criar_processo_pagamento():
+    c = campus_selecionado()
+    if not c: return jsonify({"erro": "Campus inválido."}), 400
+    try: dados = _validar_dados_processo(request.get_json(silent=True), date.today().year)
+    except Exception as exc: return jsonify({"erro": str(exc) or "Dados inválidos."}), 400
+    if dados.get("contrato") and dados.get("cor_contrato"):
+        FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), contrato=dados["contrato"]).update({"cor_contrato": dados["cor_contrato"]}, synchronize_session=False)
+    reg = FaturaCadastro(ug=str(c["ug"]), gestao=str(c["gestao"]), origem="manual", pagamentos=[], **dados)
+    db.session.add(reg); db.session.commit()
+    return jsonify({"ok": True, "processo": _processo_json(reg)}), 201
+
+
+@dashboard_bp.put("/api/processos-pagamento/<int:processo_id>")
+def atualizar_processo_pagamento(processo_id):
+    c = campus_selecionado()
+    if not c: return jsonify({"erro": "Campus inválido."}), 400
+    reg = FaturaCadastro.query.filter_by(id=processo_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+    if not reg: return jsonify({"erro": "Processo não encontrado."}), 404
+    try: dados = _validar_dados_processo(request.get_json(silent=True), date.today().year)
+    except Exception as exc: return jsonify({"erro": str(exc) or "Dados inválidos."}), 400
+    for key, value in dados.items(): setattr(reg, key, value)
+    if reg.contrato and reg.cor_contrato:
+        FaturaCadastro.query.filter(FaturaCadastro.ug == str(c["ug"]), FaturaCadastro.gestao == str(c["gestao"]), FaturaCadastro.contrato == reg.contrato, FaturaCadastro.id != reg.id).update({"cor_contrato": reg.cor_contrato}, synchronize_session=False)
+    db.session.commit()
+    return jsonify({"ok": True, "processo": _processo_json(reg)})
+
+
+@dashboard_bp.delete("/api/processos-pagamento/<int:processo_id>")
+def excluir_processo_pagamento(processo_id):
+    c = campus_selecionado()
+    if not c: return jsonify({"erro": "Campus inválido."}), 400
+    reg = FaturaCadastro.query.filter_by(id=processo_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+    if not reg: return jsonify({"erro": "Processo não encontrado."}), 404
+    db.session.delete(reg); db.session.commit()
+    return jsonify({"ok": True})
+
+
+@dashboard_bp.post("/api/processos-pagamento/autorizar-lote")
+def autorizar_processos_lote():
+    c = campus_selecionado()
+    if not c: return jsonify({"erro": "Campus inválido."}), 400
+    dados = request.get_json(silent=True) or {}; ids = dados.get("ids") or []
+    usuario = str(dados.get("usuario") or _usuario_requisicao()).strip()
+    if not usuario: return jsonify({"erro": "Informe o usuário responsável pela autorização no SUAP."}), 400
+    if not isinstance(ids, list) or not ids: return jsonify({"erro": "Selecione ao menos um processo."}), 400
+    regs = FaturaCadastro.query.filter(FaturaCadastro.id.in_([int(x) for x in ids]), FaturaCadastro.ug == str(c["ug"]), FaturaCadastro.gestao == str(c["gestao"])).all()
+    agora = _agora_local()
+    for reg in regs:
+        if not reg.siafi_documento_pagamento and not reg.suap_autorizado_em:
+            reg.suap_autorizado_em = agora; reg.suap_autorizado_por = usuario[:200]
+    db.session.commit()
+    return jsonify({"ok": True, "autorizados": sum(1 for x in regs if x.suap_autorizado_em == agora), "data_hora": agora.isoformat(sep=" "), "usuario": usuario})
+
+
+@dashboard_bp.post("/api/processos-pagamento/<int:processo_id>/autorizar")
+def autorizar_processo_individual(processo_id):
+    c = campus_selecionado()
+    if not c: return jsonify({"erro": "Campus inválido."}), 400
+    reg = FaturaCadastro.query.filter_by(id=processo_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+    if not reg: return jsonify({"erro": "Processo não encontrado."}), 404
+    dados = request.get_json(silent=True) or {}
+    usuario = str(dados.get("usuario") or _usuario_requisicao()).strip()
+    if not usuario: return jsonify({"erro": "Informe o usuário responsável pela autorização no SUAP."}), 400
+    if reg.siafi_documento_pagamento: return jsonify({"erro": "Este processo já está marcado como pago no SIAFI."}), 409
+    reg.suap_autorizado_em = _agora_local(); reg.suap_autorizado_por = usuario[:200]
+    db.session.commit()
+    return jsonify({"ok": True, "processo": _processo_json(reg)})
+
+
+@dashboard_bp.post("/api/processos-pagamento/<int:processo_id>/vincular-siafi")
+def vincular_pagamento_siafi_processo(processo_id):
+    c = campus_selecionado()
+    if not c: return jsonify({"erro": "Campus inválido."}), 400
+    reg = FaturaCadastro.query.filter_by(id=processo_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+    if not reg: return jsonify({"erro": "Processo não encontrado."}), 404
+    dados = request.get_json(silent=True) or {}; codigo = str(dados.get("documento") or "").strip()
+    if not codigo: return jsonify({"erro": "Informe o número do documento de pagamento no SIAFI."}), 400
+    doc = Documento.query.filter(Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]), Documento.fase == FASE_PAGAMENTO,
+        or_(Documento.numero_documento == codigo, Documento.codigo == codigo)).first()
+    if not doc: return jsonify({"erro": "Documento de pagamento não encontrado entre os documentos importados do SIAFI."}), 404
+    reg.siafi_documento_pagamento = str(doc.numero_documento or doc.codigo)
+    reg.siafi_pago_em = _agora_local(); reg.data_pagamento_siafi = date.today()
+    db.session.commit()
+    return jsonify({"ok": True, "documento": reg.siafi_documento_pagamento, "data_hora": reg.siafi_pago_em.isoformat(sep=" ")})
+
+
+@dashboard_bp.get("/api/processos-pagamento/documentos-siafi")
+def documentos_siafi_processos():
+    c = campus_selecionado()
+    if not c: return jsonify({"erro": "Campus inválido."}), 400
+    ano = date.today().year
+    docs = Documento.query.filter(Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]), Documento.fase == FASE_PAGAMENTO,
+        Documento.data_emissao >= date(ano, 1, 1), Documento.data_emissao <= date(ano, 12, 31)).order_by(Documento.data_emissao.desc()).limit(1000).all()
+    return jsonify({"documentos": [{"codigo": str(x.numero_documento or x.codigo), "data": x.data_emissao.isoformat() if x.data_emissao else "", "fornecedor": x.favorecido_nome or "", "valor": money(x.valor)} for x in docs]})
 
 
 @dashboard_bp.get("/faturas")

@@ -15,6 +15,22 @@ def ensure_schema():
             with db.engine.begin() as conn:
                 conn.execute(text("ALTER TABLE faturas_cadastro ADD COLUMN data_pagamento_siafi DATE NULL"))
 
+    # 0.5.113: fluxo de autorização SUAP e confirmação de pagamento SIAFI.
+    inspector_proc = inspect(db.engine)
+    if inspector_proc.has_table("faturas_cadastro"):
+        proc_cols = {c["name"] for c in inspector_proc.get_columns("faturas_cadastro")}
+        proc_additions = {
+            "suap_autorizado_em": "DATETIME NULL",
+            "suap_autorizado_por": "VARCHAR(200) NULL",
+            "siafi_documento_pagamento": "VARCHAR(100) NULL",
+            "siafi_pago_em": "DATETIME NULL",
+            "cor_contrato": "VARCHAR(7) NULL",
+        }
+        with db.engine.begin() as conn:
+            for name, definition in proc_additions.items():
+                if name not in proc_cols:
+                    conn.execute(text(f"ALTER TABLE faturas_cadastro ADD COLUMN {name} {definition}"))
+
     # 0.5.27: execução mensal oficial do Portal (Dados Abertos).
 
     # Evolução do cadastro de orçamento: uma dotação passa a ser registrada

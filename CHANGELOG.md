@@ -272,5 +272,11 @@
 - Corrige rota de pagamentos: define o mapa de empenhos usado para recuperar descrição completa e vínculos, evitando erro 500/HTML na API.
 - Melhora mensagem da tela quando a API retorna resposta não JSON.
 \n## 0.5.111\n- Execução: adiciona modal de documentos por fase (empenhado, liquidado e pago), acessível pelos valores por ação e pelos totais gerais.\n- O modal exibe documento, data, fornecedor, ação, descrição, valor original e valor contabilizado.\n- Explicita que pagamentos de Restos a Pagar podem fazer o pago superar a liquidação do exercício.\n
-## 0.5.112
-- Pagamentos: limita a listagem ao ano vigente e calcula o valor exibido apenas com pagamentos do exercício, excluindo valores de Restos a Pagar.
+## 0.5.113
+- Processos: edição de registros por duplo clique ou botão, inclusão por modal, exclusão com confirmação e edição de processo, descrição, mês, ano, contrato, fornecedor e valor.
+- Ano de novos registros preenchido com o ano corrente; mês em lista de seleção e contrato com lista de códigos já cadastrados, permitindo novo código.
+- Identificação visual por cor do contrato, com paleta automática e possibilidade de definir uma cor para todos os registros do mesmo contrato.
+- Autorização individual ou em lote registrada com data/hora e usuário responsável.
+- Vínculo do processo a documento de pagamento importado do SIAFI; status visual muda de pendente para autorizado e depois pago.
+- Migração aditiva dos novos campos de auditoria e vínculo SIAFI, sem apagar registros existentes.
+- Mantida a regra da página Pagamentos: somente documentos do exercício vigente e sem somar Restos a Pagar.
