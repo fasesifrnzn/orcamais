@@ -291,3 +291,7 @@
 - Adiciona ordenação clicável nos cabeçalhos e oculta a coluna Fornecedor na grade de processos.
 - Configura variáveis SUAP_CLIENT_ID, SUAP_REDIRECT_URI, SUAP_BASE_URL e SUAP_SCOPE no Compose e no .env.example.
 - O login SUAP requer cadastro de aplicação OAuth e configuração do Client ID e Redirect URI no Portainer; não utiliza Client Secret.
+
+## 0.5.115
+- Processos: remove o campo de identificação manual da autorização SUAP; o frontend envia somente os IDs e a API registra automaticamente o usuário da sessão autenticada.
+- Modal de autorização informa, apenas como confirmação visual, o usuário autenticado retornado pela sessão.
