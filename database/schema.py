@@ -31,6 +31,14 @@ def ensure_schema():
                 if name not in proc_cols:
                     conn.execute(text(f"ALTER TABLE faturas_cadastro ADD COLUMN {name} {definition}"))
 
+    # 0.5.118: cor visual do contrato gerencial, configurada centralmente.
+    inspector_ct = inspect(db.engine)
+    if inspector_ct.has_table("contratos_gerenciais"):
+        ct_cols = {c["name"] for c in inspector_ct.get_columns("contratos_gerenciais")}
+        if "cor" not in ct_cols:
+            with db.engine.begin() as conn:
+                conn.execute(text("ALTER TABLE contratos_gerenciais ADD COLUMN cor VARCHAR(7) NULL"))
+
     # 0.5.27: execução mensal oficial do Portal (Dados Abertos).
 
     # Evolução do cadastro de orçamento: uma dotação passa a ser registrada

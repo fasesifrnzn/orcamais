@@ -1056,7 +1056,7 @@ def api_configuracoes_contratos():
         codigo = str(d.favorecido or d.favorecido_nome or "").strip()
         nome = str(d.favorecido_nome or d.favorecido or "Não informado").strip()
         if codigo: fornecedores[codigo] = {"codigo": codigo, "nome": nome}
-    return jsonify({"contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao} for x in contratos],
+    return jsonify({"contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao, "cor": x.cor or "#e4eee8"} for x in contratos],
         "vinculos": [{"id": v.id, "fornecedor_codigo": v.fornecedor_codigo, "fornecedor_nome": v.fornecedor_nome or "", "contrato_id": v.contrato_id, "contrato_codigo": v.contrato.codigo} for v in vinculos],
         "fornecedores": sorted(fornecedores.values(), key=lambda x: x["nome"].casefold())})
 
@@ -1068,9 +1068,22 @@ def api_criar_contrato_gerencial():
     if not c or not codigo: return jsonify({"erro": "Informe um código de contrato e um campus válido."}), 400
     existente = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=codigo).first()
     if existente: return jsonify({"erro": "Esse código de contrato já está cadastrado."}), 409
-    item = ContratoGerencial(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=codigo, descricao=descricao or None)
+    item = ContratoGerencial(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=codigo, descricao=descricao or None, cor="#e4eee8")
     db.session.add(item); db.session.commit()
     return jsonify({"ok": True, "id": item.id})
+
+
+@dashboard_bp.put("/api/configuracoes/contratos/<int:contrato_id>")
+def api_atualizar_contrato_gerencial(contrato_id):
+    c = campus_selecionado(); data = request.get_json(silent=True) or {}
+    item = ContratoGerencial.query.filter_by(id=contrato_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    if not item: return jsonify({"erro": "Contrato não encontrado."}), 404
+    cor = str(data.get("cor") or "").strip()
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", cor):
+        return jsonify({"erro": "Informe uma cor hexadecimal válida."}), 400
+    item.cor = cor
+    db.session.commit()
+    return jsonify({"ok": True, "id": item.id, "cor": item.cor})
 
 
 @dashboard_bp.delete("/api/configuracoes/contratos/<int:contrato_id>")
@@ -1754,8 +1767,8 @@ def api_session():
 
 @dashboard_bp.get("/processos")
 def processos_pagamento():
-    """Alias da página unificada de faturas e processos."""
-    return render_template("dashboard/faturas.html", unidades=UNIDADES, ano_atual=date.today().year)
+    """Compatibilidade: mantém o endereço antigo, mas direciona para a página única."""
+    return redirect(url_for("dashboard.faturas"))
 
 
 @dashboard_bp.post("/api/processos-pagamento/<int:processo_id>/editar-valor")
@@ -1797,7 +1810,8 @@ def api_processos_pagamento():
         q = q.filter(or_(FaturaCadastro.processo.ilike(f"%{termo}%"), FaturaCadastro.descricao.ilike(f"%{termo}%"), FaturaCadastro.contrato.ilike(f"%{termo}%"), FaturaCadastro.fornecedor.ilike(f"%{termo}%")))
     regs = q.order_by(FaturaCadastro.mes, FaturaCadastro.contrato, FaturaCadastro.processo).all()
     contratos = sorted({str(x.contrato or "").strip() for x in FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all() if str(x.contrato or "").strip()})
-    return jsonify({"processos": [{"id": x.id, "processo": x.processo, "descricao": x.descricao or "", "mes": x.mes, "ano": x.ano, "contrato": x.contrato or "", "fornecedor": x.fornecedor or "", "valor": money(x.valor), "origem": x.origem, "pagamentos_alocados": len(x.pagamentos or []), "cor_contrato": x.cor_contrato or "", "suap_autorizado_em": x.suap_autorizado_em.isoformat(sep=" ") if x.suap_autorizado_em else "", "suap_autorizado_por": x.suap_autorizado_por or "", "siafi_documento_pagamento": x.siafi_documento_pagamento or "", "siafi_pago_em": x.siafi_pago_em.isoformat(sep=" ") if x.siafi_pago_em else "", "status": "PAGO_SIAFI" if x.siafi_documento_pagamento else ("AUTORIZADO_SUAP" if x.suap_autorizado_em else "PENDENTE")} for x in regs], "contratos": contratos, "total": len(regs), "campus": c["nome"], "usuario_sugerido": (session.get("suap_user") or {}).get("nome", "")})
+    cores_contratos = {x.codigo: (x.cor or "#e4eee8") for x in ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()}
+    return jsonify({"cores_contratos": cores_contratos, "processos": [{"id": x.id, "processo": x.processo, "descricao": x.descricao or "", "mes": x.mes, "ano": x.ano, "contrato": x.contrato or "", "fornecedor": x.fornecedor or "", "valor": money(x.valor), "origem": x.origem, "pagamentos_alocados": len(x.pagamentos or []), "cor_contrato": cores_contratos.get(x.contrato or "", "#e4eee8"), "suap_autorizado_em": x.suap_autorizado_em.isoformat(sep=" ") if x.suap_autorizado_em else "", "suap_autorizado_por": x.suap_autorizado_por or "", "siafi_documento_pagamento": x.siafi_documento_pagamento or "", "siafi_pago_em": x.siafi_pago_em.isoformat(sep=" ") if x.siafi_pago_em else "", "status": "PAGO_SIAFI" if x.siafi_documento_pagamento else ("AUTORIZADO_SUAP" if x.suap_autorizado_em else "PENDENTE")} for x in regs], "contratos": contratos, "total": len(regs), "campus": c["nome"], "usuario_sugerido": (session.get("suap_user") or {}).get("nome", "")})
 
 
 def _agora_local():
@@ -1836,10 +1850,8 @@ def _validar_dados_processo(dados, ano_padrao=None):
     valor = Decimal(bruto or "0")
     if valor < 0: raise ValueError("O valor não pode ser negativo.")
     contrato = str(dados.get("contrato", "")).strip()
-    cor = str(dados.get("cor_contrato", "")).strip()
-    if cor and not re.fullmatch(r"#[0-9A-Fa-f]{6}", cor): raise ValueError("Cor de contrato inválida.")
     return {"processo": processo, "descricao": str(dados.get("descricao", "")).strip(), "mes": mes, "ano": ano,
-        "contrato": contrato, "fornecedor": str(dados.get("fornecedor", "")).strip(), "valor": valor, "cor_contrato": cor or None}
+        "contrato": contrato, "fornecedor": str(dados.get("fornecedor", "")).strip(), "valor": valor}
 
 
 @dashboard_bp.post("/api/processos-pagamento")
@@ -1848,8 +1860,6 @@ def criar_processo_pagamento():
     if not c: return jsonify({"erro": "Campus inválido."}), 400
     try: dados = _validar_dados_processo(request.get_json(silent=True), date.today().year)
     except Exception as exc: return jsonify({"erro": str(exc) or "Dados inválidos."}), 400
-    if dados.get("contrato") and dados.get("cor_contrato"):
-        FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), contrato=dados["contrato"]).update({"cor_contrato": dados["cor_contrato"]}, synchronize_session=False)
     reg = FaturaCadastro(ug=str(c["ug"]), gestao=str(c["gestao"]), origem="manual", pagamentos=[], **dados)
     db.session.add(reg); db.session.commit()
     return jsonify({"ok": True, "processo": _processo_json(reg)}), 201
@@ -1864,8 +1874,6 @@ def atualizar_processo_pagamento(processo_id):
     try: dados = _validar_dados_processo(request.get_json(silent=True), date.today().year)
     except Exception as exc: return jsonify({"erro": str(exc) or "Dados inválidos."}), 400
     for key, value in dados.items(): setattr(reg, key, value)
-    if reg.contrato and reg.cor_contrato:
-        FaturaCadastro.query.filter(FaturaCadastro.ug == str(c["ug"]), FaturaCadastro.gestao == str(c["gestao"]), FaturaCadastro.contrato == reg.contrato, FaturaCadastro.id != reg.id).update({"cor_contrato": reg.cor_contrato}, synchronize_session=False)
     db.session.commit()
     return jsonify({"ok": True, "processo": _processo_json(reg)})
 

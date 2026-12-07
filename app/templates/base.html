@@ -5,29 +5,39 @@
 <title>{% block title %}ORÇA+{% endblock %}</title>
 <link rel="stylesheet" href="{{ url_for('static',filename='css/app.css') }}">
 <style>
-:root{--suap-sidebar:#171717;--suap-sidebar-active:#303030;--suap-teal:#00a78e;--suap-green:#14843b;--suap-border:#d4d4d4;--suap-gray:#f1f1f1}
-body{background:#f5f5f5;color:#20252b}
+:root{--suap-sidebar:#ffffff;--suap-sidebar-active:#eaf5ee;--suap-teal:#087f70;--suap-green:#087443;--suap-border:#e2e9e5;--suap-gray:#f6f8f7}
+body{background:#f6f8f7;color:#1f2d26}
 .suap-shell{min-height:100vh;display:grid;grid-template-columns:245px minmax(0,1fr)}
-.suap-sidebar{background:var(--suap-sidebar);color:#f8fafc;min-height:100vh;padding:0 0 24px;position:sticky;top:0;height:100vh;overflow:auto}
-.suap-brand{font-size:31px;font-weight:300;letter-spacing:-1.5px;padding:13px 18px 20px;border-bottom:1px solid #333}
-.suap-user{display:flex;align-items:center;gap:10px;padding:14px 12px;color:white;font-size:13px}
-.suap-avatar{width:36px;height:36px;border-radius:50%;background:#555;display:grid;place-items:center;font-weight:700}
-.suap-user small{display:block;color:#bbb;font-size:10px}
+.suap-sidebar{background:var(--suap-sidebar);color:#24352c;min-height:100vh;padding:0 0 24px;position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid #e5ebe7;box-shadow:2px 0 12px rgba(25,50,36,.025)}
+.suap-brand{font-size:30px;font-weight:650;letter-spacing:-1.4px;padding:17px 18px 18px;border-bottom:1px solid #edf1ee;color:#087443}
+.suap-user{display:flex;align-items:center;gap:10px;padding:14px 12px;color:#26372e;font-size:13px}
+.suap-avatar{width:36px;height:36px;border-radius:50%;background:#e5f2e9;color:#087443;display:grid;place-items:center;font-weight:750}
+.suap-user small{display:block;color:#7b8981;font-size:10px}
 .suap-nav{display:flex;flex-direction:column;gap:2px;padding:8px}
-.suap-nav a{display:block;color:#ddd;text-decoration:none;padding:10px 12px;border-radius:5px;font-size:13px}
-.suap-nav a:hover{background:#2a2a2a;color:#fff}
-.suap-nav a.active{background:#303030;color:#00d6b5;font-weight:700;border-left:3px solid #00b99d}
-.suap-nav .nav-group{color:#9da3a7;text-transform:uppercase;font-size:10px;font-weight:700;padding:15px 12px 5px;letter-spacing:.06em}
+.suap-nav a{display:block;color:#43544a;text-decoration:none;padding:10px 12px;border-radius:8px;font-size:13px;transition:background .15s,color .15s}
+.suap-nav a:hover{background:#f2f7f4;color:#087443}
+.suap-nav a.active{background:#eaf5ee;color:#087443;font-weight:700;border-left:3px solid #087443}
+.suap-nav .nav-group{color:#87948c;text-transform:uppercase;font-size:10px;font-weight:750;padding:17px 12px 6px;letter-spacing:.075em}
 .suap-main{min-width:0}
-.suap-topline{height:8px;background:#14843b}
-.suap-content{padding:22px clamp(14px,2vw,32px) 38px;max-width:1900px;margin:0 auto}
+.suap-topline{height:5px;background:linear-gradient(90deg,#087443,#18a477)}
+.suap-content{padding:24px clamp(16px,2.2vw,36px) 42px;max-width:1980px;margin:0 auto}
 .suap-page-user{display:flex;justify-content:flex-end;align-items:center;gap:12px;font-size:12px;color:#475467;margin-bottom:8px}
 .suap-page-user a{color:#087443}
-.suap-content .card{border-radius:5px;box-shadow:none;border:1px solid #d7d7d7}
-.suap-content th{background:#e7e7e7;color:#007d70}
-.suap-content input,.suap-content select,.suap-content textarea{border-radius:5px}
+.suap-content .card{border-radius:12px;box-shadow:0 3px 14px rgba(27,51,37,.045);border:1px solid #e4ebe6}
+.suap-content th{background:#f5f8f6;color:#52685d}
+.suap-content input,.suap-content select,.suap-content textarea{border-radius:7px}
 @media(max-width:850px){.suap-shell{grid-template-columns:1fr}.suap-sidebar{position:relative;height:auto;min-height:0}.suap-brand{padding:10px 15px}.suap-user{padding:8px 12px}.suap-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.suap-nav .nav-group{grid-column:1/-1}.suap-content{padding:14px}}
-</style>
+\n
+.suap-content .page-header{margin-bottom:18px}
+.suap-content .page-header h1{font-size:clamp(23px,2vw,29px);font-weight:720;letter-spacing:-.55px;color:#1e3027}
+.suap-content .page-header p{color:#738178}
+.suap-content .toolbar,.suap-content .card{border-radius:12px}
+.suap-content button{transition:background .15s,border-color .15s,box-shadow .15s,transform .15s}
+.suap-content button:focus-visible,.suap-content a:focus-visible{outline:3px solid #08744335;outline-offset:2px}
+.suap-content input:focus,.suap-content select:focus,.suap-content textarea:focus{outline:3px solid #08744320;border-color:#087443}
+.suap-page-user{padding:0 2px 10px;border-bottom:1px solid #e8eeea;margin-bottom:18px}
+@media(max-width:850px){.suap-sidebar{border-right:0;border-bottom:1px solid #e5ebe7;box-shadow:none}.suap-nav a{background:#f7faf8}}
+\n</style>
 </head>
 <body>
 {% if usuario_logado %}

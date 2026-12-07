@@ -7,6 +7,7 @@ class ContratoGerencial(db.Model):
     gestao = db.Column(db.String(30), nullable=False, default='')
     codigo = db.Column(db.String(100), nullable=False)
     descricao = db.Column(db.String(255), nullable=True)
+    cor = db.Column(db.String(7), nullable=True, default='#e4eee8')
     __table_args__ = (db.UniqueConstraint('ug', 'gestao', 'codigo', name='uq_contrato_gerencial_campus_codigo'),)
 
 class VinculoFornecedorContrato(db.Model):

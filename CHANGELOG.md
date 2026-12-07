@@ -305,3 +305,11 @@
 - Corrige o template efetivamente incluído na página Faturas e processos (`processos_conteudo.html`): duplo clique edita a própria linha e botão flutuante (+) insere linha nova editável no topo.
 - Remove o campo de usuário do modal de autorização SUAP no template efetivamente exibido; o backend registra exclusivamente a identidade da sessão autenticada.
 - Substitui o botão Editar por edição inline na tabela.
+
+## 0.5.118
+- Consolida a gestão de processos em uma única página canônica (`/faturas`); `/processos` redireciona para ela e o template duplicado não utilizado foi removido.
+- Refaz a edição inline para manter mês e ano na mesma linha, com campos compactos e altura uniforme.
+- Melhora o botão flutuante de inclusão e o acabamento visual da tabela.
+- Remove a edição de cor do cadastro do processo. A cor passa a ser configurada centralmente em Configuração de contratos e aplicada às linhas correspondentes.
+- Adiciona persistência da cor do contrato gerencial com migração de schema compatível com bancos existentes.
+- Atualiza o estilo global para uma interface mais clara, limpa e consistente.
