@@ -330,3 +330,8 @@
 - Botão de adicionar linha redesenhado como botão circular com sinal de mais centralizado, posicionado sobre a borda superior da tabela.
 - Hover/foco do botão destaca visualmente a primeira linha como área de inserção.
 - Botões Salvar e Cancelar da edição inline padronizados com os componentes visuais do sistema, incluindo estados de hover e foco.
+
+## 0.5.122
+- Botão de adicionar reduzido e suavizado, com fundo branco e símbolo verde; no hover, recebe preenchimento verde.
+- Botão alinhado exatamente à divisão entre o cabeçalho da tabela e a primeira linha de dados.
+- O destaque de inserção passa a ser a borda superior da primeira linha, no ponto em que a nova linha será criada.
