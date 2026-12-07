@@ -325,3 +325,8 @@
 - Edição inline da lista de processos ajustada para manter mês/ano e contrato em uma única linha, sem exibir seletor de cor.
 - Cores padrão distintas para contratos novos e atualização automática dos contratos antigos que ainda utilizavam a cor neutra.
 - A edição manual das cores permanece exclusivamente em Configuração de contratos.
+
+## 0.5.121
+- Botão de adicionar linha redesenhado como botão circular com sinal de mais centralizado, posicionado sobre a borda superior da tabela.
+- Hover/foco do botão destaca visualmente a primeira linha como área de inserção.
+- Botões Salvar e Cancelar da edição inline padronizados com os componentes visuais do sistema, incluindo estados de hover e foco.
