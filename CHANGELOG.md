@@ -313,3 +313,9 @@
 - Remove a edição de cor do cadastro do processo. A cor passa a ser configurada centralmente em Configuração de contratos e aplicada às linhas correspondentes.
 - Adiciona persistência da cor do contrato gerencial com migração de schema compatível com bancos existentes.
 - Atualiza o estilo global para uma interface mais clara, limpa e consistente.
+
+## 0.5.119
+- Cadastro de fatura pela célula contrato/mês: modal compacto solicita apenas valor, número do processo e descrição em uma linha.
+- Contrato/categoria, fornecedor vinculado e competência são preenchidos automaticamente a partir da célula selecionada e da configuração de vínculos.
+- Clique em qualquer mês/linha abre o cadastro; células com lançamentos existentes informam quantos já estão cadastrados, permitindo múltiplos lançamentos na mesma competência.
+- Botão de cadastro geral mantém compatibilidade e usa competência atual.
