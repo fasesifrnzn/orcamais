@@ -335,3 +335,9 @@
 - Botão de adicionar reduzido e suavizado, com fundo branco e símbolo verde; no hover, recebe preenchimento verde.
 - Botão alinhado exatamente à divisão entre o cabeçalho da tabela e a primeira linha de dados.
 - O destaque de inserção passa a ser a borda superior da primeira linha, no ponto em que a nova linha será criada.
+
+## 0.5.123
+- Registro da autorização SUAP executado diretamente, sem modal de confirmação, usando a identidade da sessão autenticada.
+- Mantida a confirmação explícita somente para desfazer uma autorização.
+- Ações da linha autorizada organizadas em uma única faixa horizontal.
+- Botão de adicionar alterna para menos enquanto uma nova linha está em edição; ao clicar, remove a linha não salva e retorna ao estado de adicionar.

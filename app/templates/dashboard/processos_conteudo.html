@@ -6,6 +6,7 @@
 .proc-add-inline{position:absolute;top:35px;right:14px;transform:translateY(-50%);z-index:8;width:26px;height:26px;min-width:26px;padding:0;margin:0;display:flex;align-items:center;justify-content:center;box-sizing:border-box;border:1px solid #b9d5c4;border-radius:50%;background:#fff;color:#087443;font-size:0;line-height:1;box-shadow:0 1px 3px rgba(24,45,34,.12);cursor:pointer;transition:background .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease}
 .proc-add-inline::before,.proc-add-inline::after{content:"";position:absolute;left:50%;top:50%;display:block;width:11px;height:2px;border-radius:2px;background:#087443;transform:translate(-50%,-50%);pointer-events:none;transition:background .16s ease}
 .proc-add-inline::after{transform:translate(-50%,-50%) rotate(90deg)}
+.proc-add-inline.is-removing::after{display:none}.proc-add-inline.is-removing::before{width:11px;background:#b45309}.proc-add-inline.is-removing{border-color:#e7c99b;color:#b45309}.proc-add-inline.is-removing:hover{background:#b45309;border-color:#b45309}.proc-add-inline.is-removing:hover::before{background:#fff}
 .proc-add-inline:hover,.proc-add-inline:focus-visible{background:#087443;border-color:#087443;box-shadow:0 0 0 3px rgba(8,116,67,.12);transform:translateY(-50%) scale(1.06);outline:none}
 .proc-add-inline:hover::before,.proc-add-inline:hover::after,.proc-add-inline:focus-visible::before,.proc-add-inline:focus-visible::after{background:#fff}
 .proc-table-wrap:has(.proc-add-inline:hover) .proc-table tbody tr:first-child td,.proc-table-wrap:has(.proc-add-inline:focus-visible) .proc-table tbody tr:first-child td{background:#f0f8f3!important;border-top:2px solid #087443}
@@ -54,7 +55,7 @@
  <label>Fornecedor<input id="proc-fornecedor" maxlength="500"></label>
  <label>Valor (R$)<input id="proc-valor" inputmode="decimal" value="0,00" required></label>
  </form><div class="proc-modal-actions"><button type="button" id="proc-cancelar">Cancelar</button><button type="submit" form="proc-form" class="btn btn-primary">Salvar processo</button></div></div></div>
-<div class="proc-modal" id="proc-auth-modal"><div class="proc-modal-box" style="max-width:440px"><h2>Registrar autorização realizada no SUAP</h2><p id="proc-auth-resumo"></p><p id="proc-auth-identidade" class="proc-hint">A autorização será registrada automaticamente com a identidade da sessão SUAP.</p><div class="proc-modal-actions"><button type="button" id="proc-auth-cancelar">Cancelar</button><button type="button" id="proc-auth-confirmar" class="btn btn-primary">Registrar autorização</button></div></div></div>
+
 <div class="proc-modal" id="proc-siafi-modal"><div class="proc-modal-box" style="max-width:500px"><h2>Vincular pagamento no SIAFI</h2><p id="proc-siafi-resumo"></p><label>Documento de pagamento SIAFI<select id="proc-siafi-doc"><option value="">Carregando documentos...</option></select></label><div class="proc-modal-actions"><button type="button" id="proc-siafi-cancelar">Cancelar</button><button type="button" id="proc-siafi-confirmar" class="btn btn-primary">Confirmar pagamento</button></div></div></div>
 
 <script>
@@ -71,9 +72,15 @@
  let editingRow=null;
  const monthOpts=selected=>Array.from({length:12},(_,i)=>`<option value="${i+1}" ${Number(selected)===i+1?'selected':''}>${String(i+1).padStart(2,'0')}</option>`).join('');
  const inputCell=(field,value,attrs='')=>`<input class="proc-inline-input" data-field="${field}" value="${esc(value??'')}" ${attrs}>`;
+ function atualizarBotaoAdicionar(remover=false){
+  const b=$('proc-add-inline');if(!b)return;
+  b.classList.toggle('is-removing',!!remover);
+  b.title=remover?'Retirar linha nova':'Adicionar linha';
+  b.setAttribute('aria-label',b.title);
+ }
  function beginInlineEdit(tr,x,isNew=false){
   if(editingRow&&editingRow!==tr){alert('Salve ou cancele a edição atual antes de editar outra linha.');return}
-  editingRow=tr;tr.classList.add('proc-row-editing');if(isNew)tr.classList.add('proc-row-new');
+  editingRow=tr;tr.classList.add('proc-row-editing');if(isNew){tr.classList.add('proc-row-new');atualizarBotaoAdicionar(true)}
   const mes=Number(x.mes)||new Date().getMonth()+1,ano=Number(x.ano)||new Date().getFullYear();
   tr.cells[1].innerHTML=inputCell('processo',x.processo,'maxlength="200" required');
   tr.cells[2].innerHTML=inputCell('descricao',x.descricao,'maxlength="1000"');
@@ -95,11 +102,11 @@
   const id=tr.dataset.id||'',existing=id?processos.find(p=>p.id===Number(id)):null;
   const body={processo:val('processo').trim(),descricao:val('descricao').trim(),mes:val('mes'),ano:val('ano'),contrato:val('contrato').trim(),fornecedor:existing?.fornecedor||'',valor:val('valor')};
   if(!body.processo){alert('Informe o número do processo.');tr.querySelector('[data-field="processo"]').focus();return}
-  try{await req(id?`/api/processos-pagamento/${id}`:'/api/processos-pagamento',{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});editingRow=null;await carregar()}
+  try{await req(id?`/api/processos-pagamento/${id}`:'/api/processos-pagamento',{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});editingRow=null;atualizarBotaoAdicionar(false);await carregar()}
   catch(e){alert(e.message)}
  }
  function cancelInlineRow(tr){
-  const isNew=tr.classList.contains('proc-row-new')&&!tr.dataset.id;editingRow=null;
+  const isNew=tr.classList.contains('proc-row-new')&&!tr.dataset.id;editingRow=null;if(isNew)atualizarBotaoAdicionar(false);
   if(isNew){tr.remove();return}
   render();
  }
@@ -108,14 +115,24 @@
  function abrirForm(x=null){$('proc-form').reset();$('proc-id').value=x?.id||'';$('proc-modal-titulo').textContent=x?'Editar processo':'Adicionar processo';$('proc-processo').value=x?.processo||'';$('proc-descricao').value=x?.descricao||'';$('proc-mes').value=x?.mes||new Date().getMonth()+1;$('proc-ano-form').value=x?.ano||new Date().getFullYear();$('proc-contrato').value=x?.contrato||'';$('proc-fornecedor').value=x?.fornecedor||'';$('proc-valor').value=Number(x?.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});$('proc-modal').classList.add('open')}
  function fechar(id){$(id).classList.remove('open')}
  function updateSelection(){const checks=[...document.querySelectorAll('.proc-check:checked')], selected=checks.map(c=>processos.find(x=>x.id===Number(c.value))).filter(Boolean),pend=selected.filter(x=>!x.suap_autorizado_em&&!x.siafi_documento_pagamento),aut=selected.filter(x=>x.suap_autorizado_em&&!x.siafi_documento_pagamento),del=selected.filter(x=>!x.siafi_documento_pagamento);$('proc-autorizar-lote').disabled=!pend.length;$('proc-autorizar-lote').textContent=`Registrar autorização SUAP (${pend.length})`;$('proc-desfazer-lote').disabled=!aut.length;$('proc-desfazer-lote').textContent=`Desfazer autorização (${aut.length})`;$('proc-excluir-lote').disabled=!del.length;$('proc-excluir-lote').textContent=`Excluir selecionados (${del.length})`}
- function abrirAut(ids){idsAut=ids;$('proc-auth-resumo').textContent=ids.length===1?'Confirme a autorização deste processo.':`Serão autorizados ${ids.length} processos selecionados.`;$('proc-auth-modal').classList.add('open')}
+ async function registrarAutorizacao(ids){
+  if(!ids?.length)return;
+  try{
+   await req('/api/processos-pagamento/autorizar-lote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});
+   await carregar();
+  }catch(e){alert(e.message)}
+ }
  async function carregarDocsSiafi(){const d=await req('/api/processos-pagamento/documentos-siafi');$('proc-siafi-doc').innerHTML='<option value="">Selecione o documento...</option>'+d.documentos.map(x=>`<option value="${esc(x.codigo)}">${esc(x.codigo)} · ${esc(x.data)} · ${esc(x.fornecedor)} · ${fmt(x.valor)}</option>`).join('')}
- $('filtro-processos').addEventListener('submit',e=>{e.preventDefault();carregar()});$('proc-adicionar').onclick=addInlineRow;$('proc-add-inline').onclick=addInlineRow;$('proc-cancelar').onclick=()=>fechar('proc-modal');$('proc-auth-cancelar').onclick=()=>fechar('proc-auth-modal');$('proc-siafi-cancelar').onclick=()=>fechar('proc-siafi-modal');
+ $('filtro-processos').addEventListener('submit',e=>{e.preventDefault();carregar()});$('proc-adicionar').onclick=addInlineRow;
+ $('proc-add-inline').onclick=()=>{
+  if(editingRow?.classList.contains('proc-row-new')){cancelInlineRow(editingRow);return}
+  addInlineRow();
+ };$('proc-cancelar').onclick=()=>fechar('proc-modal');$('proc-siafi-cancelar').onclick=()=>fechar('proc-siafi-modal');
  $('proc-form').onsubmit=async e=>{e.preventDefault();const id=$('proc-id').value,body={processo:$('proc-processo').value,descricao:$('proc-descricao').value,mes:$('proc-mes').value,ano:$('proc-ano-form').value,contrato:$('proc-contrato').value,fornecedor:$('proc-fornecedor').value,valor:$('proc-valor').value};try{await req(id?`/api/processos-pagamento/${id}`:'/api/processos-pagamento',{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});fechar('proc-modal');await carregar()}catch(e){alert(e.message)}};
  $('proc-linhas').ondblclick=e=>{const tr=e.target.closest('tr[data-id]');if(tr&&!e.target.closest('button,input,select'))beginInlineEdit(tr,processos.find(x=>x.id===Number(tr.dataset.id)),false)};
- $('proc-linhas').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const row=b.closest('tr');if(b.classList.contains('proc-row-save')){await saveInlineRow(row);return}if(b.classList.contains('proc-row-cancel')){cancelInlineRow(row);return}const x=processos.find(y=>y.id===Number(b.dataset.id));if(b.classList.contains('proc-editar'))abrirForm(x);if(b.classList.contains('proc-excluir')){if(!confirm(`Excluir o processo ${x.processo}? Esta operação não poderá ser desfeita.`))return;try{await req(`/api/processos-pagamento/${x.id}`,{method:'DELETE'});await carregar()}catch(e){alert(e.message)}}if(b.classList.contains('proc-autorizar'))abrirAut([x.id]);if(b.classList.contains('proc-desfazer')){if(!confirm(`Desfazer a autorização do processo ${x.processo}?`))return;try{await req('/api/processos-pagamento/desfazer-autorizacao-lote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:[x.id]})});await carregar()}catch(err){alert(err.message)}}if(b.classList.contains('proc-vincular')){siafiId=x.id;$('proc-siafi-resumo').textContent=`Processo ${x.processo} · ${x.fornecedor}`;$('proc-siafi-modal').classList.add('open');try{await carregarDocsSiafi()}catch(e){alert(e.message)}}};
- $('proc-selecionar-todos').onchange=e=>{document.querySelectorAll('.proc-check').forEach(x=>x.checked=e.target.checked);updateSelection()};$('proc-linhas').onchange=e=>{if(e.target.classList.contains('proc-check'))updateSelection()};$('proc-limpar-selecao').onclick=()=>{document.querySelectorAll('.proc-check').forEach(x=>x.checked=false);$('proc-selecionar-todos').checked=false;updateSelection()};$('proc-autorizar-lote').onclick=()=>abrirAut([...document.querySelectorAll('.proc-check:checked')].map(x=>processos.find(p=>p.id===Number(x.value))).filter(p=>p&&!p.suap_autorizado_em&&!p.siafi_documento_pagamento).map(p=>p.id));
- $('proc-auth-confirmar').onclick=async()=>{try{await req('/api/processos-pagamento/autorizar-lote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:idsAut})});fechar('proc-auth-modal');await carregar()}catch(e){alert(e.message)}};
+ $('proc-linhas').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const row=b.closest('tr');if(b.classList.contains('proc-row-save')){await saveInlineRow(row);return}if(b.classList.contains('proc-row-cancel')){cancelInlineRow(row);return}const x=processos.find(y=>y.id===Number(b.dataset.id));if(b.classList.contains('proc-editar'))abrirForm(x);if(b.classList.contains('proc-excluir')){if(!confirm(`Excluir o processo ${x.processo}? Esta operação não poderá ser desfeita.`))return;try{await req(`/api/processos-pagamento/${x.id}`,{method:'DELETE'});await carregar()}catch(e){alert(e.message)}}if(b.classList.contains('proc-autorizar'))await registrarAutorizacao([x.id]);if(b.classList.contains('proc-desfazer')){if(!confirm(`Desfazer a autorização do processo ${x.processo}?`))return;try{await req('/api/processos-pagamento/desfazer-autorizacao-lote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:[x.id]})});await carregar()}catch(err){alert(err.message)}}if(b.classList.contains('proc-vincular')){siafiId=x.id;$('proc-siafi-resumo').textContent=`Processo ${x.processo} · ${x.fornecedor}`;$('proc-siafi-modal').classList.add('open');try{await carregarDocsSiafi()}catch(e){alert(e.message)}}};
+ $('proc-selecionar-todos').onchange=e=>{document.querySelectorAll('.proc-check').forEach(x=>x.checked=e.target.checked);updateSelection()};$('proc-linhas').onchange=e=>{if(e.target.classList.contains('proc-check'))updateSelection()};$('proc-limpar-selecao').onclick=()=>{document.querySelectorAll('.proc-check').forEach(x=>x.checked=false);$('proc-selecionar-todos').checked=false;updateSelection()};$('proc-autorizar-lote').onclick=()=>registrarAutorizacao([...document.querySelectorAll('.proc-check:checked')].map(x=>processos.find(p=>p.id===Number(x.value))).filter(p=>p&&!p.suap_autorizado_em&&!p.siafi_documento_pagamento).map(p=>p.id));
+ 
  $('proc-siafi-confirmar').onclick=async()=>{const documento=$('proc-siafi-doc').value;if(!documento){alert('Selecione o documento de pagamento do SIAFI.');return}try{await req(`/api/processos-pagamento/${siafiId}/vincular-siafi`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({documento})});fechar('proc-siafi-modal');await carregar()}catch(e){alert(e.message)}};
  $('proc-desfazer-lote').onclick=async()=>{const ids=[...document.querySelectorAll('.proc-check:checked')].map(x=>processos.find(p=>p.id===Number(x.value))).filter(p=>p&&p.suap_autorizado_em&&!p.siafi_documento_pagamento).map(p=>p.id);if(!ids.length)return;if(!confirm(`Desfazer a autorização SUAP de ${ids.length} processo(s) selecionado(s)?`))return;try{await req('/api/processos-pagamento/desfazer-autorizacao-lote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});await carregar()}catch(e){alert(e.message)}};
  $('proc-excluir-lote').onclick=async()=>{const ids=[...document.querySelectorAll('.proc-check:checked')].map(x=>processos.find(p=>p.id===Number(x.value))).filter(p=>p&&!p.siafi_documento_pagamento).map(p=>p.id);if(!ids.length)return;if(!confirm(`Excluir ${ids.length} processo(s) selecionado(s)? Esta ação não pode ser desfeita. Processos pagos no SIAFI não podem ser excluídos.`))return;try{const d=await req('/api/processos-pagamento/excluir-lote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});alert(`${d.excluidos} processo(s) excluído(s).`);await carregar()}catch(e){alert(e.message)}};
