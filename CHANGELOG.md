@@ -295,3 +295,8 @@
 ## 0.5.115
 - Processos: remove o campo de identificação manual da autorização SUAP; o frontend envia somente os IDs e a API registra automaticamente o usuário da sessão autenticada.
 - Modal de autorização informa, apenas como confirmação visual, o usuário autenticado retornado pela sessão.
+
+## 0.5.116
+- Processos: duplo clique habilita edição diretamente na linha da tabela, com salvar/cancelar.
+- Processos: botão flutuante (+) na borda superior da tabela insere uma linha nova em branco na primeira posição, já em edição; o botão Adicionar processo usa o mesmo fluxo.
+- Cadastro e edição inline reutilizam as rotas existentes de criação e atualização, preservando o fornecedor existente nas edições.
