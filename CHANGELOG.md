@@ -300,3 +300,8 @@
 - Processos: duplo clique habilita edição diretamente na linha da tabela, com salvar/cancelar.
 - Processos: botão flutuante (+) na borda superior da tabela insere uma linha nova em branco na primeira posição, já em edição; o botão Adicionar processo usa o mesmo fluxo.
 - Cadastro e edição inline reutilizam as rotas existentes de criação e atualização, preservando o fornecedor existente nas edições.
+
+## 0.5.117
+- Corrige o template efetivamente incluído na página Faturas e processos (`processos_conteudo.html`): duplo clique edita a própria linha e botão flutuante (+) insere linha nova editável no topo.
+- Remove o campo de usuário do modal de autorização SUAP no template efetivamente exibido; o backend registra exclusivamente a identidade da sessão autenticada.
+- Substitui o botão Editar por edição inline na tabela.
