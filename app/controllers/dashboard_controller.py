@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from types import SimpleNamespace
 import calendar
 import re
-from flask import Blueprint, jsonify, render_template, request, current_app
+from flask import Blueprint, jsonify, render_template, request, current_app, session, redirect, url_for
 from sqlalchemy import func, or_
 from app import db
 from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, ContratoGerencial, VinculoFornecedorContrato, FaturaCadastro, AlteracaoRubrica
@@ -1683,10 +1683,79 @@ def api_pagamentos_documentos():
     return jsonify({"pagamentos": linhas, "total": len(linhas), "faturas": faturas_json, "campus": c["nome"]})
 
 
+
+def _suap_config():
+    import os
+    return {
+        "base": os.getenv("SUAP_BASE_URL", "https://suap.ifrn.edu.br").rstrip("/"),
+        "client_id": os.getenv("SUAP_CLIENT_ID", "").strip(),
+        "redirect_uri": os.getenv("SUAP_REDIRECT_URI", "").strip(),
+        "scope": os.getenv("SUAP_SCOPE", "identificacao email documentos_pessoais").strip(),
+    }
+
+
+@dashboard_bp.get("/login")
+def login():
+    return render_template("login.html", suap=_suap_config())
+
+
+@dashboard_bp.get("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("dashboard.login"))
+
+
+@dashboard_bp.get("/api/suap/status")
+def suap_status():
+    cfg = _suap_config()
+    return jsonify({"configured": bool(cfg["client_id"] and cfg["redirect_uri"]),
+                    "client_id": cfg["client_id"], "redirect_uri": cfg["redirect_uri"],
+                    "base_url": cfg["base"], "scope": cfg["scope"]})
+
+
+@dashboard_bp.post("/api/suap/client-login")
+def suap_client_login():
+    import urllib.request
+    import urllib.error
+    cfg = _suap_config()
+    if not cfg["client_id"] or not cfg["redirect_uri"]:
+        return jsonify({"erro": "Login SUAP não configurado. Defina SUAP_CLIENT_ID e SUAP_REDIRECT_URI no ambiente."}), 503
+    data = request.get_json(silent=True) or {}
+    token = str(data.get("accessToken") or "").strip()
+    if not token or len(token) > 4096:
+        return jsonify({"erro": "Token SUAP ausente ou inválido."}), 400
+    req = urllib.request.Request(
+        cfg["base"] + "/api/rh/meus-dados/",
+        headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as response:
+            perfil = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        current_app.logger.exception("Falha ao validar token SUAP")
+        return jsonify({"erro": "Não foi possível validar o usuário no SUAP. Tente entrar novamente."}), 401
+    nome = str(perfil.get("nome_usual") or perfil.get("nome") or perfil.get("full_name") or "").strip()
+    matricula = str(perfil.get("matricula") or perfil.get("username") or perfil.get("identificacao") or "").strip()
+    username = str(perfil.get("username") or perfil.get("login") or matricula).strip()
+    if not nome and not username:
+        return jsonify({"erro": "O SUAP não retornou uma identificação válida para o usuário."}), 401
+    session.clear()
+    session["authenticated"] = True
+    session["suap_user"] = {"nome": nome or username, "matricula": matricula, "username": username}
+    session.permanent = True
+    return jsonify({"ok": True, "usuario": session["suap_user"]})
+
+
+@dashboard_bp.get("/api/session")
+def api_session():
+    return jsonify({"authenticated": bool(session.get("authenticated")),
+                    "usuario": session.get("suap_user") if session.get("authenticated") else None})
+
+
 @dashboard_bp.get("/processos")
 def processos_pagamento():
-    """Lista os processos de pagamento importados/cadastrados na aba PAGAMENTOS."""
-    return render_template("dashboard/processos.html", unidades=UNIDADES, ano_atual=date.today().year)
+    """Alias da página unificada de faturas e processos."""
+    return render_template("dashboard/faturas.html", unidades=UNIDADES, ano_atual=date.today().year)
 
 
 @dashboard_bp.post("/api/processos-pagamento/<int:processo_id>/editar-valor")
@@ -1728,7 +1797,7 @@ def api_processos_pagamento():
         q = q.filter(or_(FaturaCadastro.processo.ilike(f"%{termo}%"), FaturaCadastro.descricao.ilike(f"%{termo}%"), FaturaCadastro.contrato.ilike(f"%{termo}%"), FaturaCadastro.fornecedor.ilike(f"%{termo}%")))
     regs = q.order_by(FaturaCadastro.mes, FaturaCadastro.contrato, FaturaCadastro.processo).all()
     contratos = sorted({str(x.contrato or "").strip() for x in FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all() if str(x.contrato or "").strip()})
-    return jsonify({"processos": [{"id": x.id, "processo": x.processo, "descricao": x.descricao or "", "mes": x.mes, "ano": x.ano, "contrato": x.contrato or "", "fornecedor": x.fornecedor or "", "valor": money(x.valor), "origem": x.origem, "pagamentos_alocados": len(x.pagamentos or []), "cor_contrato": x.cor_contrato or "", "suap_autorizado_em": x.suap_autorizado_em.isoformat(sep=" ") if x.suap_autorizado_em else "", "suap_autorizado_por": x.suap_autorizado_por or "", "siafi_documento_pagamento": x.siafi_documento_pagamento or "", "siafi_pago_em": x.siafi_pago_em.isoformat(sep=" ") if x.siafi_pago_em else "", "status": "PAGO_SIAFI" if x.siafi_documento_pagamento else ("AUTORIZADO_SUAP" if x.suap_autorizado_em else "PENDENTE")} for x in regs], "contratos": contratos, "total": len(regs), "campus": c["nome"], "usuario_sugerido": _usuario_requisicao()})
+    return jsonify({"processos": [{"id": x.id, "processo": x.processo, "descricao": x.descricao or "", "mes": x.mes, "ano": x.ano, "contrato": x.contrato or "", "fornecedor": x.fornecedor or "", "valor": money(x.valor), "origem": x.origem, "pagamentos_alocados": len(x.pagamentos or []), "cor_contrato": x.cor_contrato or "", "suap_autorizado_em": x.suap_autorizado_em.isoformat(sep=" ") if x.suap_autorizado_em else "", "suap_autorizado_por": x.suap_autorizado_por or "", "siafi_documento_pagamento": x.siafi_documento_pagamento or "", "siafi_pago_em": x.siafi_pago_em.isoformat(sep=" ") if x.siafi_pago_em else "", "status": "PAGO_SIAFI" if x.siafi_documento_pagamento else ("AUTORIZADO_SUAP" if x.suap_autorizado_em else "PENDENTE")} for x in regs], "contratos": contratos, "total": len(regs), "campus": c["nome"], "usuario_sugerido": (session.get("suap_user") or {}).get("nome", "")})
 
 
 def _agora_local():
@@ -1801,12 +1870,51 @@ def atualizar_processo_pagamento(processo_id):
     return jsonify({"ok": True, "processo": _processo_json(reg)})
 
 
+
+@dashboard_bp.post("/api/processos-pagamento/excluir-lote")
+def excluir_processos_lote():
+    c = campus_selecionado()
+    if not c: return jsonify({"erro": "Campus inválido."}), 400
+    dados = request.get_json(silent=True) or {}
+    try: ids = list({int(x) for x in (dados.get("ids") or [])})
+    except (TypeError, ValueError): return jsonify({"erro": "Seleção inválida."}), 400
+    if not ids: return jsonify({"erro": "Selecione ao menos um processo."}), 400
+    regs = FaturaCadastro.query.filter(FaturaCadastro.id.in_(ids), FaturaCadastro.ug == str(c["ug"]), FaturaCadastro.gestao == str(c["gestao"])).all()
+    pagos = [x.processo for x in regs if x.siafi_documento_pagamento]
+    if pagos: return jsonify({"erro": "Não é permitido excluir processos já vinculados a pagamento no SIAFI: " + ", ".join(pagos[:5])}), 409
+    for reg in regs: db.session.delete(reg)
+    db.session.commit()
+    return jsonify({"ok": True, "excluidos": len(regs)})
+
+
+@dashboard_bp.post("/api/processos-pagamento/desfazer-autorizacao-lote")
+def desfazer_autorizacao_processos_lote():
+    c = campus_selecionado()
+    if not c: return jsonify({"erro": "Campus inválido."}), 400
+    dados = request.get_json(silent=True) or {}
+    try: ids = list({int(x) for x in (dados.get("ids") or [])})
+    except (TypeError, ValueError): return jsonify({"erro": "Seleção inválida."}), 400
+    if not ids: return jsonify({"erro": "Selecione ao menos um processo."}), 400
+    regs = FaturaCadastro.query.filter(FaturaCadastro.id.in_(ids), FaturaCadastro.ug == str(c["ug"]), FaturaCadastro.gestao == str(c["gestao"])).all()
+    bloqueados = [x.processo for x in regs if x.siafi_documento_pagamento]
+    if bloqueados: return jsonify({"erro": "Não é possível desfazer autorização de processo já pago no SIAFI: " + ", ".join(bloqueados[:5])}), 409
+    alterados = 0
+    for reg in regs:
+        if reg.suap_autorizado_em:
+            reg.suap_autorizado_em = None
+            reg.suap_autorizado_por = None
+            alterados += 1
+    db.session.commit()
+    return jsonify({"ok": True, "desfeitas": alterados})
+
+
 @dashboard_bp.delete("/api/processos-pagamento/<int:processo_id>")
 def excluir_processo_pagamento(processo_id):
     c = campus_selecionado()
     if not c: return jsonify({"erro": "Campus inválido."}), 400
     reg = FaturaCadastro.query.filter_by(id=processo_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
     if not reg: return jsonify({"erro": "Processo não encontrado."}), 404
+    if reg.siafi_documento_pagamento: return jsonify({"erro": "Não é permitido excluir processo já pago no SIAFI."}), 409
     db.session.delete(reg); db.session.commit()
     return jsonify({"ok": True})
 
@@ -1816,8 +1924,11 @@ def autorizar_processos_lote():
     c = campus_selecionado()
     if not c: return jsonify({"erro": "Campus inválido."}), 400
     dados = request.get_json(silent=True) or {}; ids = dados.get("ids") or []
-    usuario = str(dados.get("usuario") or _usuario_requisicao()).strip()
-    if not usuario: return jsonify({"erro": "Informe o usuário responsável pela autorização no SUAP."}), 400
+    identidade = session.get("suap_user") or {}
+    usuario = str(identidade.get("nome") or identidade.get("username") or "").strip()
+    matricula = str(identidade.get("matricula") or "").strip()
+    if not usuario: return jsonify({"erro": "Não foi possível identificar o usuário autenticado no SUAP."}), 401
+    usuario = (usuario + (f" ({matricula})" if matricula else ""))[:200]
     if not isinstance(ids, list) or not ids: return jsonify({"erro": "Selecione ao menos um processo."}), 400
     regs = FaturaCadastro.query.filter(FaturaCadastro.id.in_([int(x) for x in ids]), FaturaCadastro.ug == str(c["ug"]), FaturaCadastro.gestao == str(c["gestao"])).all()
     agora = _agora_local()
@@ -1835,8 +1946,11 @@ def autorizar_processo_individual(processo_id):
     reg = FaturaCadastro.query.filter_by(id=processo_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
     if not reg: return jsonify({"erro": "Processo não encontrado."}), 404
     dados = request.get_json(silent=True) or {}
-    usuario = str(dados.get("usuario") or _usuario_requisicao()).strip()
-    if not usuario: return jsonify({"erro": "Informe o usuário responsável pela autorização no SUAP."}), 400
+    identidade = session.get("suap_user") or {}
+    usuario = str(identidade.get("nome") or identidade.get("username") or "").strip()
+    matricula = str(identidade.get("matricula") or "").strip()
+    if not usuario: return jsonify({"erro": "Não foi possível identificar o usuário autenticado no SUAP."}), 401
+    usuario = (usuario + (f" ({matricula})" if matricula else ""))[:200]
     if reg.siafi_documento_pagamento: return jsonify({"erro": "Este processo já está marcado como pago no SIAFI."}), 409
     reg.suap_autorizado_em = _agora_local(); reg.suap_autorizado_por = usuario[:200]
     db.session.commit()

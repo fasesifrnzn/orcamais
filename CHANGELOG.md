@@ -280,3 +280,14 @@
 - Vínculo do processo a documento de pagamento importado do SIAFI; status visual muda de pendente para autorizado e depois pago.
 - Migração aditiva dos novos campos de auditoria e vínculo SIAFI, sem apagar registros existentes.
 - Mantida a regra da página Pagamentos: somente documentos do exercício vigente e sem somar Restos a Pagar.
+
+## 0.5.114
+- Unifica a lista avançada de processos dentro da página Faturas e processos; a rota /processos passa a abrir a mesma página integrada.
+- Reorganiza a navegação com sidebar e identidade visual inspirada no SUAP.
+- Adiciona login institucional SUAP/IFRN com OAuth2 Implicit, validação do token em /api/rh/meus-dados/ e sessão Flask.
+- Protege páginas e APIs por sessão autenticada; inclui logout e endpoint de status da sessão.
+- Registra autorizações com a identidade retornada pelo SUAP na sessão, não por nome digitado pelo operador.
+- Permite selecionar processos já autorizados; adiciona desfazer autorização e exclusão em lote, bloqueando exclusão/desautorização de processos pagos no SIAFI.
+- Adiciona ordenação clicável nos cabeçalhos e oculta a coluna Fornecedor na grade de processos.
+- Configura variáveis SUAP_CLIENT_ID, SUAP_REDIRECT_URI, SUAP_BASE_URL e SUAP_SCOPE no Compose e no .env.example.
+- O login SUAP requer cadastro de aplicação OAuth e configuração do Client ID e Redirect URI no Portainer; não utiliza Client Secret.
