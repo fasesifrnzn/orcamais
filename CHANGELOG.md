@@ -319,3 +319,9 @@
 - Contrato/categoria, fornecedor vinculado e competência são preenchidos automaticamente a partir da célula selecionada e da configuração de vínculos.
 - Clique em qualquer mês/linha abre o cadastro; células com lançamentos existentes informam quantos já estão cadastrados, permitindo múltiplos lançamentos na mesma competência.
 - Botão de cadastro geral mantém compatibilidade e usa competência atual.
+
+## 0.5.120
+- Menu lateral recolhível, com botão para ocultar/reabrir e preferência mantida no navegador.
+- Edição inline da lista de processos ajustada para manter mês/ano e contrato em uma única linha, sem exibir seletor de cor.
+- Cores padrão distintas para contratos novos e atualização automática dos contratos antigos que ainda utilizavam a cor neutra.
+- A edição manual das cores permanece exclusivamente em Configuração de contratos.

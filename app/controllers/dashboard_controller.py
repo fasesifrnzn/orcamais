@@ -1043,11 +1043,27 @@ def configuracoes_contratos():
     return render_template("dashboard/configuracoes_contratos.html", unidades=UNIDADES)
 
 
+_PALETA_CORES_CONTRATOS = ['#DCEAFE', '#FCE7D6', '#DDF3E4', '#F3E2F8', '#FFF1C7', '#DDEFF0', '#F8DFE3', '#E6E8FA', '#E8F0D5', '#FCE8D5', '#D9EAF7', '#F4E4D7', '#DDEDEB', '#F1E3EC', '#E7E9D8', '#E2E2F2']
+
+def _cores_contratos_com_padrao(contratos):
+    """Aplica cores distintas aos contratos ainda com a cor neutra legada."""
+    alterou = False
+    contratos_ordenados = sorted(contratos, key=lambda item: (item.codigo or "").casefold())
+    for indice, contrato in enumerate(contratos_ordenados):
+        if not contrato.cor or str(contrato.cor).lower() == "#e4eee8":
+            contrato.cor = _PALETA_CORES_CONTRATOS[indice % len(_PALETA_CORES_CONTRATOS)]
+            alterou = True
+    if alterou:
+        db.session.commit()
+    return {item.codigo: (item.cor or _PALETA_CORES_CONTRATOS[i % len(_PALETA_CORES_CONTRATOS)])
+            for i, item in enumerate(contratos_ordenados)}
+
 @dashboard_bp.get("/api/configuracoes/contratos")
 def api_configuracoes_contratos():
     c = campus_selecionado()
     if not c: return jsonify({"erro": "Campus inválido."}), 400
     contratos = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(ContratoGerencial.codigo).all()
+    cores_contratos = _cores_contratos_com_padrao(contratos)
     vinculos = VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()
     # Fornecedores conhecidos no cadastro de empenhos; um fornecedor pode ter vários contratos.
     empenhos = Documento.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), fase=FASE_EMPENHO).all()
@@ -1056,7 +1072,7 @@ def api_configuracoes_contratos():
         codigo = str(d.favorecido or d.favorecido_nome or "").strip()
         nome = str(d.favorecido_nome or d.favorecido or "Não informado").strip()
         if codigo: fornecedores[codigo] = {"codigo": codigo, "nome": nome}
-    return jsonify({"contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao, "cor": x.cor or "#e4eee8"} for x in contratos],
+    return jsonify({"contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao, "cor": cores_contratos.get(x.codigo, "#DCEAFE")} for x in contratos],
         "vinculos": [{"id": v.id, "fornecedor_codigo": v.fornecedor_codigo, "fornecedor_nome": v.fornecedor_nome or "", "contrato_id": v.contrato_id, "contrato_codigo": v.contrato.codigo} for v in vinculos],
         "fornecedores": sorted(fornecedores.values(), key=lambda x: x["nome"].casefold())})
 
@@ -1068,7 +1084,12 @@ def api_criar_contrato_gerencial():
     if not c or not codigo: return jsonify({"erro": "Informe um código de contrato e um campus válido."}), 400
     existente = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=codigo).first()
     if existente: return jsonify({"erro": "Esse código de contrato já está cadastrado."}), 409
-    item = ContratoGerencial(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=codigo, descricao=descricao or None, cor="#e4eee8")
+    existentes = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(ContratoGerencial.codigo).all()
+    _cores_contratos_com_padrao(existentes)
+    usadas = {str(x.cor).lower() for x in existentes if x.cor}
+    cor_padrao = next((cor for cor in _PALETA_CORES_CONTRATOS if cor.lower() not in usadas),
+                      _PALETA_CORES_CONTRATOS[len(existentes) % len(_PALETA_CORES_CONTRATOS)])
+    item = ContratoGerencial(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=codigo, descricao=descricao or None, cor=cor_padrao)
     db.session.add(item); db.session.commit()
     return jsonify({"ok": True, "id": item.id})
 
@@ -1810,7 +1831,8 @@ def api_processos_pagamento():
         q = q.filter(or_(FaturaCadastro.processo.ilike(f"%{termo}%"), FaturaCadastro.descricao.ilike(f"%{termo}%"), FaturaCadastro.contrato.ilike(f"%{termo}%"), FaturaCadastro.fornecedor.ilike(f"%{termo}%")))
     regs = q.order_by(FaturaCadastro.mes, FaturaCadastro.contrato, FaturaCadastro.processo).all()
     contratos = sorted({str(x.contrato or "").strip() for x in FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all() if str(x.contrato or "").strip()})
-    cores_contratos = {x.codigo: (x.cor or "#e4eee8") for x in ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()}
+    contratos_configurados = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(ContratoGerencial.codigo).all()
+    cores_contratos = _cores_contratos_com_padrao(contratos_configurados)
     return jsonify({"cores_contratos": cores_contratos, "processos": [{"id": x.id, "processo": x.processo, "descricao": x.descricao or "", "mes": x.mes, "ano": x.ano, "contrato": x.contrato or "", "fornecedor": x.fornecedor or "", "valor": money(x.valor), "origem": x.origem, "pagamentos_alocados": len(x.pagamentos or []), "cor_contrato": cores_contratos.get(x.contrato or "", "#e4eee8"), "suap_autorizado_em": x.suap_autorizado_em.isoformat(sep=" ") if x.suap_autorizado_em else "", "suap_autorizado_por": x.suap_autorizado_por or "", "siafi_documento_pagamento": x.siafi_documento_pagamento or "", "siafi_pago_em": x.siafi_pago_em.isoformat(sep=" ") if x.siafi_pago_em else "", "status": "PAGO_SIAFI" if x.siafi_documento_pagamento else ("AUTORIZADO_SUAP" if x.suap_autorizado_em else "PENDENTE")} for x in regs], "contratos": contratos, "total": len(regs), "campus": c["nome"], "usuario_sugerido": (session.get("suap_user") or {}).get("nome", "")})
 
 

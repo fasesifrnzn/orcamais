@@ -5,12 +5,12 @@
 .proc-table-wrap{position:relative}
 .proc-add-inline{position:sticky;float:right;top:7px;margin:7px 9px -39px 0;z-index:8;width:32px;height:32px;display:grid;place-items:center;border:1px solid #0d7138;border-radius:10px;background:#087c42;color:#fff;font-size:22px;font-weight:500;line-height:1;box-shadow:0 3px 10px rgba(8,116,67,.22);cursor:pointer;transition:transform .15s,background .15s}.proc-add-inline:hover{background:#066b3b;transform:translateY(-1px)}
 
-.proc-row-editing td{background:#f0f8f3!important;white-space:nowrap!important;overflow:visible!important;padding-top:8px;padding-bottom:8px}.proc-row-editing .proc-status{white-space:nowrap}
+.proc-row-editing td{background:#f0f8f3!important;white-space:nowrap!important;overflow:visible!important;padding:6px 5px!important}.proc-row-editing .proc-inline-input{height:32px;padding:4px 7px;font-size:11px}.proc-row-editing .col-month{width:130px}.proc-row-editing .col-contract{width:150px}.proc-row-editing .proc-status{white-space:nowrap}
 .proc-row-new td{border-top:2px solid #16833b}
 .proc-inline-input{width:100%;min-width:0;box-sizing:border-box;height:34px;padding:6px 9px;border:1px solid #c8d8ce;border-radius:7px;background:#fff;font:inherit;color:#17211b;font-size:12px}.proc-inline-input:focus{outline:3px solid #14843b20;border-color:#14843b}
-.proc-inline-month,.proc-inline-contract,.proc-inline-actions{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
-.proc-inline-month select{width:65px}.proc-inline-month input{width:65px}
-.proc-inline-contract input[type=text]{min-width:0;flex:1}.proc-inline-contract input[type=color]{width:27px;height:27px;padding:1px}
+.proc-inline-month,.proc-inline-contract,.proc-inline-actions{display:flex;gap:4px;align-items:center;flex-wrap:nowrap;min-width:0}
+.proc-inline-month select{width:58px;min-width:58px;flex:0 0 58px}.proc-inline-month input{width:62px;min-width:62px;flex:0 0 62px}
+.proc-inline-contract input[type=text]{min-width:0;width:100%;flex:1}
 .proc-inline-actions button{font-size:11px;padding:7px 10px;border-radius:7px}.proc-inline-actions .btn-primary{background:#087443;color:white;border-color:#087443}
 
 @media(max-width:700px){.proc-form{grid-template-columns:1fr}.proc-form .wide{grid-column:auto}}
@@ -72,7 +72,7 @@
   tr.cells[1].innerHTML=inputCell('processo',x.processo,'maxlength="200" required');
   tr.cells[2].innerHTML=inputCell('descricao',x.descricao,'maxlength="1000"');
   tr.cells[3].innerHTML=`<div class="proc-inline-month"><select class="proc-inline-input" data-field="mes" aria-label="Mês">${monthOpts(mes)}</select><input class="proc-inline-input proc-inline-year" data-field="ano" type="number" min="2000" max="2100" value="${ano}" aria-label="Ano" required></div>`;
-  tr.cells[4].innerHTML=`<div class="proc-inline-contract"><span class="proc-contract-swatch" style="background:${esc(coresContratos[x.contrato]||'#e4eee8')}"></span>${inputCell('contrato',x.contrato,'list="proc-contratos" maxlength="150" placeholder="Contrato"')}</div>`;
+  tr.cells[4].innerHTML=`<div class="proc-inline-contract">${inputCell('contrato',x.contrato,'list="proc-contratos" maxlength="150" placeholder="Contrato"')}</div>`;
   tr.cells[5].innerHTML=inputCell('valor',Number(x.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),'inputmode="decimal" required');
   tr.cells[6].innerHTML='<span class="proc-status pending">NOVO / EDIÇÃO</span>';
   tr.cells[7].innerHTML=esc(x.siafi_documento_pagamento||'—');

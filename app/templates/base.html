@@ -7,7 +7,7 @@
 <style>
 :root{--suap-sidebar:#ffffff;--suap-sidebar-active:#eaf5ee;--suap-teal:#087f70;--suap-green:#087443;--suap-border:#e2e9e5;--suap-gray:#f6f8f7}
 body{background:#f6f8f7;color:#1f2d26}
-.suap-shell{min-height:100vh;display:grid;grid-template-columns:245px minmax(0,1fr)}
+.suap-shell{min-height:100vh;display:grid;grid-template-columns:245px minmax(0,1fr);transition:grid-template-columns .2s}.suap-shell.menu-collapsed{grid-template-columns:0 minmax(0,1fr)}.suap-shell.menu-collapsed .suap-sidebar{display:none}
 .suap-sidebar{background:var(--suap-sidebar);color:#24352c;min-height:100vh;padding:0 0 24px;position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid #e5ebe7;box-shadow:2px 0 12px rgba(25,50,36,.025)}
 .suap-brand{font-size:30px;font-weight:650;letter-spacing:-1.4px;padding:17px 18px 18px;border-bottom:1px solid #edf1ee;color:#087443}
 .suap-user{display:flex;align-items:center;gap:10px;padding:14px 12px;color:#26372e;font-size:13px}
@@ -21,7 +21,7 @@ body{background:#f6f8f7;color:#1f2d26}
 .suap-main{min-width:0}
 .suap-topline{height:5px;background:linear-gradient(90deg,#087443,#18a477)}
 .suap-content{padding:24px clamp(16px,2.2vw,36px) 42px;max-width:1980px;margin:0 auto}
-.suap-page-user{display:flex;justify-content:flex-end;align-items:center;gap:12px;font-size:12px;color:#475467;margin-bottom:8px}
+.suap-page-user{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px;color:#475467;margin-bottom:8px}.suap-menu-toggle{display:inline-flex;align-items:center;gap:7px;border:1px solid #dce6df;background:#fff;color:#315341;border-radius:8px;padding:7px 10px;font-size:12px;font-weight:650;cursor:pointer;box-shadow:0 1px 3px #183b2510}.suap-menu-toggle:hover{background:#f0f7f2;border-color:#b8d3c1}.suap-menu-toggle svg{width:15px;height:15px}
 .suap-page-user a{color:#087443}
 .suap-content .card{border-radius:12px;box-shadow:0 3px 14px rgba(27,51,37,.045);border:1px solid #e4ebe6}
 .suap-content th{background:#f5f8f6;color:#52685d}
@@ -42,7 +42,7 @@ body{background:#f6f8f7;color:#1f2d26}
 <body>
 {% if usuario_logado %}
 <div class="suap-shell">
-<aside class="suap-sidebar">
+<aside class="suap-sidebar" id="suap-sidebar">
  <div class="suap-brand">suap <span style="font-size:12px;color:#aaa;letter-spacing:0">ORÇA+</span></div>
  <div class="suap-user"><div class="suap-avatar">{{ (usuario_logado.nome or 'U')[:1]|upper }}</div><div>{{ usuario_logado.nome }}<small>{{ usuario_logado.matricula or usuario_logado.username }}</small></div></div>
  <nav class="suap-nav">
@@ -58,9 +58,12 @@ body{background:#f6f8f7;color:#1f2d26}
 {% else %}
 <main class="suap-content">
 {% endif %}
-{% if usuario_logado %}<div class="suap-page-user"><span>Autenticado via SUAP: <strong>{{ usuario_logado.nome }}</strong></span><a href="/logout">Sair</a></div>{% endif %}
+{% if usuario_logado %}<div class="suap-page-user"><button type="button" id="suap-menu-toggle" class="suap-menu-toggle" aria-expanded="true" aria-controls="suap-sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span>Ocultar menu</span></button><span>Autenticado via SUAP: <strong>{{ usuario_logado.nome }}</strong></span><a href="/logout">Sair</a></div>{% endif %}
 {% block content %}{% endblock %}
 </main>
 {% if usuario_logado %}</div></div>{% endif %}
+<script>
+(()=>{const shell=document.querySelector('.suap-shell'),btn=document.getElementById('suap-menu-toggle');if(!shell||!btn)return;const label=btn.querySelector('span');const apply=hidden=>{shell.classList.toggle('menu-collapsed',hidden);btn.setAttribute('aria-expanded',String(!hidden));label.textContent=hidden?'Mostrar menu':'Ocultar menu';btn.title=hidden?'Mostrar menu lateral':'Ocultar menu lateral'};let hidden=false;try{hidden=localStorage.getItem('orca-menu-collapsed')==='1'}catch(e){}apply(hidden);btn.addEventListener('click',()=>{hidden=!shell.classList.contains('menu-collapsed');apply(hidden);try{localStorage.setItem('orca-menu-collapsed',hidden?'1':'0')}catch(e){}})})();
+</script>
 <script src="{{ url_for('static',filename='js/dashboard.js') }}"></script>{% block scripts %}{% endblock %}
 </body></html>
