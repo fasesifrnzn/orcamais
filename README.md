@@ -1,4 +1,4 @@
-## Versão 0.5.125
+## Versão 0.5.127
 
 - Nova página **Configurar contratos** com abas para cadastrar códigos gerenciais e associar fornecedores por listbox.
 - Um código de contrato pode ter vários fornecedores associados.
@@ -7,7 +7,7 @@
 
 # ORÇA+
 
-**Versão atual: 0.5.125**
+**Versão atual: 0.5.127**
 
 Sistema Flask MVC + SQLAlchemy + MySQL para acompanhamento da execução orçamentária do IFRN.
 
@@ -101,3 +101,8 @@ O acesso ao ORÇA+ passa a exigir sessão autenticada via SUAP, seguindo o fluxo
 O token recebido no fragmento OAuth é removido do histórico do navegador e enviado ao servidor somente para validação em `GET /api/rh/meus-dados/`. O token não é persistido. O ORÇA+ guarda na sessão o nome, matrícula e username retornados pelo SUAP.
 
 A autorização de pagamento nesta versão é um **registro de auditoria no ORÇA+ associado à identidade autenticada no SUAP**. Ela não executa uma operação de autorização dentro do SUAP. O vínculo do documento de pagamento continua sendo feito a partir dos documentos importados do SIAFI.
+
+
+### Estrutura relacional de faturas (0.5.127)
+
+O módulo utiliza `categorias` para o cadastro único dos códigos de contratos e `faturas` para os lançamentos. Cada fatura referencia `categorias.id` por `categoria_id`; o código textual do contrato não é duplicado na tabela de faturas. Na primeira inicialização, registros das tabelas legadas `contratos_gerenciais` e `faturas_cadastro` são migrados automaticamente. As tabelas legadas são preservadas como cópia de segurança.

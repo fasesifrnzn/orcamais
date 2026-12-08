@@ -355,3 +355,23 @@
 - Modal de vínculo SIAFI redesenhado como tabela pesquisável de documentos candidatos, ranqueados por correspondência de processo, fornecedor, valor e proximidade da competência; mantém somente documentos de pagamento do exercício vigente e exclui registros identificados como RP.
 - Células mensais já cadastradas passam a abrir uma lista dos lançamentos existentes, com consulta, edição dos cadastros manuais e inclusão de novos lançamentos na mesma competência.
 - Criada atualização de cadastro de fatura/processo manual pela API, preservando os dados de contrato, fornecedor e competência associados ao lançamento.
+
+## 0.5.126
+- Reposicionado e reforçado o botão flutuante de inclusão de linha, com camada de interação própria para evitar sobreposição por elementos da tabela.
+- Corrigida a exibição do número do processo, removendo pontuação residual no início do valor.
+- Alinhamento consistente entre títulos e conteúdos da tabela de processos, com larguras de colunas recalibradas.
+- Ação de exclusão voltou a exibir o texto “Excluir”, com dimensão e alinhamento compatíveis com os demais botões.
+- Campos de busca, seleção de ano, importação e botões da barra de processos padronizados em altura, tipografia, bordas e estados de foco/hover.
+- Modal de lançamentos identifica explicitamente o código do contrato e a competência (mês/ano).
+- Fluxo de inclusão e edição a partir do modal de lançamentos mantém a lista aberta por trás; ao salvar ou cancelar, retorna à mesma competência, sem reiniciar a navegação.
+- Corrigido o botão “Adicionar lançamento nesta competência”, que agora abre diretamente o formulário de novo lançamento sem reabrir o seletor.
+- Estado aberto/recolhido do painel “Controle de faturas” salvo por usuário autenticado no navegador.
+- Adicionados filtros de contrato/categoria, mês de competência e situação (sem lançamento, sem pagamento, parcial e integralmente paga), além do filtro existente por ano e fornecedor/descrição.
+
+## 0.5.127
+- Normalizado o módulo de faturas/processos em duas tabelas relacionais: `categorias` e `faturas`.
+- `categorias` centraliza o código textual do contrato, descrição e cor, com unicidade por UG, gestão e código.
+- `faturas` armazena `categoria_id` como chave estrangeira; o código do contrato não é mais repetido em cada lançamento.
+- Cadastros manuais, edição, inclusão pelo modal e importação de planilhas localizam ou criam automaticamente a categoria quando o código ainda não existe.
+- Configuração de contratos e vínculos com fornecedores passam a utilizar a tabela `categorias`.
+- Migração automática preserva os dados de `faturas_cadastro` e `contratos_gerenciais`, copiando os registros para as novas tabelas sem apagar as tabelas legadas.
