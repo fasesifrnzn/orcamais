@@ -346,3 +346,12 @@
 - Corrigida exceção JavaScript causada por referência a elemento de identidade de autorização que foi removido junto com o modal. A falha interrompia a renderização e deixava a lista de processos vazia.
 - Corrigido o grid do layout quando o menu lateral é ocultado: o conteúdo passa a ocupar a única coluna disponível, sem ficar comprimido em uma faixa estreita.
 - Reforçados os limites de largura e o comportamento responsivo da área principal e da tabela de processos.
+
+## 0.5.125
+- Padronizados os botões da página Faturas e Processos, incluindo pesquisa, importação, ações da tabela e modais, com dimensões, bordas, tipografia e estados de interação consistentes.
+- Ações dos processos reorganizadas em uma única linha; exclusão individual convertida em botão compacto de remoção.
+- Data e hora completas da autorização no SUAP e do pagamento no SIAFI exibidas na situação do processo.
+- Lista inicial ordenada pela data/hora de cadastro mais recente.
+- Modal de vínculo SIAFI redesenhado como tabela pesquisável de documentos candidatos, ranqueados por correspondência de processo, fornecedor, valor e proximidade da competência; mantém somente documentos de pagamento do exercício vigente e exclui registros identificados como RP.
+- Células mensais já cadastradas passam a abrir uma lista dos lançamentos existentes, com consulta, edição dos cadastros manuais e inclusão de novos lançamentos na mesma competência.
+- Criada atualização de cadastro de fatura/processo manual pela API, preservando os dados de contrato, fornecedor e competência associados ao lançamento.

@@ -1,4 +1,4 @@
-## Versão 0.5.124
+## Versão 0.5.125
 
 - Nova página **Configurar contratos** com abas para cadastrar códigos gerenciais e associar fornecedores por listbox.
 - Um código de contrato pode ter vários fornecedores associados.
@@ -7,7 +7,7 @@
 
 # ORÇA+
 
-**Versão atual: 0.5.124**
+**Versão atual: 0.5.125**
 
 Sistema Flask MVC + SQLAlchemy + MySQL para acompanhamento da execução orçamentária do IFRN.
 
