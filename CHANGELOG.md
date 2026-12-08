@@ -341,3 +341,8 @@
 - Mantida a confirmação explícita somente para desfazer uma autorização.
 - Ações da linha autorizada organizadas em uma única faixa horizontal.
 - Botão de adicionar alterna para menos enquanto uma nova linha está em edição; ao clicar, remove a linha não salva e retorna ao estado de adicionar.
+
+## 0.5.124
+- Corrigida exceção JavaScript causada por referência a elemento de identidade de autorização que foi removido junto com o modal. A falha interrompia a renderização e deixava a lista de processos vazia.
+- Corrigido o grid do layout quando o menu lateral é ocultado: o conteúdo passa a ocupar a única coluna disponível, sem ficar comprimido em uma faixa estreita.
+- Reforçados os limites de largura e o comportamento responsivo da área principal e da tabela de processos.
