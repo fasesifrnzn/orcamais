@@ -2,9 +2,18 @@
 {% block title %}Faturas e processos | ORÇA+{% endblock %}
 {% block content %}
 <div class="page-faturas">
-<section class="page-header"><div><h1>Faturas e processos de pagamento</h1><p>Controle de faturas, pagamentos, deduções/retenções e consulta dos processos administrativos em uma única página.</p></div></section>
-<details class="card" id="painel-controle-faturas" style="padding:1rem;margin-bottom:1rem">
-  <summary style="cursor:pointer;font-weight:700;padding:.25rem 0 1rem">Controle de faturas (clique para exibir ou ocultar)</summary>
+<section class="page-header"><div><h1>Faturas e processos de pagamento</h1><p>Visão gerencial das faturas, autorizações no SUAP e pagamentos no SIAFI.</p></div></section>
+<section class="faturas-dashboard" aria-label="Indicadores de faturas e processos">
+ <article class="faturas-kpi"><span>Total de processos/faturas</span><strong id="kpi-total-processos">—</strong><small id="kpi-valor-total">Carregando valores...</small></article>
+ <article class="faturas-kpi kpi-pendente"><span>Pendentes de autorização no SUAP</span><strong id="kpi-pendentes-suap">—</strong><small>Precisam de autorização</small></article>
+ <article class="faturas-kpi kpi-siafi"><span>Aguardando vinculação no SIAFI</span><strong id="kpi-pendentes-siafi">—</strong><small>Autorizados no SUAP</small></article>
+ <article class="faturas-kpi kpi-pago"><span>Pagos no SIAFI</span><strong id="kpi-pagos-siafi">—</strong><small>Com documento de pagamento vinculado</small></article>
+</section>
+<nav class="faturas-tabs" role="tablist" aria-label="Seções de faturas e processos">
+ <button type="button" class="faturas-tab active" id="tab-controle-faturas" role="tab" aria-selected="true" aria-controls="painel-tab-controle">1. Controle de faturas</button>
+ <button type="button" class="faturas-tab" id="tab-lista-processos" role="tab" aria-selected="false" aria-controls="painel-tab-processos">2. Listagem de processos</button>
+</nav>
+<section class="faturas-tab-panel" id="painel-tab-controle" role="tabpanel" aria-labelledby="tab-controle-faturas">
 <section class="card" style="padding:1rem;margin-bottom:1rem">
   <form id="filtro-faturas" class="faturas-filter-grid">
     <label>Ano da fatura <select id="ano-faturas">{% for ano in range(ano_atual, ano_atual-6, -1) %}<option value="{{ ano }}" {% if ano == ano_atual %}selected{% endif %}>{{ ano }}</option>{% endfor %}</select></label>
@@ -22,7 +31,7 @@
   <div class="faturas-scroll" style="overflow:auto;max-height:70vh"><table class="data-table tabela-faturas-sticky" id="tabela-matriz-faturas" style="min-width:1500px;width:100%"><thead><tr><th>Contrato</th>{% for mes in ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'] %}<th data-mes-col="{{ loop.index }}">{{ mes }}</th>{% endfor %}<th>Total anual</th></tr></thead><tbody id="linhas-faturas"></tbody></table></div>
   <p id="obs-faturas" style="font-size:.85rem;margin-top:1rem;color:var(--muted,#666)"></p>
 </section>
-</details>
+</section>
 <div id="modal-cadastro-fatura" hidden class="fatura-modal-overlay">
  <section class="fatura-modal-card" role="dialog" aria-modal="true" aria-labelledby="titulo-cadastro-fatura">
   <header class="fatura-modal-head"><div><span class="fatura-modal-kicker">NOVO LANÇAMENTO</span><h2 id="titulo-cadastro-fatura">Cadastrar fatura</h2></div><button id="fechar-cadastro-fatura" type="button" class="fatura-modal-close" aria-label="Fechar">×</button></header>
@@ -79,10 +88,27 @@
  </section>
 </div>
 
+<section class="faturas-tab-panel" id="painel-tab-processos" role="tabpanel" aria-labelledby="tab-lista-processos" hidden>
 {% include "dashboard/processos_conteudo.html" %}
+</section>
 </div>
 {% endblock %}
 {% block scripts %}
+<style>
+.faturas-dashboard{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 18px}
+.faturas-kpi{min-width:0;background:#fff;border:1px solid #e1e9e3;border-radius:12px;padding:15px 17px;box-shadow:0 3px 14px rgba(27,51,37,.045);display:flex;flex-direction:column;gap:6px}
+.faturas-kpi span{font-size:12px;font-weight:650;color:#63756b;line-height:1.35}.faturas-kpi strong{font-size:27px;line-height:1.1;letter-spacing:-.6px;color:#20392b;font-variant-numeric:tabular-nums}.faturas-kpi small{font-size:11px;color:#7a8981}.faturas-kpi.kpi-pendente{border-top:3px solid #d69b25}.faturas-kpi.kpi-siafi{border-top:3px solid #3981c7}.faturas-kpi.kpi-pago{border-top:3px solid #16804a}
+.faturas-tabs{display:flex;gap:6px;border-bottom:1px solid #dfe8e2;margin:0 0 14px;overflow-x:auto}
+.faturas-tab{border:0!important;border-bottom:3px solid transparent!important;border-radius:8px 8px 0 0!important;background:transparent!important;color:#52665a!important;padding:11px 16px!important;min-height:42px!important;white-space:nowrap;box-shadow:none!important;font-size:13px!important}
+.faturas-tab:hover{background:#f0f6f2!important}.faturas-tab.active{color:#087443!important;border-bottom-color:#087443!important;font-weight:750!important}
+.faturas-tab-panel[hidden]{display:none!important}
+.tabela-faturas-sticky{width:100%!important;min-width:1180px!important;table-layout:fixed}
+.tabela-faturas-sticky th:first-child,.tabela-faturas-sticky td:first-child{width:150px;min-width:150px}
+.tabela-faturas-sticky th[data-mes-col],.tabela-faturas-sticky td[data-mes-col]{width:calc((100% - 250px)/12);min-width:72px;padding-left:5px;padding-right:5px}
+.tabela-faturas-sticky th:last-child,.tabela-faturas-sticky td:last-child{width:100px;min-width:100px}
+@media(max-width:1050px){.faturas-dashboard{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.faturas-dashboard{grid-template-columns:1fr 1fr;gap:8px}.faturas-kpi{padding:11px}.faturas-kpi strong{font-size:22px}.faturas-tab{padding:10px 12px!important}}
+</style>
 <style>.progresso-fatura{height:8px;width:100%;min-width:55px;background:#e5e7eb;border-radius:99px;overflow:hidden;margin:.35rem 0}.progresso-fatura>div{height:100%;border-radius:99px;transition:width .2s}.faturas-scroll{position:relative}.tabela-faturas-sticky thead th{position:sticky;top:0;z-index:3;background:var(--surface,#fff)}.tabela-faturas-sticky td{cursor:pointer;min-width:110px}.link-contrato-faturas{border:0;background:transparent;color:var(--primary,#175cd3);font-weight:700;cursor:pointer;text-decoration:underline;padding:0}.tabela-faturas-sticky td.fatura-cadastrada{background:#e8f3ff}.tabela-faturas-sticky th:first-child,.tabela-faturas-sticky td:first-child{position:sticky;left:0;z-index:2;background:var(--surface,#fff)}.tabela-faturas-sticky thead th:first-child{z-index:5}
 .fatura-modal-overlay[hidden]{display:none!important}.fatura-modal-overlay{position:fixed;inset:0;z-index:1400;background:rgba(20,34,27,.48);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:20px}
 .fatura-modal-card{width:min(560px,96vw);background:#fff;border:1px solid #e3ebe5;border-radius:18px;box-shadow:0 22px 70px rgba(13,36,23,.22);padding:24px;color:#21352a}
@@ -141,11 +167,25 @@
  const meses=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']; let faturas=[], configContratos={contratos:[],vinculos:[],fornecedores:[]}, contratoModalAtual='', faturaAtual=null, pagamentosDisponiveis=[], saldoDisponivelAlocacao=0, retornoEscolha=null;
  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const usuarioPainel={{ (usuario_logado.matricula or usuario_logado.username or 'usuario')|tojson }};
- const painelControle=$('painel-controle-faturas');
- const chavePainel=`orca-faturas-controle:${usuarioPainel}`;
- try{const estado=localStorage.getItem(chavePainel);if(estado!==null)painelControle.open=estado==='aberto';}catch(_){}
- painelControle.addEventListener('toggle',()=>{try{localStorage.setItem(chavePainel,painelControle.open?'aberto':'recolhido')}catch(_){}});
+ const abasFaturas=[['tab-controle-faturas','painel-tab-controle'],['tab-lista-processos','painel-tab-processos']];
+ function ativarAbaFaturas(id){abasFaturas.forEach(([botao,painel])=>{const ativo=botao===id;$(botao).classList.toggle('active',ativo);$(botao).setAttribute('aria-selected',String(ativo));$(painel).hidden=!ativo;});}
+ abasFaturas.forEach(([botao])=>$(botao).addEventListener('click',()=>ativarAbaFaturas(botao)));
+ function fmtDashboard(v){return Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+ async function carregarDashboardFaturas(){
+  try{
+   const ano=Number($('proc-ano')?.value||{{ ano_atual|tojson }}),campusAtual=campus();
+   const r=await fetch(`/api/processos-pagamento?ano=${ano}&campus=${encodeURIComponent(campusAtual)}`);
+   const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao consultar indicadores');
+   const regs=d.processos||[],pendentes=regs.filter(x=>x.status==='PENDENTE'),aguardando=regs.filter(x=>x.status==='AUTORIZADO_SUAP'),pagos=regs.filter(x=>x.status==='PAGO_SIAFI');
+   $('kpi-total-processos').textContent=regs.length.toLocaleString('pt-BR');
+   $('kpi-pendentes-suap').textContent=pendentes.length.toLocaleString('pt-BR');
+   $('kpi-pendentes-siafi').textContent=aguardando.length.toLocaleString('pt-BR');
+   $('kpi-pagos-siafi').textContent=pagos.length.toLocaleString('pt-BR');
+   $('kpi-valor-total').textContent=`Valor cadastrado: ${fmtDashboard(regs.reduce((s,x)=>s+Number(x.valor||0),0))}`;
+  }catch(e){['kpi-total-processos','kpi-pendentes-suap','kpi-pendentes-siafi','kpi-pagos-siafi'].forEach(id=>$(id).textContent='—');$('kpi-valor-total').textContent='Indicadores indisponíveis';}
+ }
+ carregarDashboardFaturas();
+ $('proc-ano')?.addEventListener('change',carregarDashboardFaturas);
  function popularFiltroContratos(){
   const sel=$('filtro-contrato-faturas'),atual=sel.value,lista=[...new Set([...(configContratos.contratos||[]).map(x=>x.codigo),...faturas.map(x=>x.contrato||'SEM CONTRATO')].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   sel.innerHTML='<option value="">Todos os contratos</option>'+lista.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');

@@ -1,19 +1,118 @@
 {% extends "base.html" %}
 {% block title %}ORÇA+ — Configuração de contratos{% endblock %}
 {% block content %}
-<section class="page-header"><div><h1>Configuração de contratos</h1><p>Cadastre códigos gerenciais e associe um ou mais fornecedores a cada código. Os vínculos são específicos do campus.</p></div></section>
-<section class="toolbar"><div class="field"><label>Campus</label><select id="ccCampus">{% for u in unidades %}<option value="{{u.slug}}" {% if u.slug=='natal-zona-norte' %}selected{% endif %} {% if not u.ug %}disabled{% endif %}>{{u.nome}}</option>{% endfor %}</select></div><div class="actions"><button class="button" onclick="ccCarregar()">Atualizar</button></div></section>
-<section class="card"><div class="tabs"><button class="tab active" onclick="ccAba('cadastro',this)">1. Cadastrar códigos</button><button class="tab" onclick="ccAba('vinculos',this)">2. Associar fornecedores</button></div>
-<div id="ccCadastro" class="cc-pane"><h2>Novo código de contrato</h2><div class="form-grid"><div class="field"><label>Código do contrato</label><input id="ccCodigo" maxlength="100" placeholder="Ex.: CT-2026-001"></div><div class="field"><label>Descrição (opcional)</label><input id="ccDescricao" maxlength="255" placeholder="Objeto resumido do contrato"></div><div class="field"><label>&nbsp;</label><button class="button" onclick="ccSalvarContrato()">Cadastrar código</button></div></div><div class="table-wrapper"><table><thead><tr><th>Código</th><th>Descrição</th><th>Cor</th><th>Fornecedores vinculados</th><th>Ação</th></tr></thead><tbody id="ccContratos"></tbody></table></div></div>
-<div id="ccVinculos" class="cc-pane hidden"><h2>Associar fornecedor a contrato</h2><p>Um mesmo código pode ter vários fornecedores. O fornecedor pode ser associado a mais de um código, se necessário.</p><div class="form-grid"><div class="field"><label>Fornecedor</label><select id="ccFornecedor"></select></div><div class="field"><label>Código do contrato</label><select id="ccContratoSelect"></select></div><div class="field"><label>&nbsp;</label><button class="button" onclick="ccVincular()">Associar</button></div></div><div class="table-wrapper"><table><thead><tr><th>Fornecedor</th><th>Identificador</th><th>Código do contrato</th><th>Ação</th></tr></thead><tbody id="ccListaVinculos"></tbody></table></div></div>
-<div id="ccStatus" class="status-line" role="status"></div></section>
+<section class="page-header"><div><h1>Configuração de contratos</h1><p>Gerencie códigos, cores e fornecedores vinculados diretamente nesta tela.</p></div></section>
+<section class="toolbar cc-campus-bar"><div class="field"><label>Campus</label><select id="ccCampus">{% for u in unidades %}<option value="{{u.slug}}" {% if u.slug=='natal-zona-norte' %}selected{% endif %} {% if not u.ug %}disabled{% endif %}>{{u.nome}}</option>{% endfor %}</select></div><div class="actions"><button class="button" onclick="ccCarregar()">Atualizar</button></div></section>
+<section class="card cc-main-card">
+ <div class="cc-create">
+  <div><h2>Novo código de contrato</h2><p>O código será cadastrado uma única vez para o campus selecionado.</p></div>
+  <div class="cc-create-grid">
+   <label>Código do contrato<input id="ccCodigo" maxlength="100" placeholder="Ex.: ALIMENTAÇÃO"></label>
+   <label>Descrição (opcional)<input id="ccDescricao" maxlength="255" placeholder="Objeto resumido do contrato"></label>
+   <button class="button" onclick="ccSalvarContrato()">Cadastrar código</button>
+  </div>
+ </div>
+ <div class="cc-table-heading"><div><h2>Contratos cadastrados</h2><span id="ccTotal" class="cc-muted">Carregando...</span></div><span class="cc-muted">Os fornecedores podem ser incluídos ou removidos na própria linha do contrato.</span></div>
+ <div class="table-wrapper cc-table-wrap"><table class="cc-table"><thead><tr><th>Contrato e fornecedores associados</th><th>Descrição</th><th>Cor</th><th class="cc-action-col">Ação</th></tr></thead><tbody id="ccContratos"><tr><td colspan="4">Carregando contratos...</td></tr></tbody></table></div>
+ <div id="ccStatus" class="status-line" role="status"></div>
+</section>
 {% endblock %}
-{% block scripts %}<script>
-let ccDados={contratos:[],vinculos:[],fornecedores:[]};function ccEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function ccCampus(){return document.getElementById('ccCampus').value}function ccUrl(){return '?campus='+encodeURIComponent(ccCampus())}
-function ccAba(nome,btn){document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));btn.classList.add('active');document.getElementById('ccCadastro').classList.toggle('hidden',nome!=='cadastro');document.getElementById('ccVinculos').classList.toggle('hidden',nome!=='vinculos')}
-async function ccCarregar(){try{let r=await fetch('/api/configuracoes/contratos'+ccUrl()),d=await r.json();if(!r.ok)throw Error(d.erro||'Erro');ccDados=d;ccRender();document.getElementById('ccStatus').textContent='Configuração carregada.'}catch(e){document.getElementById('ccStatus').textContent='Erro: '+e.message}}
-function ccRender(){let conta={};ccDados.vinculos.forEach(v=>conta[v.contrato_id]=(conta[v.contrato_id]||0)+1);document.getElementById('ccContratos').innerHTML=ccDados.contratos.map(c=>`<tr><td><strong>${ccEsc(c.codigo)}</strong></td><td>${ccEsc(c.descricao||'—')}</td><td><label class="cc-color-control" title="Cor usada para identificar este contrato"><input type="color" value="${ccEsc(c.cor||'#e4eee8')}" onchange="ccAlterarCor(${c.id},this.value)"><small>${ccEsc(c.cor||'#e4eee8')}</small></label></td><td>${conta[c.id]||0}</td><td><button class="button danger small" onclick="ccExcluirContrato(${c.id})">Excluir</button></td></tr>`).join('')||'<tr><td colspan="5">Nenhum código cadastrado.</td></tr>';document.getElementById('ccFornecedor').innerHTML=ccDados.fornecedores.map(f=>`<option value="${ccEsc(f.codigo)}">${ccEsc(f.nome)} — ${ccEsc(f.codigo)}</option>`).join('');document.getElementById('ccContratoSelect').innerHTML=ccDados.contratos.map(c=>`<option value="${c.id}">${ccEsc(c.codigo)}${c.descricao?' — '+ccEsc(c.descricao):''}</option>`).join('');document.getElementById('ccListaVinculos').innerHTML=ccDados.vinculos.map(v=>`<tr><td>${ccEsc(v.fornecedor_nome)}</td><td>${ccEsc(v.fornecedor_codigo)}</td><td><strong>${ccEsc(v.contrato_codigo)}</strong></td><td><button class="button danger small" onclick="ccExcluirVinculo(${v.id})">Remover</button></td></tr>`).join('')||'<tr><td colspan="4">Nenhum vínculo cadastrado.</td></tr>'}
-async function ccPost(url,body){let r=await fetch(url+ccUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao salvar');return d}
-async function ccAlterarCor(id,cor){try{await fetch('/api/configuracoes/contratos/'+id+ccUrl(),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({cor})}).then(async r=>{let d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao salvar a cor');return d});await ccCarregar()}catch(e){alert(e.message);await ccCarregar()}}
-async function ccSalvarContrato(){try{await ccPost('/api/configuracoes/contratos',{codigo:document.getElementById('ccCodigo').value,descricao:document.getElementById('ccDescricao').value});document.getElementById('ccCodigo').value='';document.getElementById('ccDescricao').value='';await ccCarregar()}catch(e){alert(e.message)}}async function ccVincular(){try{await ccPost('/api/configuracoes/contratos/vinculos',{fornecedor_codigo:document.getElementById('ccFornecedor').value,contrato_id:document.getElementById('ccContratoSelect').value});await ccCarregar()}catch(e){alert(e.message)}}async function ccExcluirContrato(id){if(!confirm('Excluir o código e seus vínculos?'))return;try{let r=await fetch('/api/configuracoes/contratos/'+id+ccUrl(),{method:'DELETE'}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha');await ccCarregar()}catch(e){alert(e.message)}}async function ccExcluirVinculo(id){try{let r=await fetch('/api/configuracoes/contratos/vinculos/'+id+ccUrl(),{method:'DELETE'}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha');await ccCarregar()}catch(e){alert(e.message)}}document.getElementById('ccCampus').addEventListener('change',ccCarregar);ccCarregar();
-</script><style>.cc-color-control{display:flex;align-items:center;gap:8px}.cc-color-control input{width:34px;height:30px;border:1px solid #d5ded9;border-radius:7px;padding:2px;background:white;cursor:pointer}.cc-color-control small{font-size:11px;color:#66756d}.tabs{display:flex;gap:8px;border-bottom:1px solid var(--border,#ddd);margin-bottom:20px}.tab{padding:10px 14px;border:0;background:transparent;cursor:pointer}.tab.active{border-bottom:3px solid var(--primary,#175cd3);font-weight:700}.cc-pane{padding:8px 0}.form-grid{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end;margin:16px 0}.hidden{display:none!important}.button.danger{background:#a83232;color:white}.button.small{padding:5px 9px}@media(max-width:760px){.form-grid{grid-template-columns:1fr}}</style>{% endblock %}
+{% block scripts %}
+<style>
+.cc-campus-bar{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.cc-main-card{padding:18px;min-width:0}
+.cc-create{padding:4px 0 18px;border-bottom:1px solid #e6ece8}.cc-create h2,.cc-table-heading h2{font-size:16px;margin:0 0 4px;color:#253a2e}.cc-create p{font-size:12px;color:#75837b;margin:0 0 14px}
+.cc-create-grid{display:grid;grid-template-columns:minmax(180px,.8fr) minmax(240px,1.5fr) auto;gap:12px;align-items:end}
+.cc-create-grid label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:650;color:#52645a;min-width:0}
+.cc-create-grid input{height:38px;box-sizing:border-box;width:100%;min-width:0;padding:0 10px;border:1px solid #d5e0d8;border-radius:8px}
+.cc-create-grid .button{height:38px;white-space:nowrap}
+.cc-table-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:18px 0 12px}
+.cc-muted{font-size:11px;color:#75837b}
+.cc-table-wrap{width:100%;overflow:auto}
+.cc-table{width:100%;min-width:760px;border-collapse:separate;border-spacing:0;font-size:12px}
+.cc-table th{background:#f5f8f6;color:#53685e;text-align:left;padding:11px 10px;border-bottom:1px solid #e1e9e3;white-space:nowrap}
+.cc-table td{padding:10px;border-bottom:1px solid #edf1ee;vertical-align:middle}
+.cc-table tbody tr:hover>td{background:#fbfdfb}
+.cc-contract-code{font-weight:750;color:#20392b;font-size:13px}
+.cc-supplier-line{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:5px}
+.cc-supplier-chip{display:inline-flex;align-items:center;max-width:260px;padding:3px 7px;border-radius:20px;background:#edf5ef;color:#41604c;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc-manage-toggle{border:0!important;background:transparent!important;color:#087443!important;padding:2px 0!important;min-height:0!important;box-shadow:none!important;text-decoration:underline;font-size:11px!important}
+.cc-color-control{display:flex;align-items:center;gap:7px}.cc-color-control input{width:34px;height:30px;border:1px solid #d5ded9;border-radius:7px;padding:2px;background:white;cursor:pointer}.cc-color-control small{font-size:10px;color:#66756d}
+.cc-action-col{width:90px}.cc-row-actions{display:flex;justify-content:flex-end}
+.cc-details-row[hidden]{display:none}.cc-details-row>td{background:#f8fbf9!important;padding:14px 16px}
+.cc-inline-editor{display:grid;grid-template-columns:minmax(260px,1fr) auto;gap:12px;align-items:end}
+.cc-inline-editor label{display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:650;color:#53685e}
+.cc-inline-editor select{height:36px;width:100%;border:1px solid #d5e0d8;border-radius:7px;padding:0 9px;background:#fff}
+.cc-linked-list{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
+.cc-linked-item{display:inline-flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid #dfe9e2;border-radius:8px;background:#fff;font-size:11px;color:#354b3d}
+.cc-linked-item button{border:0;background:transparent;color:#b42318;padding:0 2px;min-height:0;font-size:15px;line-height:1}
+.cc-details-title{font-size:12px;font-weight:750;margin:0 0 8px;color:#344b3b}
+.cc-delete{background:#fff!important;color:#a33!important;border:1px solid #ead2d2!important}
+@media(max-width:760px){.cc-create-grid{grid-template-columns:1fr}.cc-inline-editor{grid-template-columns:1fr}.cc-table-heading{align-items:flex-start}}
+</style>
+<script>
+let ccDados={contratos:[],vinculos:[],fornecedores:[]};
+function ccEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function ccCampus(){return document.getElementById('ccCampus').value}
+function ccUrl(){return '?campus='+encodeURIComponent(ccCampus())}
+async function ccCarregar(){
+ try{let r=await fetch('/api/configuracoes/contratos'+ccUrl()),d=await r.json();if(!r.ok)throw Error(d.erro||'Erro');ccDados=d;ccRender();document.getElementById('ccStatus').textContent='Configuração carregada.'}
+ catch(e){document.getElementById('ccStatus').textContent='Erro: '+e.message}
+}
+function ccFornecedoresDoContrato(id){return ccDados.vinculos.filter(v=>Number(v.contrato_id)===Number(id))}
+function ccRender(){
+ const tbody=document.getElementById('ccContratos');
+ document.getElementById('ccTotal').textContent=ccDados.contratos.length+' código(s) cadastrados';
+ tbody.innerHTML=ccDados.contratos.map(c=>{
+  const vinculados=ccFornecedoresDoContrato(c.id);
+  const chips=vinculados.map(v=>`<span class="cc-supplier-chip" title="${ccEsc(v.fornecedor_nome)} — ${ccEsc(v.fornecedor_codigo)}">${ccEsc(v.fornecedor_nome||v.fornecedor_codigo)}</span>`).join('');
+  const extra='';
+  const opcoes=ccDados.fornecedores.filter(f=>!vinculados.some(v=>String(v.fornecedor_codigo)===String(f.codigo)));
+  return `<tr class="cc-contract-row">
+   <td><div class="cc-contract-code">${ccEsc(c.codigo)}</div><div class="cc-supplier-line">${chips}${extra}<button type="button" class="cc-manage-toggle" data-toggle="${c.id}">${vinculados.length?'Gerenciar fornecedores':'Adicionar fornecedor'} (${vinculados.length})</button></div></td>
+   <td>${ccEsc(c.descricao||'—')}</td>
+   <td><label class="cc-color-control" title="Cor usada para identificar este contrato"><input type="color" value="${ccEsc(c.cor||'#e4eee8')}" data-cor-id="${c.id}"><small>${ccEsc(c.cor||'#e4eee8')}</small></label></td>
+   <td><div class="cc-row-actions"><button type="button" class="button danger small cc-delete" data-excluir-contrato="${c.id}">Excluir</button></div></td>
+  </tr>
+  <tr class="cc-details-row" id="cc-details-${c.id}" hidden><td colspan="4">
+   <p class="cc-details-title">Fornecedores associados a ${ccEsc(c.codigo)}</p>
+   <div class="cc-linked-list">${vinculados.map(v=>`<span class="cc-linked-item">${ccEsc(v.fornecedor_nome||v.fornecedor_codigo)} <small>(${ccEsc(v.fornecedor_codigo)})</small><button type="button" title="Remover vínculo" aria-label="Remover ${ccEsc(v.fornecedor_nome||v.fornecedor_codigo)}" data-excluir-vinculo="${v.id}">×</button></span>`).join('')||'<span class="cc-muted">Nenhum fornecedor associado.</span>'}</div>
+   <div class="cc-inline-editor"><label>Adicionar fornecedor<select id="cc-fornecedor-${c.id}"><option value="">Selecione um fornecedor...</option>${opcoes.map(f=>`<option value="${ccEsc(f.codigo)}">${ccEsc(f.nome)} — ${ccEsc(f.codigo)}</option>`).join('')}</select></label><button type="button" class="button" data-adicionar-vinculo="${c.id}" ${opcoes.length?'':'disabled'}>Associar fornecedor</button></div>
+   ${opcoes.length?'':'<small class="cc-muted">Todos os fornecedores disponíveis já estão vinculados.</small>'}
+  </td></tr>`;
+ }).join('')||'<tr><td colspan="4">Nenhum código cadastrado.</td></tr>';
+}
+async function ccAlterarCor(id,cor){
+ try{let r=await fetch('/api/configuracoes/contratos/'+id+ccUrl(),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({cor})}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao salvar cor');await ccCarregar()}
+ catch(e){alert(e.message);await ccCarregar()}
+}
+async function ccSalvarContrato(){
+ try{let r=await fetch('/api/configuracoes/contratos'+ccUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:document.getElementById('ccCodigo').value,descricao:document.getElementById('ccDescricao').value})}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao cadastrar');document.getElementById('ccCodigo').value='';document.getElementById('ccDescricao').value='';await ccCarregar()}
+ catch(e){alert(e.message)}
+}
+async function ccVincular(id){
+ const select=document.getElementById('cc-fornecedor-'+id),fornecedor_codigo=select?.value;
+ if(!fornecedor_codigo){alert('Selecione um fornecedor.');return}
+ try{let r=await fetch('/api/configuracoes/contratos/vinculos'+ccUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fornecedor_codigo,contrato_id:id})}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao associar');await ccCarregar();document.getElementById('cc-details-'+id).hidden=false}
+ catch(e){alert(e.message)}
+}
+async function ccExcluirVinculo(id){
+ try{let r=await fetch('/api/configuracoes/contratos/vinculos/'+id+ccUrl(),{method:'DELETE'}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao remover');await ccCarregar()}
+ catch(e){alert(e.message)}
+}
+async function ccExcluirContrato(id){
+ if(!confirm('Excluir este código de contrato?'))return;
+ try{let r=await fetch('/api/configuracoes/contratos/'+id+ccUrl(),{method:'DELETE'}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao excluir');await ccCarregar()}
+ catch(e){alert(e.message)}
+}
+document.getElementById('ccContratos').addEventListener('click',e=>{
+ const toggle=e.target.closest('[data-toggle]');if(toggle){const row=document.getElementById('cc-details-'+toggle.dataset.toggle);row.hidden=!row.hidden;return}
+ const add=e.target.closest('[data-adicionar-vinculo]');if(add){ccVincular(Number(add.dataset.adicionarVinculo));return}
+ const del=e.target.closest('[data-excluir-vinculo]');if(del){ccExcluirVinculo(Number(del.dataset.excluirVinculo));return}
+ const excluir=e.target.closest('[data-excluir-contrato]');if(excluir)ccExcluirContrato(Number(excluir.dataset.excluirContrato));
+});
+document.getElementById('ccContratos').addEventListener('change',e=>{const input=e.target.closest('[data-cor-id]');if(input)ccAlterarCor(Number(input.dataset.corId),input.value)});
+document.getElementById('ccCampus').addEventListener('change',ccCarregar);
+ccCarregar();
+</script>
+{% endblock %}

@@ -375,3 +375,11 @@
 - Cadastros manuais, edição, inclusão pelo modal e importação de planilhas localizam ou criam automaticamente a categoria quando o código ainda não existe.
 - Configuração de contratos e vínculos com fornecedores passam a utilizar a tabela `categorias`.
 - Migração automática preserva os dados de `faturas_cadastro` e `contratos_gerenciais`, copiando os registros para as novas tabelas sem apagar as tabelas legadas.
+
+## 0.5.128
+- Reorganiza a página de faturas e processos em duas abas: Controle de faturas e Listagem de processos.
+- Adiciona dashboard com total de registros, pendências de autorização SUAP, pendências de vinculação SIAFI e pagamentos concluídos.
+- Ajusta a matriz mensal de faturas para aproveitar melhor a largura disponível, com colunas dimensionadas e comportamento responsivo.
+- Reestrutura a configuração de contratos em uma única tela, sem aba separada para fornecedores.
+- Exibe fornecedores associados logo abaixo do código do contrato.
+- Permite expandir a linha do contrato para associar ou remover fornecedores sem sair da listagem.
