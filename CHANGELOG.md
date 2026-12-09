@@ -1,3 +1,7 @@
+## 0.5.129
+- Configuração de contratos: exibe os nomes dos fornecedores associados diretamente abaixo do código do contrato na primeira coluna.
+- API de contratos: recupera o nome do fornecedor pelo cadastro de empenhos quando vínculos antigos não possuem `fornecedor_nome`, mantendo o código como fallback.
+
 ## 0.5.83
 - Permite vincular documentos de dedução mesmo quando o favorecido não está associado ao fornecedor do contrato, desde que o documento esteja identificado como SEM INFORMACAO/NAO INFORMADO.
 - A validação no servidor aceita esses documentos independentemente do prefixo do número (DR, DF ou outro), mantendo as regras de competência, não duplicidade e limite financeiro.

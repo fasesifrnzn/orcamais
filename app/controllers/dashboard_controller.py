@@ -1064,17 +1064,37 @@ def api_configuracoes_contratos():
     if not c: return jsonify({"erro": "Campus inválido."}), 400
     contratos = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(ContratoGerencial.codigo).all()
     cores_contratos = _cores_contratos_com_padrao(contratos)
-    vinculos = VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()
-    # Fornecedores conhecidos no cadastro de empenhos; um fornecedor pode ter vários contratos.
+    # Monta o catálogo de fornecedores antes dos vínculos para recuperar o nome
+    # mesmo em associações antigas cujo campo fornecedor_nome esteja vazio.
     empenhos = Documento.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), fase=FASE_EMPENHO).all()
     fornecedores = {}
     for d in empenhos:
         codigo = str(d.favorecido or d.favorecido_nome or "").strip()
         nome = str(d.favorecido_nome or d.favorecido or "Não informado").strip()
-        if codigo: fornecedores[codigo] = {"codigo": codigo, "nome": nome}
-    return jsonify({"contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao, "cor": cores_contratos.get(x.codigo, "#DCEAFE")} for x in contratos],
-        "vinculos": [{"id": v.id, "fornecedor_codigo": v.fornecedor_codigo, "fornecedor_nome": v.fornecedor_nome or "", "contrato_id": v.contrato_id, "contrato_codigo": v.contrato.codigo} for v in vinculos],
-        "fornecedores": sorted(fornecedores.values(), key=lambda x: x["nome"].casefold())})
+        if codigo:
+            atual = fornecedores.get(codigo)
+            # Prioriza o registro que efetivamente contém a razão/nome do favorecido.
+            if not atual or (not atual["nome"] and nome) or (atual["nome"] == codigo and nome != codigo):
+                fornecedores[codigo] = {"codigo": codigo, "nome": nome}
+
+    vinculos = VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()
+    vinculos_json = []
+    for v in vinculos:
+        fornecedor = fornecedores.get(str(v.fornecedor_codigo), {})
+        nome = str(v.fornecedor_nome or fornecedor.get("nome") or v.fornecedor_codigo).strip()
+        vinculos_json.append({
+            "id": v.id,
+            "fornecedor_codigo": v.fornecedor_codigo,
+            "fornecedor_nome": nome,
+            "contrato_id": v.contrato_id,
+            "contrato_codigo": v.contrato.codigo,
+        })
+
+    return jsonify({
+        "contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao, "cor": cores_contratos.get(x.codigo, "#DCEAFE")} for x in contratos],
+        "vinculos": vinculos_json,
+        "fornecedores": sorted(fornecedores.values(), key=lambda x: x["nome"].casefold()),
+    })
 
 
 @dashboard_bp.post("/api/configuracoes/contratos")
