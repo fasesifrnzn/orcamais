@@ -1,3 +1,10 @@
+## 0.5.134
+- Move o seletor de ano para o cabeçalho da página e sincroniza a referência de ano entre as abas de controle de faturas e listagem de processos.
+- Simplifica os filtros da matriz: mantém fornecedor/descrição, tipo de contrato e situação; remove filtros redundantes de contrato e competência.
+- Move a importação para o cabeçalho e cria fluxo assistido com leitura prévia, edição dos registros e confirmação antes de gravar.
+- Faz o botão Cadastrar fatura abrir diretamente o formulário, permitindo selecionar contrato/categoria e mês quando não há uma célula de origem.
+- Após cadastrar ou editar, atualiza a célula e o total da linha localmente, sem reconstruir toda a matriz; preserva atualização completa apenas quando o contrato ainda não existe na matriz.
+
 ## 0.5.133
 - Corrige o envio da competência herdada da célula ao cadastrar lançamento, evitando validação indevida de mês/ano.
 - Valida o valor monetário em formato brasileiro (ex.: 15.249,67) com conversão decimal segura.

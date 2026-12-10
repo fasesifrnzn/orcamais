@@ -2557,10 +2557,74 @@ def desalocar_pagamento_fatura(fatura_id):
     return jsonify({"ok": True, "pagamentos": reg.pagamentos, "total_alocado": total_alocado, "saldo_fatura": max(0, money(reg.valor) - total_alocado)})
 
 
+@dashboard_bp.post("/api/faturas/preview-planilha")
+def preview_planilha_faturas():
+    c=campus_selecionado()
+    if not c: return jsonify({"erro":"Campus inválido."}),400
+    arquivo=request.files.get("arquivo")
+    if not arquivo: return jsonify({"erro":"Selecione a planilha XLSX."}),400
+    try:
+        import openpyxl
+        wb=openpyxl.load_workbook(arquivo,read_only=True,data_only=True)
+        if "PAGAMENTOS" not in wb.sheetnames: return jsonify({"erro":"A planilha não contém a aba PAGAMENTOS."}),400
+        ws=wb["PAGAMENTOS"]; todas=ws.iter_rows(values_only=True); headers=None; rows=None
+        for candidate in todas:
+            nomes_cand=[str(x or "").strip().upper() for x in candidate]
+            if "PROCESSO" in nomes_cand and ("MÊS" in nomes_cand or "MES" in nomes_cand) and "ANO" in nomes_cand and "VALOR" in nomes_cand:
+                headers=candidate; rows=todas; break
+        if headers is None or rows is None:
+            return jsonify({"erro":"Não localizei na aba PAGAMENTOS uma linha com as colunas PROCESSO, MÊS, ANO e VALOR."}),400
+        nomes=[str(x or "").strip().upper() for x in headers]
+        def col(*opcoes):
+            for op in opcoes:
+                if op in nomes: return nomes.index(op)
+            return None
+        ip=col("PROCESSO"); ide=col("DESCRIÇÃO","DESCRICAO"); im=col("MÊS","MES"); iy=col("ANO"); ic=col("CONTRATO"); iv=col("VALOR"); iforn=col("FORNECEDOR","FAVORECIDO")
+        if im is None or iy is None or iv is None:
+            return jsonify({"erro":"A aba PAGAMENTOS precisa ter as colunas MÊS, ANO e VALOR."}),400
+        mesmap={"JAN":1,"FEV":2,"MAR":3,"ABR":4,"MAI":5,"JUN":6,"JUL":7,"AGO":8,"SET":9,"OUT":10,"NOV":11,"DEZ":12}
+        registros=[]; ignoradas=0
+        for row in rows:
+            try:
+                mesv=row[im]; anov=row[iy]; valv=row[iv]
+                if mesv is None or anov is None or valv is None: ignoradas+=1; continue
+                try: mes=int(float(mesv))
+                except (TypeError,ValueError): mes=mesmap.get(str(mesv).strip().upper()[:3])
+                ano=int(float(anov)); texto_valor=str(valv).strip().replace("R$","").replace(" ","")
+                if isinstance(valv,str) and "," in texto_valor: texto_valor=texto_valor.replace(".","").replace(",",".")
+                valor=float(texto_valor)
+                if not mes or not 1<=mes<=12 or not 2000<=ano<=2100 or valor<0: ignoradas+=1; continue
+                registros.append({"processo":str(row[ip] or "").strip() if ip is not None else "", "descricao":str(row[ide] or "").strip() if ide is not None else "", "contrato":str(row[ic] or "").strip() if ic is not None else "", "fornecedor":str(row[iforn] or "").strip() if iforn is not None else "", "mes":mes,"ano":ano,"valor":f"{valor:.2f}"})
+            except (ValueError,TypeError,IndexError): ignoradas+=1
+        return jsonify({"registros":registros,"total":len(registros),"ignoradas":ignoradas})
+    except Exception as exc:
+        return jsonify({"erro":f"Falha ao ler a planilha: {exc}"}),400
+
+
 @dashboard_bp.post("/api/faturas/importar-planilha")
 def importar_planilha_faturas():
     c=campus_selecionado()
     if not c: return jsonify({"erro":"Campus inválido."}),400
+    if request.is_json:
+        d=request.get_json(silent=True) or {}; registros=d.get("registros") or []
+        inseridas=existentes=ignoradas=0
+        try:
+            for item in registros:
+                try:
+                    mes=int(item.get("mes")); ano=int(item.get("ano")); bruto=str(item.get("valor","0")).strip().replace("R$","").replace(" ","")
+                    if "," in bruto: bruto=bruto.replace(".","").replace(",",".")
+                    valor=Decimal(bruto or "0")
+                    if not 1<=mes<=12 or not 2000<=ano<=2100 or not valor.is_finite() or valor<0: raise ValueError()
+                    processo=str(item.get("processo","")).strip(); desc=str(item.get("descricao","")).strip(); contrato=str(item.get("contrato","")).strip(); fornecedor=str(item.get("fornecedor","")).strip()
+                    key=hashlib.sha256(f'{c["ug"]}|{c["gestao"]}|{ano}|{mes}|{processo}|{contrato}|{desc}|{float(valor):.2f}'.encode()).hexdigest()
+                    if FaturaCadastro.query.filter_by(chave_importacao=key).first(): existentes+=1; continue
+                    categoria=_obter_categoria_contrato(c["ug"],c["gestao"],contrato)
+                    db.session.add(FaturaCadastro(ug=str(c["ug"]),gestao=str(c["gestao"]),processo=processo,categoria=categoria,fornecedor=fornecedor,descricao=desc,mes=mes,ano=ano,valor=float(valor),pagamentos=[],origem="planilha",chave_importacao=key)); inseridas+=1
+                except (ValueError,TypeError,ArithmeticError): ignoradas+=1
+            db.session.commit()
+            return jsonify({"ok":True,"inseridas":inseridas,"já_existentes":existentes,"ignoradas":ignoradas})
+        except Exception as exc:
+            db.session.rollback(); return jsonify({"erro":f"Falha ao importar os registros: {exc}"}),400
     arquivo=request.files.get("arquivo")
     if not arquivo: return jsonify({"erro":"Selecione a planilha XLSX."}),400
     try:
