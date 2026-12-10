@@ -9,6 +9,17 @@ def ensure_schema():
     """Cria tabelas novas e acrescenta colunas novas sem apagar dados existentes."""
     db.create_all()
 
+    # 0.5.131: executar a migração antes de qualquer consulta ORM a Categoria.
+    # Em bases existentes, create_all() não adiciona colunas a tabelas já criadas.
+    inspector_ct_meta = inspect(db.engine)
+    if inspector_ct_meta.has_table("categorias"):
+        ct_meta_cols = {c["name"] for c in inspector_ct_meta.get_columns("categorias")}
+        with db.engine.begin() as conn:
+            if "numero_contrato" not in ct_meta_cols:
+                conn.execute(text("ALTER TABLE categorias ADD COLUMN numero_contrato VARCHAR(100) NULL"))
+            if "tipo_contrato" not in ct_meta_cols:
+                conn.execute(text("ALTER TABLE categorias ADD COLUMN tipo_contrato VARCHAR(50) NULL"))
+
     # 0.5.127: normalização relacional do módulo de faturas/processos.
     # A tabela categorias passa a concentrar o código do contrato; faturas
     # armazena somente categoria_id. As tabelas antigas são mantidas como
@@ -104,16 +115,6 @@ def ensure_schema():
             for name, definition in proc_additions.items():
                 if name not in proc_cols:
                     conn.execute(text(f"ALTER TABLE faturas_cadastro ADD COLUMN {name} {definition}"))
-
-    # 0.5.130: metadados formais do contrato, preservando a descrição legada.
-    inspector_ct_meta = inspect(db.engine)
-    if inspector_ct_meta.has_table("categorias"):
-        ct_meta_cols = {c["name"] for c in inspector_ct_meta.get_columns("categorias")}
-        with db.engine.begin() as conn:
-            if "numero_contrato" not in ct_meta_cols:
-                conn.execute(text("ALTER TABLE categorias ADD COLUMN numero_contrato VARCHAR(100) NULL"))
-            if "tipo_contrato" not in ct_meta_cols:
-                conn.execute(text("ALTER TABLE categorias ADD COLUMN tipo_contrato VARCHAR(50) NULL"))
 
     # 0.5.118: cor visual do contrato gerencial, configurada centralmente.
     inspector_ct = inspect(db.engine)

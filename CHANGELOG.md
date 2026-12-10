@@ -1,3 +1,6 @@
+## 0.5.131
+- Corrige a ordem da migração de categorias: adiciona numero_contrato e tipo_contrato imediatamente após create_all(), antes das consultas ORM, em bancos MySQL já existentes.
+
 ## 0.5.129
 - Configuração de contratos: exibe os nomes dos fornecedores associados diretamente abaixo do código do contrato na primeira coluna.
 - API de contratos: recupera o nome do fornecedor pelo cadastro de empenhos quando vínculos antigos não possuem `fornecedor_nome`, mantendo o código como fallback.
