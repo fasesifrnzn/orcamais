@@ -1,3 +1,7 @@
+## 0.5.132
+- Na matriz de controle de faturas, permite ordenar por contrato, por cada mês e pelo total anual ao clicar nos títulos das colunas.
+- Adiciona filtro por tipo de contrato, incluindo opção para contratos sem tipo informado.
+
 ## 0.5.131
 - Corrige a ordem da migração de categorias: adiciona numero_contrato e tipo_contrato imediatamente após create_all(), antes das consultas ORM, em bancos MySQL já existentes.
 
