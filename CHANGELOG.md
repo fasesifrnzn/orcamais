@@ -1,3 +1,9 @@
+## 0.5.133
+- Corrige o envio da competência herdada da célula ao cadastrar lançamento, evitando validação indevida de mês/ano.
+- Valida o valor monetário em formato brasileiro (ex.: 15.249,67) com conversão decimal segura.
+- Carrega os fornecedores vinculados ao contrato no modal: seleciona automaticamente quando há apenas um e apresenta combobox quando há vários.
+- Mantém o fornecedor selecionado no cadastro e na edição do lançamento.
+
 ## 0.5.132
 - Na matriz de controle de faturas, permite ordenar por contrato, por cada mês e pelo total anual ao clicar nos títulos das colunas.
 - Adiciona filtro por tipo de contrato, incluindo opção para contratos sem tipo informado.

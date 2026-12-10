@@ -2294,10 +2294,15 @@ def cadastrar_fatura():
     d = request.get_json(silent=True) or {}
     try:
         mes, ano = int(d.get("mes")), int(d.get("ano"))
-        valor = float(str(d.get("valor","0")).replace(".","").replace(",","."))
-        if not 1 <= mes <= 12 or not 2000 <= ano <= 2100 or valor < 0: raise ValueError()
-    except (TypeError, ValueError):
-        return jsonify({"erro":"Informe mês, ano e valor válido da fatura."}), 400
+        bruto = str(d.get("valor", "0")).strip().replace("R$", "").replace(" ", "")
+        if "," in bruto:
+            bruto = bruto.replace(".", "").replace(",", ".")
+        valor_decimal = Decimal(bruto or "0")
+        if not 1 <= mes <= 12 or not 2000 <= ano <= 2100 or not valor_decimal.is_finite() or valor_decimal <= 0:
+            raise ValueError()
+        valor = float(valor_decimal)
+    except (TypeError, ValueError, ArithmeticError):
+        return jsonify({"erro":"Não foi possível identificar a competência da célula ou o valor da fatura. Feche o modal e abra novamente a célula."}), 400
     processo = str(d.get("processo","")).strip()
     contrato = str(d.get("contrato","")).strip()
     fornecedor = str(d.get("fornecedor","")).strip()
