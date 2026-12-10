@@ -7,7 +7,9 @@ class Categoria(db.Model):
     ug = db.Column(db.String(30), nullable=False, default='')
     gestao = db.Column(db.String(30), nullable=False, default='')
     codigo = db.Column(db.String(100), nullable=False)
-    descricao = db.Column(db.String(255), nullable=True)
+    descricao = db.Column(db.String(255), nullable=True)  # legado, mantido para compatibilidade
+    numero_contrato = db.Column(db.String(100), nullable=True)
+    tipo_contrato = db.Column(db.String(50), nullable=True)
     cor = db.Column(db.String(7), nullable=True, default='#e4eee8')
     __table_args__ = (db.UniqueConstraint('ug', 'gestao', 'codigo', name='uq_categoria_ug_gestao_codigo'),)
 

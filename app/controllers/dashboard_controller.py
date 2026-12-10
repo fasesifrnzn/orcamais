@@ -1091,7 +1091,9 @@ def api_configuracoes_contratos():
         })
 
     return jsonify({
-        "contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao, "cor": cores_contratos.get(x.codigo, "#DCEAFE")} for x in contratos],
+        "contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao,
+                       "numero_contrato": x.numero_contrato, "tipo_contrato": x.tipo_contrato,
+                       "cor": cores_contratos.get(x.codigo, "#DCEAFE")} for x in contratos],
         "vinculos": vinculos_json,
         "fornecedores": sorted(fornecedores.values(), key=lambda x: x["nome"].casefold()),
     })
@@ -1101,6 +1103,11 @@ def api_configuracoes_contratos():
 def api_criar_contrato_gerencial():
     c = campus_selecionado(); data = request.get_json(silent=True) or {}
     codigo = str(data.get("codigo") or "").strip(); descricao = str(data.get("descricao") or "").strip()
+    numero_contrato = str(data.get("numero_contrato") or "").strip()
+    tipo_contrato = str(data.get("tipo_contrato") or "").strip()
+    tipos_validos = {"Continuado com mão de obra", "Continuado sem mão de obra", "Não continuado", "Assistência estudantil"}
+    if tipo_contrato and tipo_contrato not in tipos_validos:
+        return jsonify({"erro": "Tipo de contrato inválido."}), 400
     if not c or not codigo: return jsonify({"erro": "Informe um código de contrato e um campus válido."}), 400
     existente = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=codigo).first()
     if existente: return jsonify({"erro": "Esse código de contrato já está cadastrado."}), 409
@@ -1109,7 +1116,9 @@ def api_criar_contrato_gerencial():
     usadas = {str(x.cor).lower() for x in existentes if x.cor}
     cor_padrao = next((cor for cor in _PALETA_CORES_CONTRATOS if cor.lower() not in usadas),
                       _PALETA_CORES_CONTRATOS[len(existentes) % len(_PALETA_CORES_CONTRATOS)])
-    item = ContratoGerencial(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=codigo, descricao=descricao or None, cor=cor_padrao)
+    item = ContratoGerencial(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=codigo,
+        descricao=descricao or None, numero_contrato=numero_contrato or None,
+        tipo_contrato=tipo_contrato or None, cor=cor_padrao)
     db.session.add(item); db.session.commit()
     return jsonify({"ok": True, "id": item.id})
 
@@ -1119,12 +1128,22 @@ def api_atualizar_contrato_gerencial(contrato_id):
     c = campus_selecionado(); data = request.get_json(silent=True) or {}
     item = ContratoGerencial.query.filter_by(id=contrato_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
     if not item: return jsonify({"erro": "Contrato não encontrado."}), 404
-    cor = str(data.get("cor") or "").strip()
-    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", cor):
-        return jsonify({"erro": "Informe uma cor hexadecimal válida."}), 400
-    item.cor = cor
+    if "cor" in data:
+        cor = str(data.get("cor") or "").strip()
+        if not re.fullmatch(r"#[0-9A-Fa-f]{6}", cor):
+            return jsonify({"erro": "Informe uma cor hexadecimal válida."}), 400
+        item.cor = cor
+    if "numero_contrato" in data:
+        item.numero_contrato = str(data.get("numero_contrato") or "").strip() or None
+    if "tipo_contrato" in data:
+        tipo = str(data.get("tipo_contrato") or "").strip()
+        tipos_validos = {"Continuado com mão de obra", "Continuado sem mão de obra", "Não continuado", "Assistência estudantil"}
+        if tipo and tipo not in tipos_validos:
+            return jsonify({"erro": "Tipo de contrato inválido."}), 400
+        item.tipo_contrato = tipo or None
     db.session.commit()
-    return jsonify({"ok": True, "id": item.id, "cor": item.cor})
+    return jsonify({"ok": True, "id": item.id, "cor": item.cor,
+                    "numero_contrato": item.numero_contrato, "tipo_contrato": item.tipo_contrato})
 
 
 @dashboard_bp.delete("/api/configuracoes/contratos/<int:contrato_id>")

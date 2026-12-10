@@ -105,6 +105,16 @@ def ensure_schema():
                 if name not in proc_cols:
                     conn.execute(text(f"ALTER TABLE faturas_cadastro ADD COLUMN {name} {definition}"))
 
+    # 0.5.130: metadados formais do contrato, preservando a descrição legada.
+    inspector_ct_meta = inspect(db.engine)
+    if inspector_ct_meta.has_table("categorias"):
+        ct_meta_cols = {c["name"] for c in inspector_ct_meta.get_columns("categorias")}
+        with db.engine.begin() as conn:
+            if "numero_contrato" not in ct_meta_cols:
+                conn.execute(text("ALTER TABLE categorias ADD COLUMN numero_contrato VARCHAR(100) NULL"))
+            if "tipo_contrato" not in ct_meta_cols:
+                conn.execute(text("ALTER TABLE categorias ADD COLUMN tipo_contrato VARCHAR(50) NULL"))
+
     # 0.5.118: cor visual do contrato gerencial, configurada centralmente.
     inspector_ct = inspect(db.engine)
     if inspector_ct.has_table("contratos_gerenciais"):
