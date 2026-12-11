@@ -1174,9 +1174,23 @@ def api_configuracoes_contratos():
         if contrato.id in contratos_com_referencia_atual:
             continue
         valor_padrao, meses_padrao = _referencia_media_ultimos_12_meses(c, contrato.id)
+        criterio_padrao = "media_12_meses"
+        # Se não houver meses suficientes no intervalo móvel dos últimos 12 meses,
+        # usa a última fatura real do contrato como fallback para não deixar a
+        # projeção anual sem referência (ex.: contratos com execução sazonal).
+        if valor_padrao is None or valor_padrao <= 0:
+            ultima_fatura = FaturaCadastro.query.filter_by(
+                ug=str(c["ug"]), gestao=str(c["gestao"]), categoria_id=contrato.id
+            ).filter(FaturaCadastro.valor > 0).order_by(
+                FaturaCadastro.ano.desc(), FaturaCadastro.mes.desc(), FaturaCadastro.id.desc()
+            ).first()
+            if ultima_fatura:
+                valor_padrao = Decimal(str(ultima_fatura.valor or 0)).quantize(Decimal("0.01"))
+                meses_padrao = 1
+                criterio_padrao = "ultima_fatura"
         if valor_padrao is not None and valor_padrao > 0:
             refs_json.append({"id": None, "contrato_id": contrato.id, "exercicio": exercicio_atual,
-                "criterio": "media_12_meses", "valor": money(valor_padrao),
+                "criterio": criterio_padrao, "valor": money(valor_padrao),
                 "meses_considerados": meses_padrao, "automatico": True})
     return jsonify({
         "contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao,

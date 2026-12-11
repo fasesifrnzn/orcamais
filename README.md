@@ -123,6 +123,6 @@ O módulo utiliza `categorias` para o cadastro único dos códigos de contratos 
 O `docker-entrypoint.sh` executa automaticamente, nesta ordem, `python -m database.create_db`, `python -m database.migrate_startup` e somente depois inicia o Gunicorn. As migrações críticas também são executadas em `database/schema.py` logo após `db.create_all()` e antes de consultas ORM a contratos, evitando erro MySQL 1054 em bancos existentes. Não é necessário executar SQL manual no Portainer. Faça o deploy com reconstrução da imagem, mantendo o mesmo banco, volumes e variáveis de ambiente.
 
 
-### Versão 0.5.155
+### Versão 0.5.157
 
 A projeção de despesas passa a ser calculada por contrato, iniciando na competência posterior à última fatura real cadastrada. Meses anteriores ao primeiro lançamento real permanecem sem estimativa.

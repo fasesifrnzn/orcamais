@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.156
+- Garante referência automática para contratos sem média calculável nos últimos 12 meses: usa a última fatura real disponível como fallback, evitando deixar contratos com histórico sem total projetado.
+- Mantém a média dos últimos 12 meses como critério padrão sempre que houver dados suficientes; a última fatura é usada somente quando a média não puder ser calculada.
+- Destaca em negrito o total real por contrato e mantém o total projetado em estilo discreto, substituindo o rótulo textual “Proj.” por um ícone de informação com tooltip explicativo.
+
 ## 0.5.155
 - Corrige a projeção mensal da matriz de contratos para calcular o início da estimativa individualmente por contrato, a partir da competência seguinte à última fatura real cadastrada.
 - Contratos com última fatura real em setembro passam a projetar outubro a dezembro; contratos com última fatura em outubro projetam novembro e dezembro.
@@ -536,3 +541,10 @@
 - Adiciona uma linha TOTAL GERAL ao final da matriz, com o somatório de cada mês e do ano, sempre com duas casas decimais.
 - Mantém a linha de total geral no rodapé da matriz durante a rolagem, ordenação e aplicação dos filtros.
 - Atualiza os totais gerais após a atualização localizada de uma célula, sem recarregar toda a tabela.
+
+
+## 0.5.157 - Atualização imediata das projeções após alterar referência
+
+- Após salvar o valor de referência anual de um contrato, a matriz de faturas é recarregada via API sem atualizar a página inteira.
+- Recalcula valores estimados por competência, total real/projetado do contrato e totais gerais imediatamente.
+- Preserva a posição de rolagem da matriz e mantém filtros/ano selecionados.
