@@ -70,7 +70,7 @@
  </section>
 </div>
 <div id="modal-importacao-faturas" hidden class="fatura-modal-overlay"><section class="fatura-modal-card fatura-import-modal" role="dialog" aria-modal="true" aria-labelledby="titulo-importacao-faturas"><header class="fatura-modal-head"><div><span class="fatura-modal-kicker">IMPORTAÇÃO ASSISTIDA</span><h2 id="titulo-importacao-faturas">Importar aba PAGAMENTOS</h2></div><button id="fechar-importacao-faturas" type="button" class="fatura-modal-close" aria-label="Fechar">×</button></header><p>Selecione a planilha XLSX. O sistema fará a leitura e exibirá os registros para conferência antes de gravar.</p><div class="fatura-import-file"><input id="planilha-faturas" type="file" accept=".xlsx"/><button id="ler-planilha-faturas" type="button" class="fatura-btn-primary">Ler planilha</button></div><div id="resumo-preview-importacao" role="status"></div><div id="tabela-preview-importacao" class="fatura-preview-wrap"></div><footer class="fatura-modal-actions"><button id="cancelar-importacao-faturas" type="button" class="fatura-btn-secondary">Cancelar</button><button id="confirmar-importacao-faturas" type="button" class="fatura-btn-primary" disabled>Confirmar importação</button></footer></section></div>
-<div id="modal-vinculos-contrato" hidden style="position:fixed;inset:0;background:#0008;z-index:1200;overflow:auto;padding:4vh 2vw"><section class="card" style="max-width:760px;margin:auto;padding:1.25rem;background:var(--surface,#fff)"><div style="display:flex;justify-content:space-between;align-items:center;gap:1rem"><h2 id="titulo-vinculos-contrato">Fornecedores do contrato</h2><button id="fechar-vinculos-contrato" type="button" class="fatura-btn-secondary">Fechar</button></div><p id="descricao-vinculos-contrato"></p><div id="lista-vinculos-contrato"></div><hr><h3>Associar fornecedor cadastrado</h3><label>Fornecedor <select id="selecionar-fornecedor-contrato" style="width:100%"></select></label><div id="msg-vinculos-contrato" role="status" style="margin:.75rem 0"></div><button id="salvar-vinculo-contrato" class="fatura-btn-primary" type="button">Associar ao contrato</button></section></div>
+<div id="modal-vinculos-contrato" hidden class="fatura-modal-overlay" style="z-index:1400"><section class="fatura-modal-card contrato-edit-modal" role="dialog" aria-modal="true" aria-labelledby="titulo-vinculos-contrato"><header class="fatura-modal-head"><div><span class="fatura-modal-kicker">CONFIGURAÇÃO DO CONTRATO</span><h2 id="titulo-vinculos-contrato">Editar contrato</h2></div><button id="fechar-vinculos-contrato" type="button" class="fatura-modal-close" aria-label="Fechar">×</button></header><div class="contrato-edit-grid"><label>Código do contrato<input id="editar-codigo-contrato" readonly></label><label>Número do contrato<input id="editar-numero-contrato" maxlength="100" placeholder="Ex.: 12/2026"></label><label>Tipo de contrato<select id="editar-tipo-contrato"><option value="">Não informado</option><option>Continuado com mão de obra</option><option>Continuado sem mão de obra</option><option>Não continuado</option><option>Assistência estudantil</option></select></label><label>Cor de identificação<input id="editar-cor-contrato" type="color" value="#DCEAFE"></label><label class="contrato-edit-description">Descrição / objeto<input id="editar-descricao-contrato" maxlength="255" placeholder="Objeto resumido do contrato"></label></div><hr><div class="contrato-suppliers-heading"><h3>Fornecedores vinculados</h3><span id="contador-fornecedores-contrato"></span></div><div id="lista-vinculos-contrato"></div><div class="contrato-add-supplier"><label>Adicionar fornecedor cadastrado<select id="selecionar-fornecedor-contrato" style="width:100%"></select></label><button id="salvar-vinculo-contrato" class="fatura-btn-primary" type="button">＋ Associar fornecedor</button></div><div id="msg-vinculos-contrato" role="status" class="contrato-edit-status"></div><footer class="fatura-modal-actions"><button id="cancelar-edicao-contrato" type="button" class="fatura-btn-secondary">Cancelar</button><button id="salvar-edicao-contrato" type="button" class="fatura-btn-primary">Salvar alterações</button></footer></section></div>
 <div id="modal-escolher-fatura" hidden style="position:fixed;inset:0;background:#0009;z-index:1250;overflow:auto;padding:5vh 2vw"><section class="card" style="max-width:800px;margin:auto;padding:1.25rem;background:var(--surface,#fff)"><div style="display:flex;justify-content:space-between;align-items:center;gap:1rem"><div><h2>Lançamentos desta competência</h2><small id="meta-escolher-fatura" class="fatura-modal-meta"></small></div><button id="fechar-escolher-fatura" type="button">Fechar</button></div><p>Consulte os lançamentos existentes, edite um cadastro manual ou adicione outro lançamento para este contrato e competência.</p><div id="opcoes-escolher-fatura"></div></section></div>
 <div id="modal-fatura" hidden style="position:fixed;inset:0;background:#0008;z-index:1000;overflow:auto;padding:4vh 2vw">
   <section class="card" style="max-width:1100px;margin:auto;padding:1.25rem;background:var(--surface,#fff)">
@@ -188,6 +188,24 @@
 .fatura-entry-actions{display:flex;gap:6px;flex:0 0 auto}
 @media(max-width:600px){.fatura-entry-card{align-items:stretch;flex-direction:column}.fatura-entry-actions{justify-content:flex-end}}
 
+
+.contrato-edit-modal{width:min(850px,96vw)!important;max-width:850px!important;max-height:90vh;overflow:auto}
+.contrato-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0 16px}
+.contrato-edit-grid label,.contrato-add-supplier label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:650;color:#52645a;min-width:0}
+.contrato-edit-grid input,.contrato-edit-grid select,.contrato-add-supplier select{width:100%;min-width:0;box-sizing:border-box;min-height:39px;border:1px solid #d5e0d8;border-radius:8px;padding:8px 10px;background:#fff;color:#263c30;font:inherit;font-size:13px}
+.contrato-edit-grid input[readonly]{background:#f4f7f5;color:#607067}
+.contrato-edit-grid input[type=color]{padding:4px;height:39px}
+.contrato-edit-description{grid-column:1/-1}
+.contrato-suppliers-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 8px}
+.contrato-suppliers-heading h3{font-size:15px;margin:0}
+.contrato-suppliers-heading span,.contrato-edit-status{font-size:12px;color:#64746b}
+.contrato-vinculo-list{display:grid;gap:7px;max-height:190px;overflow:auto}
+.contrato-vinculo-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 11px;border:1px solid #e0e9e3;border-radius:9px;background:#f9fbf9;font-size:12px}
+.contrato-vinculo-item small{display:block;color:#718077;margin-top:2px}
+.contrato-vinculo-item button{flex:0 0 auto}
+.contrato-add-supplier{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;margin-top:14px}
+.contrato-edit-status{min-height:18px;margin-top:8px}
+@media(max-width:620px){.contrato-edit-grid{grid-template-columns:1fr}.contrato-edit-description{grid-column:auto}.contrato-add-supplier{grid-template-columns:1fr}}
 </style>
 <script>
 (()=>{
@@ -296,10 +314,50 @@
   $('modal-cadastro-fatura').hidden=false;
   setTimeout(()=>$('cad-valor').focus(),30);
  }
- $('fechar-vinculos-contrato').addEventListener('click',()=>$('modal-vinculos-contrato').hidden=true);
- $('modal-vinculos-contrato').addEventListener('click',e=>{if(e.target.id==='modal-vinculos-contrato')e.currentTarget.hidden=true;});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal-vinculos-contrato').hidden)$('modal-vinculos-contrato').hidden=true;});
- async function abrirVinculosContrato(codigo){contratoModalAtual=codigo;const c=(configContratos.contratos||[]).find(x=>x.codigo===codigo);$('titulo-vinculos-contrato').textContent='Fornecedores — contrato '+codigo;$('descricao-vinculos-contrato').textContent=c?.descricao||'Código cadastrado na configuração de contratos.';const vinc=(configContratos.vinculos||[]).filter(v=>v.contrato_codigo===codigo);$('lista-vinculos-contrato').innerHTML=vinc.length?'<ul>'+vinc.map(v=>`<li>${esc(v.fornecedor_nome)} <small>(${esc(v.fornecedor_codigo)})</small></li>`).join('')+'</ul>':'<p><strong>Nenhum fornecedor associado.</strong> Selecione um fornecedor abaixo para vinculá-lo.</p>';const opts=(configContratos.fornecedores||[]).filter(f=>!vinc.some(v=>String(v.fornecedor_codigo)===String(f.codigo)));$('selecionar-fornecedor-contrato').innerHTML=opts.map(f=>`<option value="${esc(f.codigo)}">${esc(f.nome)} — ${esc(f.codigo)}</option>`).join('');$('salvar-vinculo-contrato').disabled=!opts.length;$('msg-vinculos-contrato').textContent=opts.length?'':'Todos os fornecedores disponíveis já estão vinculados.';$('modal-vinculos-contrato').hidden=false;}
+
+ function fecharModalContrato(){ $('modal-vinculos-contrato').hidden=true; }
+ $('fechar-vinculos-contrato').addEventListener('click',fecharModalContrato);
+ $('cancelar-edicao-contrato').addEventListener('click',fecharModalContrato);
+ $('modal-vinculos-contrato').addEventListener('click',e=>{if(e.target.id==='modal-vinculos-contrato')fecharModalContrato();});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal-vinculos-contrato').hidden)fecharModalContrato();});
+ function renderVinculosModalContrato(){
+  const c=(configContratos.contratos||[]).find(x=>Number(x.id)===Number(contratoModalAtual));
+  const vinc=(configContratos.vinculos||[]).filter(v=>Number(v.contrato_id)===Number(contratoModalAtual));
+  $('contador-fornecedores-contrato').textContent=`${vinc.length} fornecedor(es)`;
+  $('lista-vinculos-contrato').className='contrato-vinculo-list';
+  $('lista-vinculos-contrato').innerHTML=vinc.length?vinc.map(v=>`<div class="contrato-vinculo-item"><div><strong>${esc(v.fornecedor_nome||v.fornecedor_codigo)}</strong><small>${esc(v.fornecedor_codigo)}</small></div><button type="button" class="fatura-btn-secondary" data-remover-vinculo-modal="${v.id}">Remover</button></div>`).join(''):'<p class="fatura-modal-meta">Nenhum fornecedor vinculado a este contrato.</p>';
+  const opts=(configContratos.fornecedores||[]).filter(f=>!vinc.some(v=>String(v.fornecedor_codigo)===String(f.codigo)));
+  $('selecionar-fornecedor-contrato').innerHTML='<option value="">Selecione um fornecedor...</option>'+opts.map(f=>`<option value="${esc(f.codigo)}">${esc(f.nome)} — ${esc(f.codigo)}</option>`).join('');
+  $('salvar-vinculo-contrato').disabled=!opts.length;
+  if(!opts.length)$('msg-vinculos-contrato').textContent='Todos os fornecedores disponíveis já estão vinculados.';
+ }
+ async function abrirVinculosContrato(codigo){
+  const c=(configContratos.contratos||[]).find(x=>x.codigo===codigo);
+  if(!c){$('msg-vinculos-contrato').textContent='Contrato não encontrado na configuração. Atualize a página e tente novamente.';return;}
+  contratoModalAtual=c.id;
+  $('titulo-vinculos-contrato').textContent='Editar contrato — '+c.codigo;
+  $('editar-codigo-contrato').value=c.codigo||'';$('editar-numero-contrato').value=c.numero_contrato||'';
+  $('editar-tipo-contrato').value=c.tipo_contrato||'';$('editar-cor-contrato').value=c.cor||'#DCEAFE';
+  $('editar-descricao-contrato').value=c.descricao||'';$('msg-vinculos-contrato').textContent='';
+  renderVinculosModalContrato();$('modal-vinculos-contrato').hidden=false;
+ }
+ $('salvar-edicao-contrato').addEventListener('click',async()=>{
+  if(!contratoModalAtual)return;const b=$('salvar-edicao-contrato');b.disabled=true;$('msg-vinculos-contrato').textContent='Salvando alterações...';
+  try{const r=await fetch(`/api/configuracoes/contratos/${contratoModalAtual}?campus=${encodeURIComponent(campus())}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({numero_contrato:$('editar-numero-contrato').value,tipo_contrato:$('editar-tipo-contrato').value,cor:$('editar-cor-contrato').value,descricao:$('editar-descricao-contrato').value})});const d=await r.json();if(!r.ok)throw Error(d.erro||'Não foi possível atualizar o contrato');
+   const rc=await fetch('/api/configuracoes/contratos?campus='+encodeURIComponent(campus()));const cfg=await rc.json();if(!rc.ok)throw Error(cfg.erro||'Contrato salvo, mas não foi possível atualizar os dados exibidos');configContratos=cfg;renderVinculosModalContrato();$('msg-vinculos-contrato').textContent='Alterações salvas com sucesso.';carregar();
+  }catch(err){$('msg-vinculos-contrato').textContent=err.message;}finally{b.disabled=false;}
+ });
+ $('salvar-vinculo-contrato').addEventListener('click',async()=>{
+  const fornecedor_codigo=$('selecionar-fornecedor-contrato').value;if(!fornecedor_codigo)return;
+  const b=$('salvar-vinculo-contrato');b.disabled=true;$('msg-vinculos-contrato').textContent='Associando fornecedor...';
+  try{const r=await fetch('/api/configuracoes/contratos/vinculos?campus='+encodeURIComponent(campus()),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fornecedor_codigo,contrato_id:Number(contratoModalAtual)})});const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao associar fornecedor');
+   const rc=await fetch('/api/configuracoes/contratos?campus='+encodeURIComponent(campus()));configContratos=await rc.json();renderVinculosModalContrato();$('msg-vinculos-contrato').textContent='Fornecedor associado.';carregar();
+  }catch(err){$('msg-vinculos-contrato').textContent=err.message;}finally{b.disabled=false;}
+ });
+ $('lista-vinculos-contrato').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-remover-vinculo-modal]');if(!b)return;if(!confirm('Remover este fornecedor do contrato?'))return;b.disabled=true;
+  try{const r=await fetch(`/api/configuracoes/contratos/vinculos/${b.dataset.removerVinculoModal}?campus=${encodeURIComponent(campus())}`,{method:'DELETE'});const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao remover vínculo');const rc=await fetch('/api/configuracoes/contratos?campus='+encodeURIComponent(campus()));configContratos=await rc.json();renderVinculosModalContrato();$('msg-vinculos-contrato').textContent='Vínculo removido.';carregar();}catch(err){$('msg-vinculos-contrato').textContent=err.message;b.disabled=false;}
+ });
  $('linhas-faturas').addEventListener('click',e=>{
   const link=e.target.closest('.link-contrato-faturas');
   if(link){abrirVinculosContrato(link.dataset.contrato);return;}

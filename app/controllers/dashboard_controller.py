@@ -1135,6 +1135,8 @@ def api_atualizar_contrato_gerencial(contrato_id):
         item.cor = cor
     if "numero_contrato" in data:
         item.numero_contrato = str(data.get("numero_contrato") or "").strip() or None
+    if "descricao" in data:
+        item.descricao = str(data.get("descricao") or "").strip() or None
     if "tipo_contrato" in data:
         tipo = str(data.get("tipo_contrato") or "").strip()
         tipos_validos = {"Continuado com mão de obra", "Continuado sem mão de obra", "Não continuado", "Assistência estudantil"}

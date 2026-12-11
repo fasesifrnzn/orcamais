@@ -1,3 +1,9 @@
+## 0.5.137
+- Faturas: clique no código do contrato abre um modal completo de edição das informações gerenciais.
+- Modal permite atualizar número, tipo, cor e descrição/objeto do contrato.
+- Modal permite associar e remover fornecedores sem sair da página de faturas, com atualização da matriz após as alterações.
+- Padronização visual do modal com os demais diálogos da página.
+
 ## 0.5.136
 - Reorganiza a aba Controle de faturas: busca, situação e ações ficam alinhadas em uma única linha.
 - Move as abas de tipo de contrato para o cabeçalho da matriz, imediatamente acima da tabela, reduzindo o espaço entre navegação e conteúdo.
