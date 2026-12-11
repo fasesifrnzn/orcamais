@@ -43,6 +43,19 @@ def main():
                 )
                 print(f"[MIGRAÇÃO] faturas.{nome}: criada.", flush=True)
 
+        # 0.5.150: campos novos de contrato e fatura. As tabelas relacionais
+        # são criadas por database.create_db a partir dos modelos ORM.
+        with engine.begin() as conn:
+            if inspect(conn).has_table("categorias"):
+                cols_cat = {c["name"] for c in inspect(conn).get_columns("categorias")}
+                if "mes_renovacao" not in cols_cat:
+                    conn.execute(text("ALTER TABLE categorias ADD COLUMN mes_renovacao INTEGER NULL"))
+                    print("[MIGRAÇÃO] categorias.mes_renovacao: criada.", flush=True)
+            cols_fat = {c["name"] for c in inspect(conn).get_columns("faturas")}
+            if "empenho_codigo" not in cols_fat:
+                conn.execute(text("ALTER TABLE faturas ADD COLUMN empenho_codigo VARCHAR(150) NULL"))
+                print("[MIGRAÇÃO] faturas.empenho_codigo: criada.", flush=True)
+
         # Verificação final independente do cache do inspector anterior.
         colunas_finais = {
             coluna["name"] for coluna in inspect(engine).get_columns("faturas")

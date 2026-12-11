@@ -9,6 +9,20 @@ def ensure_schema():
     """Cria tabelas novas e acrescenta colunas novas sem apagar dados existentes."""
     db.create_all()
 
+    # 0.5.150: metadados de renovação, empenho da fatura e valores de referência.
+    insp_150 = inspect(db.engine)
+    if insp_150.has_table("categorias"):
+        cols = {c["name"] for c in insp_150.get_columns("categorias")}
+        if "mes_renovacao" not in cols:
+            with db.engine.begin() as conn:
+                conn.execute(text("ALTER TABLE categorias ADD COLUMN mes_renovacao INTEGER NULL"))
+    if insp_150.has_table("faturas"):
+        cols = {c["name"] for c in insp_150.get_columns("faturas")}
+        if "empenho_codigo" not in cols:
+            with db.engine.begin() as conn:
+                conn.execute(text("ALTER TABLE faturas ADD COLUMN empenho_codigo VARCHAR(150) NULL"))
+                conn.execute(text("CREATE INDEX ix_faturas_empenho_codigo ON faturas (empenho_codigo)"))
+
     # 0.5.143: MIGRAÇÃO CRÍTICA ANTES DE QUALQUER CONSULTA ORM.
     # FaturaCadastro já declara estas colunas no model. Em tabelas existentes,
     # db.create_all() não altera a estrutura; portanto, qualquer SELECT ORM

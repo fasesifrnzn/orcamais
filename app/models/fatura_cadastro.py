@@ -10,6 +10,7 @@ class FaturaCadastro(db.Model):
     gestao = db.Column(db.String(30), nullable=False, index=True)
     processo = db.Column(db.String(200), nullable=False, default="")
     categoria_id = db.Column(db.Integer, db.ForeignKey("categorias.id", ondelete="RESTRICT"), nullable=True, index=True)
+    empenho_codigo = db.Column(db.String(150), nullable=True, index=True)
     categoria = db.relationship("Categoria", lazy="joined")
     fornecedor = db.Column(db.String(500), nullable=False, default="")
     descricao = db.Column(db.Text, nullable=True)

@@ -1,3 +1,13 @@
+## 0.5.150
+- Permite vincular um ou vários empenhos SIAFI a cada contrato, com seleção do fornecedor antes da consulta dos empenhos disponíveis.
+- Inclui o campo **Empenho utilizado** no cadastro e na edição de faturas; a lista é limitada aos empenhos vinculados ao contrato e ao fornecedor selecionado.
+- Exibe o número do empenho no detalhamento da fatura e preserva seu identificador SIAFI no banco de dados.
+- Adiciona o mês de renovação do contrato no cadastro e na edição.
+- Permite registrar valor de referência por exercício, calculado pela média mensal dos últimos 12 meses completos, pela média mensal do exercício (meses com lançamentos) ou por valor fixo informado.
+- Armazena o critério, o valor calculado e a quantidade de meses considerados para auditoria e consulta posterior.
+- Inclui migração idempotente para `categorias.mes_renovacao` e `faturas.empenho_codigo`; as novas tabelas de vínculo de empenhos e histórico de referências são criadas pelo `db.create_all()` antes da aplicação iniciar.
+- Carrega a lista de empenhos sob demanda e filtrada por fornecedor, evitando aumentar o carregamento inicial da matriz de faturas.
+
 ## 0.5.146
 - Removido o negrito dos valores da matriz de faturas e do total anual, mantendo tipografia regular.
 - Ajustado o tamanho e o espaçamento dos valores para priorizar a exibição completa; reticências ficam restritas aos casos em que o conteúdo realmente não cabe na largura disponível.

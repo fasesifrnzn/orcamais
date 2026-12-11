@@ -9,7 +9,7 @@ import re
 from flask import Blueprint, jsonify, render_template, request, current_app, session, redirect, url_for
 from sqlalchemy import func, or_
 from app import db
-from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, Categoria, ContratoGerencial, VinculoFornecedorContrato, FaturaCadastro, AlteracaoRubrica
+from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, Categoria, ContratoGerencial, VinculoFornecedorContrato, ContratoEmpenho, ContratoValorReferencia, FaturaCadastro, AlteracaoRubrica
 from app.services.execucao_service import ExecucaoService
 
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -1090,12 +1090,26 @@ def api_configuracoes_contratos():
             "contrato_codigo": v.contrato.codigo,
         })
 
+    docs_por_codigo = {str(d.codigo): d for d in empenhos}
+    empenhos_json = []
+    for v in ContratoEmpenho.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all():
+        doc = docs_por_codigo.get(str(v.empenho_codigo))
+        if not doc:
+            continue
+        empenhos_json.append({"id": v.id, "contrato_id": v.contrato_id, "empenho_codigo": str(doc.codigo),
+            "numero": str(doc.numero_documento or codigo_empenho_exibicao(doc.codigo)),
+            "fornecedor_codigo": str(doc.favorecido or v.fornecedor_codigo or ""),
+            "fornecedor_nome": str(doc.favorecido_nome or doc.favorecido or "Não informado"),
+            "data": doc.data_emissao.isoformat() if doc.data_emissao else "", "valor": money(doc.valor)})
+    referencias = ContratoValorReferencia.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()
+    refs_json = [{"id": r.id, "contrato_id": r.contrato_id, "exercicio": r.exercicio, "criterio": r.criterio,
+        "valor": money(r.valor), "meses_considerados": r.meses_considerados} for r in referencias]
     return jsonify({
         "contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao,
                        "numero_contrato": x.numero_contrato, "tipo_contrato": x.tipo_contrato,
-                       "cor": cores_contratos.get(x.codigo, "#DCEAFE")} for x in contratos],
-        "vinculos": vinculos_json,
-        "fornecedores": sorted(fornecedores.values(), key=lambda x: x["nome"].casefold()),
+                       "mes_renovacao": x.mes_renovacao, "cor": cores_contratos.get(x.codigo, "#DCEAFE")} for x in contratos],
+        "vinculos": vinculos_json, "fornecedores": sorted(fornecedores.values(), key=lambda x: x["nome"].casefold()),
+        "empenhos": empenhos_json, "referencias": refs_json,
     })
 
 
@@ -1105,6 +1119,10 @@ def api_criar_contrato_gerencial():
     codigo = str(data.get("codigo") or "").strip(); descricao = str(data.get("descricao") or "").strip()
     numero_contrato = str(data.get("numero_contrato") or "").strip()
     tipo_contrato = str(data.get("tipo_contrato") or "").strip()
+    mes_renovacao = data.get("mes_renovacao")
+    try: mes_renovacao = int(mes_renovacao) if mes_renovacao not in (None, "") else None
+    except (TypeError, ValueError): return jsonify({"erro": "Mês de renovação inválido."}), 400
+    if mes_renovacao is not None and not 1 <= mes_renovacao <= 12: return jsonify({"erro": "Mês de renovação deve estar entre janeiro e dezembro."}), 400
     tipos_validos = {"Continuado com mão de obra", "Continuado sem mão de obra", "Não continuado", "Assistência estudantil"}
     if tipo_contrato and tipo_contrato not in tipos_validos:
         return jsonify({"erro": "Tipo de contrato inválido."}), 400
@@ -1118,7 +1136,7 @@ def api_criar_contrato_gerencial():
                       _PALETA_CORES_CONTRATOS[len(existentes) % len(_PALETA_CORES_CONTRATOS)])
     item = ContratoGerencial(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=codigo,
         descricao=descricao or None, numero_contrato=numero_contrato or None,
-        tipo_contrato=tipo_contrato or None, cor=cor_padrao)
+        tipo_contrato=tipo_contrato or None, cor=cor_padrao, mes_renovacao=mes_renovacao)
     db.session.add(item); db.session.commit()
     return jsonify({"ok": True, "id": item.id})
 
@@ -1137,6 +1155,11 @@ def api_atualizar_contrato_gerencial(contrato_id):
         item.numero_contrato = str(data.get("numero_contrato") or "").strip() or None
     if "descricao" in data:
         item.descricao = str(data.get("descricao") or "").strip() or None
+    if "mes_renovacao" in data:
+        try: mes = int(data.get("mes_renovacao")) if data.get("mes_renovacao") not in (None, "") else None
+        except (TypeError, ValueError): return jsonify({"erro": "Mês de renovação inválido."}), 400
+        if mes is not None and not 1 <= mes <= 12: return jsonify({"erro": "Mês de renovação deve estar entre janeiro e dezembro."}), 400
+        item.mes_renovacao = mes
     if "tipo_contrato" in data:
         tipo = str(data.get("tipo_contrato") or "").strip()
         tipos_validos = {"Continuado com mão de obra", "Continuado sem mão de obra", "Não continuado", "Assistência estudantil"}
@@ -1145,7 +1168,7 @@ def api_atualizar_contrato_gerencial(contrato_id):
         item.tipo_contrato = tipo or None
     db.session.commit()
     return jsonify({"ok": True, "id": item.id, "cor": item.cor,
-                    "numero_contrato": item.numero_contrato, "tipo_contrato": item.tipo_contrato})
+                    "numero_contrato": item.numero_contrato, "tipo_contrato": item.tipo_contrato, "mes_renovacao": item.mes_renovacao})
 
 
 @dashboard_bp.delete("/api/configuracoes/contratos/<int:contrato_id>")
@@ -1179,7 +1202,105 @@ def api_criar_vinculo_fornecedor_contrato():
 def api_excluir_vinculo_fornecedor_contrato(vinculo_id):
     c = campus_selecionado(); item = VinculoFornecedorContrato.query.filter_by(id=vinculo_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
     if not item: return jsonify({"erro": "Vínculo não encontrado."}), 404
+    if ContratoEmpenho.query.filter_by(contrato_id=item.contrato_id, fornecedor_codigo=item.fornecedor_codigo).first():
+        return jsonify({"erro": "Existem empenhos vinculados a este fornecedor no contrato. Remova primeiro os vínculos dos empenhos."}), 409
     db.session.delete(item); db.session.commit(); return jsonify({"ok": True})
+
+
+@dashboard_bp.get("/api/configuracoes/contratos/<int:contrato_id>/empenhos-disponiveis")
+def api_empenhos_disponiveis_contrato(contrato_id):
+    c = campus_selecionado(); fornecedor = str(request.args.get("fornecedor_codigo") or "").strip()
+    contrato = Categoria.query.filter_by(id=contrato_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    if not contrato: return jsonify({"erro": "Contrato não encontrado."}), 404
+    if not fornecedor: return jsonify({"empenhos": []})
+    fornecedor_vinculado = VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), contrato_id=contrato.id, fornecedor_codigo=fornecedor).first()
+    if not fornecedor_vinculado: return jsonify({"erro": "Fornecedor não vinculado ao contrato."}), 409
+    ja_vinculados = {str(x.empenho_codigo) for x in ContratoEmpenho.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()}
+    docs = Documento.query.filter(Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]), Documento.fase == FASE_EMPENHO,
+        or_(Documento.favorecido == fornecedor, Documento.favorecido_nome == fornecedor)).order_by(Documento.data_emissao.desc()).all()
+    return jsonify({"empenhos": [{"empenho_codigo": str(d.codigo), "numero": str(d.numero_documento or codigo_empenho_exibicao(d.codigo)),
+        "fornecedor_codigo": str(d.favorecido or ""), "fornecedor_nome": str(d.favorecido_nome or d.favorecido or "Não informado"),
+        "data": d.data_emissao.isoformat() if d.data_emissao else "", "valor": money(d.valor)} for d in docs if str(d.codigo) not in ja_vinculados]})
+
+
+@dashboard_bp.post("/api/configuracoes/contratos/empenhos")
+def api_vincular_empenho_contrato():
+    c = campus_selecionado(); data = request.get_json(silent=True) or {}
+    try: contrato_id = int(data.get("contrato_id"))
+    except (TypeError, ValueError): contrato_id = 0
+    codigo = str(data.get("empenho_codigo") or "").strip()
+    if not c or not contrato_id or not codigo: return jsonify({"erro": "Selecione o contrato e o empenho."}), 400
+    contrato = Categoria.query.filter_by(id=contrato_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+    doc = Documento.query.filter_by(codigo=codigo, fase=FASE_EMPENHO, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+    if not contrato or not doc: return jsonify({"erro": "Contrato ou empenho não encontrado para este campus."}), 404
+    fornecedor = str(doc.favorecido or doc.favorecido_nome or "").strip()
+    fornecedores_vinculados = {str(x.fornecedor_codigo) for x in VinculoFornecedorContrato.query.filter_by(contrato_id=contrato_id, ug=str(c["ug"]), gestao=str(c["gestao"])).all()}
+    if not fornecedores_vinculados or fornecedor not in fornecedores_vinculados:
+        return jsonify({"erro": "O fornecedor deste empenho não está vinculado ao contrato. Associe primeiro o fornecedor correto."}), 409
+    existente = ContratoEmpenho.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), empenho_codigo=codigo).first()
+    if existente:
+        if existente.contrato_id == contrato_id:
+            return jsonify({"erro": "Este empenho já está vinculado ao contrato."}), 409
+        return jsonify({"erro": "Este empenho já está vinculado a outro contrato."}), 409
+    db.session.add(ContratoEmpenho(ug=str(c["ug"]), gestao=str(c["gestao"]), contrato_id=contrato_id, empenho_codigo=codigo, fornecedor_codigo=fornecedor))
+    db.session.commit()
+    return jsonify({"ok": True})
+
+
+@dashboard_bp.delete("/api/configuracoes/contratos/empenhos/<int:vinculo_id>")
+def api_desvincular_empenho_contrato(vinculo_id):
+    c = campus_selecionado(); item = ContratoEmpenho.query.filter_by(id=vinculo_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    if not item: return jsonify({"erro": "Vínculo de empenho não encontrado."}), 404
+    if FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), empenho_codigo=item.empenho_codigo).first():
+        return jsonify({"erro": "Este empenho já foi indicado em uma fatura. Altere a fatura antes de remover o vínculo."}), 409
+    db.session.delete(item); db.session.commit(); return jsonify({"ok": True})
+
+
+@dashboard_bp.post("/api/configuracoes/contratos/<int:contrato_id>/referencias")
+def api_salvar_valor_referencia_contrato(contrato_id):
+    c = campus_selecionado(); data = request.get_json(silent=True) or {}
+    contrato = Categoria.query.filter_by(id=contrato_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    if not contrato: return jsonify({"erro": "Contrato não encontrado."}), 404
+    try: exercicio = int(data.get("exercicio")); criterio = str(data.get("criterio") or "").strip()
+    except (TypeError, ValueError): return jsonify({"erro": "Informe um exercício válido."}), 400
+    if not 2000 <= exercicio <= date.today().year + 10: return jsonify({"erro": "Exercício fora do intervalo permitido."}), 400
+    if criterio not in {"media_12_meses", "media_exercicio", "fixo"}: return jsonify({"erro": "Critério de referência inválido."}), 400
+    meses_considerados = None
+    if criterio == "fixo":
+        bruto = str(data.get("valor") or "0").replace("R$", "").replace(" ", "")
+        if "," in bruto: bruto = bruto.replace(".", "").replace(",", ".")
+        try: valor = Decimal(bruto)
+        except Exception: return jsonify({"erro": "Informe um valor fixo válido."}), 400
+        if not valor.is_finite() or valor < 0: return jsonify({"erro": "O valor fixo não pode ser negativo."}), 400
+    else:
+        hoje = date.today()
+        if criterio == "media_12_meses":
+            # Doze meses completos imediatamente anteriores ao mês corrente.
+            indice_inicio = hoje.year * 12 + (hoje.month - 1) - 12
+            ano_inicio, mes_inicio = divmod(indice_inicio, 12)
+            mes_inicio += 1
+            chaves = [((ano_inicio + (mes_inicio - 1 + i) // 12), ((mes_inicio - 1 + i) % 12) + 1) for i in range(12)]
+        else:
+            chaves = [(exercicio, m) for m in range(1, 13)]
+        registros = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), categoria_id=contrato.id).filter(
+            FaturaCadastro.ano.in_([a for a, _ in chaves])
+        ).all()
+        totais = {}
+        for reg in registros:
+            chave = (int(reg.ano), int(reg.mes))
+            if chave in chaves: totais[chave] = totais.get(chave, Decimal("0")) + Decimal(str(reg.valor or 0))
+        valores = [totais[k] for k in chaves if k in totais]
+        meses_considerados = len(valores)
+        if not valores: return jsonify({"erro": "Não há faturas registradas no período para calcular a média. Use valor fixo ou cadastre lançamentos."}), 409
+        valor = (sum(valores, Decimal("0")) / Decimal(meses_considerados)).quantize(Decimal("0.01"))
+    reg = ContratoValorReferencia.query.filter_by(contrato_id=contrato.id, exercicio=exercicio).first()
+    if not reg:
+        reg = ContratoValorReferencia(ug=str(c["ug"]), gestao=str(c["gestao"]), contrato_id=contrato.id, exercicio=exercicio, criterio=criterio, valor=valor, meses_considerados=meses_considerados)
+        db.session.add(reg)
+    else:
+        reg.criterio=criterio; reg.valor=valor; reg.meses_considerados=meses_considerados
+    db.session.commit()
+    return jsonify({"ok": True, "exercicio": exercicio, "criterio": criterio, "valor": money(valor), "meses_considerados": meses_considerados})
 
 
 @dashboard_bp.get("/pagamentos")
@@ -2279,6 +2400,7 @@ def api_faturas():
                 "descricao":pag.descricao or ""})
         linhas.append({"competencia":f"{reg.mes:02d}/{reg.ano}","data_fatura":"","documento_fatura":f"Cadastro #{reg.id}",
             "codigo_fatura":f"cadastro-{reg.id}","fornecedor":reg.fornecedor or "Não informado","processo":reg.processo or "Não informado",
+            "empenho_codigo":reg.empenho_codigo or "", "empenho": codigo_empenho_exibicao(reg.empenho_codigo) if reg.empenho_codigo else "",
             "descricao":reg.descricao or "Fatura cadastrada manualmente","valor_fatura":money(reg.valor),
             "total_pago_exercicio":total_ex,"total_pago_rp":total_rp,"total_deducoes":total_ded,
             "saldo_nao_baixado_estimado":max(0,money(reg.valor)-total_ex-total_rp-total_ded),
@@ -2288,6 +2410,33 @@ def api_faturas():
     return jsonify({"ano": ano, "campus": c["nome"], "faturas": linhas,
                     "observacao": "Faturas cadastradas/importadas podem ter pagamentos alocados manualmente. As demais tentam associação automática por empenhos impactados. Confira pendências de dedução antes de considerá-las confirmadas."})
 
+
+
+def _validar_empenho_da_fatura(campus, categoria, empenho_codigo, fornecedor):
+    """Garante que o empenho pertence ao contrato e ao fornecedor da fatura."""
+    if not empenho_codigo:
+        return True
+    if not categoria:
+        return False
+    vinculo = ContratoEmpenho.query.filter_by(
+        ug=str(campus["ug"]), gestao=str(campus["gestao"]),
+        contrato_id=categoria.id, empenho_codigo=str(empenho_codigo)
+    ).first()
+    if not vinculo:
+        return False
+    doc = Documento.query.filter_by(
+        ug=str(campus["ug"]), gestao=str(campus["gestao"]),
+        fase=FASE_EMPENHO, codigo=str(empenho_codigo)
+    ).first()
+    if not doc:
+        return False
+    fornecedor_doc = str(doc.favorecido_nome or doc.favorecido or "").strip()
+    fornecedor_fatura = str(fornecedor or "").strip()
+    if fornecedor_fatura and fornecedor_doc and not _fornecedor_compativel(
+        fornecedor_fatura, fornecedor_doc, "", str(doc.favorecido or "")
+    ):
+        return False
+    return True
 
 
 @dashboard_bp.post("/api/faturas/cadastrar")
@@ -2310,12 +2459,16 @@ def cadastrar_fatura():
     contrato = str(d.get("contrato","")).strip()
     fornecedor = str(d.get("fornecedor","")).strip()
     descricao = str(d.get("descricao","")).strip()
-    chave = hashlib.sha256(f'{c["ug"]}|{c["gestao"]}|{ano}|{mes}|{processo}|{contrato}|{fornecedor}|{valor:.2f}'.encode()).hexdigest()
+    empenho_codigo = str(d.get("empenho_codigo") or "").strip() or None
+    categoria_fatura = _obter_categoria_contrato(c["ug"], c["gestao"], contrato) if contrato else None
+    if empenho_codigo and not _validar_empenho_da_fatura(c, categoria_fatura, empenho_codigo, fornecedor):
+        return jsonify({"erro": "O empenho selecionado não está vinculado ao contrato e ao fornecedor desta fatura."}), 409
+    chave = hashlib.sha256(f'{c["ug"]}|{c["gestao"]}|{ano}|{mes}|{processo}|{contrato}|{fornecedor}|{empenho_codigo or ""}|{valor:.2f}'.encode()).hexdigest()
     reg = FaturaCadastro.query.filter_by(chave_importacao=chave).first()
     if not reg:
-        categoria = _obter_categoria_contrato(c["ug"], c["gestao"], contrato)
+        categoria = categoria_fatura
         reg = FaturaCadastro(ug=str(c["ug"]),gestao=str(c["gestao"]),processo=processo,categoria=categoria,
-            fornecedor=fornecedor,descricao=descricao,mes=mes,ano=ano,valor=valor,pagamentos=[],origem="manual",chave_importacao=chave)
+            fornecedor=fornecedor,descricao=descricao,mes=mes,ano=ano,valor=valor,empenho_codigo=empenho_codigo,pagamentos=[],origem="manual",chave_importacao=chave)
         db.session.add(reg)
     else:
         reg.descricao=descricao
@@ -2347,16 +2500,20 @@ def atualizar_fatura_cadastrada(fatura_id):
     contrato = str(d.get("contrato", reg.contrato or "")).strip()
     fornecedor = str(d.get("fornecedor", reg.fornecedor or "")).strip()
     categoria = _obter_categoria_contrato(c["ug"], c["gestao"], contrato) if contrato else None
+    empenho_codigo = str(d.get("empenho_codigo", reg.empenho_codigo or "")).strip() or None
+    if empenho_codigo and not _validar_empenho_da_fatura(c, categoria, empenho_codigo, fornecedor):
+        return jsonify({"erro": "O empenho selecionado não está vinculado ao contrato e ao fornecedor desta fatura."}), 409
     reg.categoria = categoria
+    reg.empenho_codigo = empenho_codigo
     reg.fornecedor = fornecedor
     reg.mes, reg.ano, reg.valor = mes, ano, valor
     reg.processo = processo
     reg.descricao = str(d.get("descricao", reg.descricao or "")).strip()
     reg.chave_importacao = hashlib.sha256(
-        f'{c["ug"]}|{c["gestao"]}|{ano}|{mes}|{processo}|{reg.contrato}|{reg.fornecedor}|{float(valor):.2f}'.encode()
+        f'{c["ug"]}|{c["gestao"]}|{ano}|{mes}|{processo}|{reg.contrato}|{reg.fornecedor}|{empenho_codigo or ""}|{float(valor):.2f}'.encode()
     ).hexdigest()
     db.session.commit()
-    return jsonify({"ok": True, "id": reg.id, "contrato": reg.contrato, "fornecedor": reg.fornecedor, "mes": reg.mes, "ano": reg.ano})
+    return jsonify({"ok": True, "id": reg.id, "contrato": reg.contrato, "fornecedor": reg.fornecedor, "mes": reg.mes, "ano": reg.ano, "empenho_codigo": reg.empenho_codigo or ""})
 
 @dashboard_bp.post("/api/faturas/<int:fatura_id>/pagamento-manual")
 def marcar_fatura_paga_manual(fatura_id):

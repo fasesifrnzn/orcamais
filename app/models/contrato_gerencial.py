@@ -11,6 +11,7 @@ class Categoria(db.Model):
     numero_contrato = db.Column(db.String(100), nullable=True)
     tipo_contrato = db.Column(db.String(50), nullable=True)
     cor = db.Column(db.String(7), nullable=True, default='#e4eee8')
+    mes_renovacao = db.Column(db.Integer, nullable=True)
     __table_args__ = (db.UniqueConstraint('ug', 'gestao', 'codigo', name='uq_categoria_ug_gestao_codigo'),)
 
 # Compatibilidade com os módulos já existentes de configuração de contratos.
@@ -26,3 +27,30 @@ class VinculoFornecedorContrato(db.Model):
     contrato_id = db.Column(db.Integer, db.ForeignKey('categorias.id', ondelete='CASCADE'), nullable=False)
     contrato = db.relationship('Categoria', lazy='joined')
     __table_args__ = (db.UniqueConstraint('ug', 'gestao', 'fornecedor_codigo', 'contrato_id', name='uq_vinculo_fornecedor_contrato'),)
+
+
+class ContratoEmpenho(db.Model):
+    """Empenhos explicitamente associados a um contrato gerencial."""
+    __tablename__ = 'vinculos_empenho_contrato'
+    id = db.Column(db.Integer, primary_key=True)
+    ug = db.Column(db.String(30), nullable=False, default='')
+    gestao = db.Column(db.String(30), nullable=False, default='')
+    contrato_id = db.Column(db.Integer, db.ForeignKey('categorias.id', ondelete='CASCADE'), nullable=False, index=True)
+    empenho_codigo = db.Column(db.String(150), nullable=False, index=True)
+    fornecedor_codigo = db.Column(db.String(100), nullable=True)
+    __table_args__ = (db.UniqueConstraint('ug', 'gestao', 'empenho_codigo', name='uq_empenho_vinculado_unico'),)
+
+
+class ContratoValorReferencia(db.Model):
+    """Valor de referência anual e critério usado para obtê-lo."""
+    __tablename__ = 'contratos_valores_referencia'
+    id = db.Column(db.Integer, primary_key=True)
+    ug = db.Column(db.String(30), nullable=False, default='')
+    gestao = db.Column(db.String(30), nullable=False, default='')
+    contrato_id = db.Column(db.Integer, db.ForeignKey('categorias.id', ondelete='CASCADE'), nullable=False, index=True)
+    exercicio = db.Column(db.Integer, nullable=False)
+    criterio = db.Column(db.String(30), nullable=False)  # media_12_meses, media_exercicio, fixo
+    valor = db.Column(db.Numeric(18, 2), nullable=False)
+    meses_considerados = db.Column(db.Integer, nullable=True)
+    atualizado_em = db.Column(db.DateTime, nullable=False, server_default=db.func.current_timestamp(), onupdate=db.func.current_timestamp())
+    __table_args__ = (db.UniqueConstraint('contrato_id', 'exercicio', name='uq_contrato_valor_exercicio'),)
