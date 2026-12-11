@@ -2343,14 +2343,19 @@ def atualizar_fatura_cadastrada(fatura_id):
     processo = str(d.get("processo", reg.processo)).strip()
     if not processo:
         return jsonify({"erro": "Informe o número do processo."}), 400
+    contrato = str(d.get("contrato", reg.contrato or "")).strip()
+    fornecedor = str(d.get("fornecedor", reg.fornecedor or "")).strip()
+    categoria = _obter_categoria_contrato(c["ug"], c["gestao"], contrato) if contrato else None
+    reg.categoria = categoria
+    reg.fornecedor = fornecedor
     reg.mes, reg.ano, reg.valor = mes, ano, valor
     reg.processo = processo
-    reg.descricao = str(d.get("descricao", "")).strip()
+    reg.descricao = str(d.get("descricao", reg.descricao or "")).strip()
     reg.chave_importacao = hashlib.sha256(
         f'{c["ug"]}|{c["gestao"]}|{ano}|{mes}|{processo}|{reg.contrato}|{reg.fornecedor}|{float(valor):.2f}'.encode()
     ).hexdigest()
     db.session.commit()
-    return jsonify({"ok": True, "id": reg.id})
+    return jsonify({"ok": True, "id": reg.id, "contrato": reg.contrato, "fornecedor": reg.fornecedor, "mes": reg.mes, "ano": reg.ano})
 
 @dashboard_bp.post("/api/faturas/<int:fatura_id>/data-pagamento-siafi")
 def salvar_data_pagamento_siafi(fatura_id):

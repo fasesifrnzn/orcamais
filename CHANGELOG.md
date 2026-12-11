@@ -1,3 +1,16 @@
+## 0.5.139
+- Adicionado botão explícito **Editar** em cada registro da tabela de processos, abrindo o formulário completo para corrigir processo, descrição, competência, ano, contrato, fornecedor e valor.
+- O formulário de edição de faturas agora permite alterar contrato/categoria, fornecedor vinculado, mês e ano, além dos campos já editáveis.
+- A lista de fornecedores é atualizada conforme o contrato escolhido; quando há um único fornecedor vinculado, ele é selecionado automaticamente.
+- API de edição de faturas atualiza a chave estrangeira da categoria, o fornecedor, a competência e a chave de importação do registro.
+- Após a edição, a matriz atualiza as células de origem e destino; ao mudar o ano, a visualização acompanha o novo ano de referência.
+
+
+## 0.5.138
+- Ao salvar a edição de um contrato no modal da tela de faturas, o modal é fechado automaticamente.
+- Atualiza somente a linha do contrato alterado na matriz (tipo e fornecedores), preservando as demais células e evitando recarregar toda a tabela.
+- Reaplica filtros e ordenação após a atualização localizada.
+
 ## 0.5.137
 - Faturas: clique no código do contrato abre um modal completo de edição das informações gerenciais.
 - Modal permite atualizar número, tipo, cor e descrição/objeto do contrato.
