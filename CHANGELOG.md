@@ -486,3 +486,9 @@
 
 ## 0.5.147
 - Diferencia visualmente as células de competências integralmente pagas das demais células cadastradas: pagamentos completos recebem fundo verde suave e indicador percentual verde; pendentes e parciais mantêm o fundo azul. A regra é aplicada tanto no carregamento inicial quanto na atualização localizada da célula.
+
+## 0.5.149
+- Exibe centavos nos valores mensais por contrato e nos totais anuais, preservando o valor integral no tooltip quando a largura da célula exigir truncamento visual.
+- Adiciona uma linha TOTAL GERAL ao final da matriz, com o somatório de cada mês e do ano, sempre com duas casas decimais.
+- Mantém a linha de total geral no rodapé da matriz durante a rolagem, ordenação e aplicação dos filtros.
+- Atualiza os totais gerais após a atualização localizada de uma célula, sem recarregar toda a tabela.

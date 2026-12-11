@@ -21,18 +21,23 @@
 .tabela-faturas-sticky th:last-child,.tabela-faturas-sticky td:last-child{width:128px;min-width:128px;padding-right:14px!important;white-space:nowrap;box-sizing:border-box}
 .tabela-faturas-sticky td[data-mes-col]{min-width:68px!important;padding:5px 4px!important;font-size:11px;line-height:1.2;white-space:nowrap;overflow-wrap:normal}
  .tabela-faturas-sticky td[data-mes-col] small{font-size:12px;line-height:1.2;margin-top:3px;white-space:nowrap;overflow-wrap:normal}
-.tabela-faturas-sticky td[data-mes-col] .fatura-valor-matriz{display:block;width:100%;box-sizing:border-box;font-size:clamp(10px,.9vw,12px);font-weight:700;line-height:1.25;white-space:nowrap;overflow:visible;text-overflow:clip;padding-right:0;font-variant-numeric:tabular-nums;letter-spacing:-.35px}
+.tabela-faturas-sticky td[data-mes-col] .fatura-valor-matriz{display:block;width:100%;box-sizing:border-box;font-size:clamp(9px,.78vw,11px);font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:0;font-variant-numeric:tabular-nums;letter-spacing:-.45px}
 .tabela-faturas-sticky td[data-mes-col] .fatura-qtd{display:block;font-size:12px;font-weight:400;line-height:1.2;margin-top:3px;white-space:nowrap}
 .tabela-faturas-sticky td[data-mes-col] .progresso-fatura{height:7px;margin:5px auto 2px;cursor:help}
 .tabela-faturas-sticky td[data-mes-col] .fatura-percentual{display:block!important;text-align:left;font-size:11px!important;font-weight:650;line-height:1.15;white-space:nowrap;color:#52675b;margin:0}.fatura-percentual-linha{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:2px;min-height:18px}
 .tabela-faturas-sticky td[data-mes-col]{position:relative}
 .fatura-siafi-indicator{position:static;flex:0 0 20px;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:6px;background:#d9f1e2;color:#087443;z-index:2;cursor:help}
 .fatura-siafi-indicator svg{width:14px;height:14px;display:block;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.tabela-faturas-sticky td:last-child strong{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:400;font-variant-numeric:tabular-nums}
-.fatura-total-matriz{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:400;font-variant-numeric:tabular-nums;letter-spacing:-.15px}
+.tabela-faturas-sticky td:last-child strong{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.fatura-total-matriz{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:400;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
 @media(max-width:1350px){.tabela-faturas-sticky th:first-child,.tabela-faturas-sticky td:first-child{width:135px;min-width:135px}.tabela-faturas-sticky th[data-mes-col],.tabela-faturas-sticky td[data-mes-col]{min-width:66px!important}.tabela-faturas-sticky th:last-child,.tabela-faturas-sticky td:last-child{width:124px;min-width:124px}}
 @media(max-width:900px){.faturas-scroll{padding-right:20px}.tabela-faturas-sticky td[data-mes-col]{font-size:10px}.tabela-faturas-sticky td[data-mes-col] small,.tabela-faturas-sticky td[data-mes-col] .fatura-status{font-size:9px!important}}
 
+
+.tabela-faturas-sticky tr.linha-total-geral th,.tabela-faturas-sticky tr.linha-total-geral td{position:sticky;bottom:0;background:#f0f5f1!important;border-top:2px solid #9bb8a5;font-weight:700;z-index:3;padding-top:9px!important;padding-bottom:9px!important}
+.tabela-faturas-sticky tr.linha-total-geral th{left:0;z-index:5;text-align:left}
+.tabela-faturas-sticky tr.linha-total-geral td{text-align:center;font-variant-numeric:tabular-nums}
+.tabela-faturas-sticky tr.linha-total-geral .total-geral-valor{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;font-weight:700}
 </style>
 
 <div class="page-faturas">
@@ -244,7 +249,7 @@
  const $=id=>document.getElementById(id), campus=()=>new URLSearchParams(location.search).get('campus')||'natal-zona-norte';
  const meses=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']; let ordenacaoMatriz={chave:'contrato',direcao:1}; let faturas=[], configContratos={contratos:[],vinculos:[],fornecedores:[]}, contratoModalAtual='', faturaAtual=null, pagamentosDisponiveis=[], saldoDisponivelAlocacao=0, retornoEscolha=null;
  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
- const fmtMatriz=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:0,maximumFractionDigits:0});
+ const fmtMatriz=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:2});
  const iconeVinculoSiafi='<span class="fatura-siafi-indicator" title="Possui documento de pagamento vinculado ao SIAFI" aria-label="Possui documento vinculado ao SIAFI"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.1 0l-3 3A5 5 0 0 0 11 21.1l1.7-1.7"/></svg></span>' ;
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const pagoConsiderado=f=>f?.pagamento_manual?Number(f.valor_fatura||0):(f?.pagamentos||[]).reduce((s,p)=>s+Number(p.total||0),0);
@@ -269,7 +274,7 @@
  $('proc-ano')?.addEventListener('change',carregarDashboardFaturas);
  function ordenarLinhasMatriz(atualizarDirecao=true){
   const tbody=$('linhas-faturas');
-  const linhas=[...tbody.querySelectorAll('tr')].filter(tr=>tr.dataset.sortContrato!==undefined);
+  const linhas=[...tbody.querySelectorAll('tr')].filter(tr=>tr.dataset.sortContrato!==undefined);const totalRow=tbody.querySelector('tr.linha-total-geral');
   const chave=ordenacaoMatriz.chave,dir=ordenacaoMatriz.direcao;
   linhas.sort((a,b)=>{
    let va,vb;
@@ -279,7 +284,7 @@
    else return 0;
    return (va-vb)*dir || (a.dataset.sortContrato||'').localeCompare(b.dataset.sortContrato||'','pt-BR');
   });
-  linhas.forEach(tr=>tbody.appendChild(tr));
+  linhas.forEach(tr=>tbody.appendChild(tr));if(totalRow)tbody.appendChild(totalRow);
   document.querySelectorAll('#tabela-matriz-faturas .faturas-sort').forEach(btn=>{const ativo=btn.dataset.sortKey===chave;btn.setAttribute('aria-pressed',String(ativo));const seta=btn.querySelector('span');if(seta)seta.textContent=ativo?(dir===1?'↑':'↓'):'↕';});
  }
  document.querySelector('#tabela-matriz-faturas thead').addEventListener('click',e=>{
@@ -291,6 +296,7 @@
  function aplicarFiltrosMatriz(){
   const tipo=document.querySelector('.faturas-tipo-tab.active')?.dataset.tipo||'',situacao=$('filtro-situacao-faturas').value;
   document.querySelectorAll('#linhas-faturas tr').forEach(tr=>{
+   if(tr.classList.contains('linha-total-geral')){tr.hidden=false;return;}
    const tipoLinha=tr.dataset.tipoContrato||'';let temCelula=false;
    tr.querySelectorAll('td[data-contrato][data-mes]').forEach(td=>{
     const codigo=td.dataset.contrato,m=Number(td.dataset.mes),arr=faturas.filter(f=>(f.contrato||'SEM CONTRATO')===codigo&&Number(String(f.competencia||'').slice(0,2)||f.mes)===m&&Number(String(f.competencia||'').slice(-4)||f.ano)===Number($('ano-faturas').value));
@@ -303,13 +309,21 @@
   });
  }
 
+ function renderTotaisMatriz(){
+  const tbody=$('linhas-faturas');if(!tbody)return;
+  const ano=Number($('ano-faturas').value||0), totais=Array(12).fill(0);let totalAno=0;
+  faturas.forEach(f=>{const anoF=Number(String(f.competencia||'').slice(-4)||f.ano||0);if(anoF!==ano)return;let mes=Number(String(f.competencia||'').slice(0,2));if(!mes||mes>12)mes=Number(f.mes)||0;const valor=Number(f.valor_fatura||0);if(mes>=1&&mes<=12)totais[mes-1]+=valor;totalAno+=valor;});
+  let tr=tbody.querySelector('tr.linha-total-geral');if(!tr){tr=document.createElement('tr');tr.className='linha-total-geral';tr.innerHTML='<th scope="row">TOTAL GERAL</th>'+totais.map((_,i)=>`<td data-mes-col="${i+1}"></td>`).join('')+'<td></td>';tbody.appendChild(tr);}
+  tr.querySelectorAll('td[data-mes-col]').forEach((td,i)=>{td.innerHTML=`<span class="total-geral-valor" title="${esc(fmt(totais[i]))}">${esc(fmt(totais[i]))}</span>`;});
+  const anual=tr.querySelector('td:last-child');if(anual)anual.innerHTML=`<span class="total-geral-valor" title="${esc(fmt(totalAno))}">${esc(fmt(totalAno))}</span>`;
+ }
  async function carregar(){ $('resumo-faturas').textContent='Carregando processos e faturas...'; $('linhas-faturas').innerHTML='';
   const params=new URLSearchParams({ano:$('ano-faturas').value,campus:campus(),fornecedor:$('fornecedor-faturas').value.trim()});
   try{const [r,rc]=await Promise.all([fetch('/api/faturas?'+params),fetch('/api/configuracoes/contratos?campus='+campus())]);const d=await r.json();configContratos=rc.ok?await rc.json():{contratos:[],vinculos:[],fornecedores:[]};if(!r.ok)throw Error(d.erro||'Falha ao consultar');faturas=d.faturas||[];
    const mapa=new Map(); for(const c of (configContratos.contratos||[])){mapa.set(c.codigo,{contrato:c.codigo,descricao:c.descricao||'',tipo_contrato:c.tipo_contrato||'',meses:Array.from({length:12},()=>[])});} for(const f of faturas){const contrato=(f.contrato||'').trim()||'SEM CONTRATO';if(!mapa.has(contrato))mapa.set(contrato,{contrato,descricao:'',tipo_contrato:'',meses:Array.from({length:12},()=>[])});let m=Number(String(f.competencia||'').slice(0,2));if(!m||m>12)m=Number(f.mes)||0;if(m>=1&&m<=12)mapa.get(contrato).meses[m-1].push(f);}
    const rows=[...mapa.values()];
    $('linhas-faturas').innerHTML=rows.map((g,gi)=>{const total=g.meses.flat().reduce((s,f)=>s+Number(f.valor_fatura||0),0);const fornecedores=(configContratos.vinculos||[]).filter(v=>v.contrato_codigo===g.contrato).map(v=>v.fornecedor_nome||v.fornecedor_codigo).filter(Boolean);const nomes=[...new Set(fornecedores)];return `<tr data-tipo-contrato="${esc(g.tipo_contrato||'')}" data-sort-contrato="${esc(g.contrato)}" data-sort-total="${total}"><th><button type="button" class="link-contrato-faturas" data-contrato="${esc(g.contrato)}" title="Ver/gerenciar fornecedores">${esc(g.contrato)}</button><small class="fornecedores-contrato-matriz">${nomes.length?esc(nomes.join(' · ')):'Nenhum fornecedor vinculado'}</small></th>${g.meses.map((arr,mi)=>{const v=arr.reduce((s,f)=>s+Number(f.valor_fatura||0),0);const pago=arr.reduce((s,f)=>s+pagoConsiderado(f),0);const temVinculoSiafi=arr.some(f=>(f.pagamentos||[]).length>0);const pct=v>0?Math.min(100,pago/v*100):0;const falta=Math.max(0,v-pago);const completo=v>0&&pago>=v-0.009;const dica=completo?`Fatura(s) completa(s): ${fmt(pago)} de ${fmt(v)}.`:`Pago/alocado: ${fmt(pago)} de ${fmt(v)}. Falta pagar: ${fmt(falta)}.`;return `<td class="${arr.length?'fatura-cadastrada':''} ${completo?'fatura-paga-matriz':''}" data-sort-valor="${v}" data-mes-col="${mi+1}" data-contrato="${esc(g.contrato)}" data-mes="${mi+1}" title="Duplo clique para cadastrar; clique para ver processos">${arr.length?`<span class="fatura-valor-matriz" title="${esc(fmt(v))}">${esc(fmtMatriz(v))}</span><small class="fatura-qtd">${arr.length} ${arr.length===1?'fatura':'faturas'}</small><div class="progresso-fatura" title="${esc(dica)}"><div style="width:${pct}%;background:${completo?'#16803c':'#2f75c9'}"></div></div><div class="fatura-percentual-linha"><small class="fatura-percentual" title="${esc(dica)}">${Math.round(pct)}%</small>${temVinculoSiafi?iconeVinculoSiafi:''}</div>`:'<span style="color:#888">＋ Cadastrar</span>'}</td>`}).join('')}<td><strong class="fatura-total-matriz" title="${esc(fmt(total))}">${esc(fmtMatriz(total))}</strong></td></tr>`}).join('')||'<tr><td colspan="14">Nenhum processo/fatura encontrado. Importe a aba PAGAMENTOS na página Processos.</td></tr>';
-   $('resumo-faturas').textContent=`${faturas.length} processo(s)/fatura(s) carregado(s) · ${rows.length} contrato(s).`; $('obs-faturas').textContent=d.observacao||'';ordenarLinhasMatriz(false);aplicarFiltrosMatriz();
+   renderTotaisMatriz();$('resumo-faturas').textContent=`${faturas.length} processo(s)/fatura(s) carregado(s) · ${rows.length} contrato(s).`; $('obs-faturas').textContent=d.observacao||'';ordenarLinhasMatriz(false);aplicarFiltrosMatriz();
   }catch(e){$('resumo-faturas').textContent='Erro ao carregar: '+e.message;}
  }
  $('filtro-faturas').addEventListener('submit',e=>{e.preventDefault();carregar()});
@@ -497,7 +511,7 @@
   const arr=faturas.filter(f=>(f.contrato||'SEM CONTRATO')===codigo&&Number(String(f.competencia||'').slice(0,2)||f.mes)===mes&&Number(String(f.competencia||'').slice(-4)||f.ano)===ano);
   const valor=arr.reduce((a,f)=>a+Number(f.valor_fatura||0),0),pago=arr.reduce((a,f)=>a+(f.pagamento_manual?Number(f.valor_fatura||0):(f.pagamentos||[]).reduce((z,p)=>z+Number(p.total||0),0)),0),pct=valor>0?Math.min(100,pago/valor*100):0,completa=valor>0&&pago>=valor-.009,temVinculoSiafi=arr.some(f=>(f.pagamentos||[]).length>0);
   td.dataset.sortValor=String(valor);td.classList.toggle('fatura-cadastrada',arr.length>0);td.classList.toggle('fatura-paga-matriz',completa);const dica=completa?`Fatura(s) completa(s): ${fmt(pago)} de ${fmt(valor)}.`:`Pago/alocado: ${fmt(pago)} de ${fmt(valor)}. Falta pagar: ${fmt(Math.max(0,valor-pago))}.`;td.innerHTML=arr.length?`<span class="fatura-valor-matriz" title="${esc(fmt(valor))}">${esc(fmtMatriz(valor))}</span><small class="fatura-qtd">${arr.length} ${arr.length===1?'fatura':'faturas'}</small><div class="progresso-fatura" title="${esc(dica)}"><div style="width:${pct}%;background:${completa?'#16803c':'#2f75c9'}"></div></div><div class="fatura-percentual-linha"><small class="fatura-percentual" title="${esc(dica)}">${Math.round(pct)}%</small>${temVinculoSiafi?iconeVinculoSiafi:''}</div>`:'<span style="color:#888">＋ Cadastrar</span>';
-  const total=faturas.filter(f=>(f.contrato||'SEM CONTRATO')===codigo).reduce((a,f)=>a+Number(f.valor_fatura||0),0);const totalCell=tr.querySelector('td:last-child');if(totalCell)totalCell.innerHTML=`<strong class="fatura-total-matriz" title="${esc(fmt(total))}">${esc(fmtMatriz(total))}</strong>`;tr.dataset.sortTotal=String(total);ordenarLinhasMatriz();$('resumo-faturas').textContent=`${faturas.length} processo(s)/fatura(s) carregado(s) · ${$('linhas-faturas').querySelectorAll('tr[data-sort-contrato]').length} contrato(s).`;aplicarFiltrosMatriz();
+  const total=faturas.filter(f=>(f.contrato||'SEM CONTRATO')===codigo).reduce((a,f)=>a+Number(f.valor_fatura||0),0);const totalCell=tr.querySelector('td:last-child');if(totalCell)totalCell.innerHTML=`<strong class="fatura-total-matriz" title="${esc(fmt(total))}">${esc(fmtMatriz(total))}</strong>`;tr.dataset.sortTotal=String(total);renderTotaisMatriz();ordenarLinhasMatriz();$('resumo-faturas').textContent=`${faturas.length} processo(s)/fatura(s) carregado(s) · ${$('linhas-faturas').querySelectorAll('tr[data-sort-contrato]').length} contrato(s).`;aplicarFiltrosMatriz();
  }
 
  let previewImportacao=[];
