@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.154
+- Corrige a ordem da migração de `categorias.reajuste_percentual`: a coluna agora é criada dentro de `ensure_schema()` imediatamente após `db.create_all()` e antes de qualquer consulta ORM a contratos.
+- A migração de inicialização verifica e garante `categorias.mes_renovacao`, `categorias.reajuste_percentual`, `faturas.empenho_codigo` e os três campos de baixa manual.
+- O deploy pelo Docker/Portainer executa `database.create_db` e, em seguida, `database.migrate_startup` antes de iniciar o Gunicorn; falhas de migração interrompem a inicialização com mensagem explícita.
+- Migrações idempotentes: criam somente colunas ausentes e preservam os registros existentes.
+
+
+## 0.5.153
+- Corrige a atualização imediata da matriz de faturas após cadastrar ou editar um lançamento: o valor salvo passa a integrar corretamente o estado local (`valor_fatura`), atualizando a célula mensal, o percentual, os totais do contrato e os totais gerais sem recarregar a página.
+
+
 ## 0.5.152
 - Adicionado critério de valor de referência pela última fatura real cadastrada.
 - Média padrão dos últimos 12 meses considera os meses completos com faturas reais disponíveis; se houver menos de 12 meses, divide apenas pelos meses existentes.

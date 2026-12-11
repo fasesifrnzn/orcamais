@@ -7,7 +7,7 @@
 
 # ORÇA+
 
-**Versão atual: 0.5.151**
+**Versão atual: 0.5.154**
 
 Sistema Flask MVC + SQLAlchemy + MySQL para acompanhamento da execução orçamentária do IFRN.
 
@@ -110,9 +110,14 @@ A autorização de pagamento nesta versão é um **registro de auditoria no ORÇ
 O módulo utiliza `categorias` para o cadastro único dos códigos de contratos e `faturas` para os lançamentos. Cada fatura referencia `categorias.id` por `categoria_id`; o código textual do contrato não é duplicado na tabela de faturas. Na primeira inicialização, registros das tabelas legadas `contratos_gerenciais` e `faturas_cadastro` são migrados automaticamente. As tabelas legadas são preservadas como cópia de segurança.
 
 
-## Versão 0.5.152 — referências e empenhos automáticos
+## Versão 0.5.153 — referências e empenhos automáticos
 
 - O cálculo padrão do valor de referência é a média dos totais mensais das faturas reais nos últimos 12 meses completos. Quando houver menos de 12 meses com lançamentos, a média considera somente os meses disponíveis.
 - Também é possível selecionar o valor da última fatura real cadastrada como critério de referência.
 - Para contratos sem referência manual, o sistema calcula e disponibiliza automaticamente a média dos últimos 12 meses para alimentar as estimativas.
 - Ao associar um fornecedor a um contrato, os empenhos já importados desse fornecedor são vinculados automaticamente. Novos empenhos importados são sincronizados na consulta das configurações de contratos. Vínculos já atribuídos a outro contrato não são sobrescritos.
+
+
+## Deploy e migrações automáticas (0.5.154)
+
+O `docker-entrypoint.sh` executa automaticamente, nesta ordem, `python -m database.create_db`, `python -m database.migrate_startup` e somente depois inicia o Gunicorn. As migrações críticas também são executadas em `database/schema.py` logo após `db.create_all()` e antes de consultas ORM a contratos, evitando erro MySQL 1054 em bancos existentes. Não é necessário executar SQL manual no Portainer. Faça o deploy com reconstrução da imagem, mantendo o mesmo banco, volumes e variáveis de ambiente.

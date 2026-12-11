@@ -60,16 +60,25 @@ def main():
                 print("[MIGRAÇÃO] faturas.empenho_codigo: criada.", flush=True)
 
         # Verificação final independente do cache do inspector anterior.
-        colunas_finais = {
-            coluna["name"] for coluna in inspect(engine).get_columns("faturas")
-        }
-        ausentes = set(MIGRACOES) - colunas_finais
-        if ausentes:
+        insp_final = inspect(engine)
+        colunas_finais_faturas = {c["name"] for c in insp_final.get_columns("faturas")}
+        obrigatorias_faturas = set(MIGRACOES) | {"empenho_codigo"}
+        ausentes_faturas = obrigatorias_faturas - colunas_finais_faturas
+        if ausentes_faturas:
             raise RuntimeError(
                 "Migração incompleta; colunas ausentes em faturas: "
-                + ", ".join(sorted(ausentes))
+                + ", ".join(sorted(ausentes_faturas))
             )
-        print("[MIGRAÇÃO] Estrutura de baixa manual verificada com sucesso.", flush=True)
+
+        colunas_finais_categorias = {c["name"] for c in insp_final.get_columns("categorias")}
+        obrigatorias_categorias = {"mes_renovacao", "reajuste_percentual"}
+        ausentes_categorias = obrigatorias_categorias - colunas_finais_categorias
+        if ausentes_categorias:
+            raise RuntimeError(
+                "Migração incompleta; colunas ausentes em categorias: "
+                + ", ".join(sorted(ausentes_categorias))
+            )
+        print("[MIGRAÇÃO] Estrutura de faturas e categorias verificada com sucesso.", flush=True)
     finally:
         engine.dispose()
 

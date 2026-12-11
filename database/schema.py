@@ -13,9 +13,27 @@ def ensure_schema():
     insp_150 = inspect(db.engine)
     if insp_150.has_table("categorias"):
         cols = {c["name"] for c in insp_150.get_columns("categorias")}
-        if "mes_renovacao" not in cols:
-            with db.engine.begin() as conn:
+        # Estes campos precisam existir antes de qualquer consulta ORM a Categoria.
+        # db.create_all() não altera tabelas que já existem em bancos legados.
+        with db.engine.begin() as conn:
+            if "mes_renovacao" not in cols:
                 conn.execute(text("ALTER TABLE categorias ADD COLUMN mes_renovacao INTEGER NULL"))
+                print("[MIGRAÇÃO 0.5.154] categorias.mes_renovacao: criada.", flush=True)
+            else:
+                print("[MIGRAÇÃO 0.5.154] categorias.mes_renovacao: já existe.", flush=True)
+            if "reajuste_percentual" not in cols:
+                conn.execute(text("ALTER TABLE categorias ADD COLUMN reajuste_percentual DECIMAL(7,3) NOT NULL DEFAULT 5.000"))
+                print("[MIGRAÇÃO 0.5.154] categorias.reajuste_percentual: criada com padrão de 5%.", flush=True)
+            else:
+                print("[MIGRAÇÃO 0.5.154] categorias.reajuste_percentual: já existe.", flush=True)
+        # Confere com nova inspeção para não depender de cache de metadados.
+        cols_finais_categoria = {c["name"] for c in inspect(db.engine).get_columns("categorias")}
+        ausentes_categoria = {"mes_renovacao", "reajuste_percentual"} - cols_finais_categoria
+        if ausentes_categoria:
+            raise RuntimeError(
+                "Migração de categorias incompleta; colunas ausentes: "
+                + ", ".join(sorted(ausentes_categoria))
+            )
     if insp_150.has_table("faturas"):
         cols = {c["name"] for c in insp_150.get_columns("faturas")}
         if "empenho_codigo" not in cols:
