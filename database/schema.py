@@ -9,7 +9,7 @@ def ensure_schema():
     """Cria tabelas novas e acrescenta colunas novas sem apagar dados existentes."""
     db.create_all()
 
-    # 0.5.150: metadados de renovação, empenho da fatura e valores de referência.
+    # 0.5.151: metadados de renovação, reajuste, empenho da fatura e valores de referência.
     insp_150 = inspect(db.engine)
     if insp_150.has_table("categorias"):
         cols = {c["name"] for c in insp_150.get_columns("categorias")}

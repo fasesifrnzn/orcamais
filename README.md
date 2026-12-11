@@ -1,4 +1,4 @@
-## Versão 0.5.143
+## Versão 0.5.151
 
 - Nova página **Configurar contratos** com abas para cadastrar códigos gerenciais e associar fornecedores por listbox.
 - Um código de contrato pode ter vários fornecedores associados.
@@ -7,11 +7,13 @@
 
 # ORÇA+
 
-**Versão atual: 0.5.143**
+**Versão atual: 0.5.151**
 
 Sistema Flask MVC + SQLAlchemy + MySQL para acompanhamento da execução orçamentária do IFRN.
 
 ## Esta versão
+- Projeção de despesas por contrato para 2027 e 2028, com valores de referência, estimativas mensais e reajuste anual configurável.
+- Totalização separada entre realizado e projetado, respeitando os contratos exibidos após os filtros.
 - Importação e consulta de **um campus por vez**.
 - Período configurável; padrão 01/01/2026 a 31/12/2026.
 - Não existe opção de consolidar todos os campi em uma única importação.
@@ -106,3 +108,11 @@ A autorização de pagamento nesta versão é um **registro de auditoria no ORÇ
 ### Estrutura relacional de faturas (0.5.127)
 
 O módulo utiliza `categorias` para o cadastro único dos códigos de contratos e `faturas` para os lançamentos. Cada fatura referencia `categorias.id` por `categoria_id`; o código textual do contrato não é duplicado na tabela de faturas. Na primeira inicialização, registros das tabelas legadas `contratos_gerenciais` e `faturas_cadastro` são migrados automaticamente. As tabelas legadas são preservadas como cópia de segurança.
+
+
+## Versão 0.5.152 — referências e empenhos automáticos
+
+- O cálculo padrão do valor de referência é a média dos totais mensais das faturas reais nos últimos 12 meses completos. Quando houver menos de 12 meses com lançamentos, a média considera somente os meses disponíveis.
+- Também é possível selecionar o valor da última fatura real cadastrada como critério de referência.
+- Para contratos sem referência manual, o sistema calcula e disponibiliza automaticamente a média dos últimos 12 meses para alimentar as estimativas.
+- Ao associar um fornecedor a um contrato, os empenhos já importados desse fornecedor são vinculados automaticamente. Novos empenhos importados são sincronizados na consulta das configurações de contratos. Vínculos já atribuídos a outro contrato não são sobrescritos.

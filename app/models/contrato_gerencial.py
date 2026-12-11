@@ -12,6 +12,7 @@ class Categoria(db.Model):
     tipo_contrato = db.Column(db.String(50), nullable=True)
     cor = db.Column(db.String(7), nullable=True, default='#e4eee8')
     mes_renovacao = db.Column(db.Integer, nullable=True)
+    reajuste_percentual = db.Column(db.Numeric(7, 3), nullable=False, default=5.0)
     __table_args__ = (db.UniqueConstraint('ug', 'gestao', 'codigo', name='uq_categoria_ug_gestao_codigo'),)
 
 # Compatibilidade com os módulos já existentes de configuração de contratos.

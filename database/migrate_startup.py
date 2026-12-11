@@ -43,7 +43,7 @@ def main():
                 )
                 print(f"[MIGRAÇÃO] faturas.{nome}: criada.", flush=True)
 
-        # 0.5.150: campos novos de contrato e fatura. As tabelas relacionais
+        # 0.5.151: campos novos de contrato e fatura. As tabelas relacionais
         # são criadas por database.create_db a partir dos modelos ORM.
         with engine.begin() as conn:
             if inspect(conn).has_table("categorias"):
@@ -51,6 +51,9 @@ def main():
                 if "mes_renovacao" not in cols_cat:
                     conn.execute(text("ALTER TABLE categorias ADD COLUMN mes_renovacao INTEGER NULL"))
                     print("[MIGRAÇÃO] categorias.mes_renovacao: criada.", flush=True)
+                if "reajuste_percentual" not in cols_cat:
+                    conn.execute(text("ALTER TABLE categorias ADD COLUMN reajuste_percentual DECIMAL(7,3) NOT NULL DEFAULT 5.000"))
+                    print("[MIGRAÇÃO] categorias.reajuste_percentual: criada (padrão 5%).", flush=True)
             cols_fat = {c["name"] for c in inspect(conn).get_columns("faturas")}
             if "empenho_codigo" not in cols_fat:
                 conn.execute(text("ALTER TABLE faturas ADD COLUMN empenho_codigo VARCHAR(150) NULL"))

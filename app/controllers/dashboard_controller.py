@@ -1058,11 +1058,73 @@ def _cores_contratos_com_padrao(contratos):
     return {item.codigo: (item.cor or _PALETA_CORES_CONTRATOS[i % len(_PALETA_CORES_CONTRATOS)])
             for i, item in enumerate(contratos_ordenados)}
 
+def _sincronizar_empenhos_fornecedores_contrato(c, contrato_id=None, fornecedor_codigo=None):
+    """Vincula automaticamente ao contrato os empenhos já importados dos fornecedores associados.
+
+    Vínculos explícitos existentes com outro contrato são preservados para evitar
+    reclassificação silenciosa de empenhos que já foram tratados manualmente.
+    """
+    if not c:
+        return 0
+    q = VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]))
+    if contrato_id:
+        q = q.filter_by(contrato_id=int(contrato_id))
+    if fornecedor_codigo:
+        q = q.filter_by(fornecedor_codigo=str(fornecedor_codigo))
+    fornecedores = q.all()
+    adicionados = 0
+    for vinculo in fornecedores:
+        docs = Documento.query.filter(
+            Documento.ug == str(c["ug"]),
+            Documento.gestao == str(c["gestao"]),
+            Documento.fase == FASE_EMPENHO,
+            or_(Documento.favorecido == str(vinculo.fornecedor_codigo),
+                Documento.favorecido_nome == str(vinculo.fornecedor_codigo)),
+        ).all()
+        for doc in docs:
+            existente = ContratoEmpenho.query.filter_by(
+                ug=str(c["ug"]), gestao=str(c["gestao"]), empenho_codigo=str(doc.codigo)
+            ).first()
+            if existente:
+                continue
+            db.session.add(ContratoEmpenho(
+                ug=str(c["ug"]), gestao=str(c["gestao"]),
+                contrato_id=vinculo.contrato_id, empenho_codigo=str(doc.codigo),
+                fornecedor_codigo=str(vinculo.fornecedor_codigo),
+            ))
+            adicionados += 1
+    if adicionados:
+        db.session.commit()
+    return adicionados
+
+
+def _referencia_media_ultimos_12_meses(c, contrato_id, hoje=None):
+    """Média dos totais mensais dos últimos 12 meses completos com faturas reais."""
+    hoje = hoje or date.today()
+    indice_inicio = hoje.year * 12 + (hoje.month - 1) - 12
+    ano_inicio, mes_zero = divmod(indice_inicio, 12)
+    mes_inicio = mes_zero + 1
+    chaves = [((ano_inicio + (mes_inicio - 1 + i) // 12), ((mes_inicio - 1 + i) % 12) + 1) for i in range(12)]
+    registros = FaturaCadastro.query.filter_by(
+        ug=str(c["ug"]), gestao=str(c["gestao"]), categoria_id=contrato_id
+    ).filter(FaturaCadastro.ano.in_([a for a, _ in chaves])).all()
+    totais = {}
+    for reg in registros:
+        chave = (int(reg.ano), int(reg.mes))
+        if chave in chaves:
+            totais[chave] = totais.get(chave, Decimal("0")) + Decimal(str(reg.valor or 0))
+    valores = [totais[k] for k in chaves if k in totais and totais[k] > 0]
+    if not valores:
+        return None, 0
+    return (sum(valores, Decimal("0")) / Decimal(len(valores))).quantize(Decimal("0.01")), len(valores)
+
+
 @dashboard_bp.get("/api/configuracoes/contratos")
 def api_configuracoes_contratos():
     c = campus_selecionado()
     if not c: return jsonify({"erro": "Campus inválido."}), 400
     contratos = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(ContratoGerencial.codigo).all()
+    _sincronizar_empenhos_fornecedores_contrato(c)
     cores_contratos = _cores_contratos_com_padrao(contratos)
     # Monta o catálogo de fornecedores antes dos vínculos para recuperar o nome
     # mesmo em associações antigas cujo campo fornecedor_nome esteja vazio.
@@ -1104,10 +1166,22 @@ def api_configuracoes_contratos():
     referencias = ContratoValorReferencia.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()
     refs_json = [{"id": r.id, "contrato_id": r.contrato_id, "exercicio": r.exercicio, "criterio": r.criterio,
         "valor": money(r.valor), "meses_considerados": r.meses_considerados} for r in referencias]
+    # Padrão automático para contratos sem referência manual: média dos últimos
+    # 12 meses completos com lançamentos reais; meses sem fatura não entram no divisor.
+    exercicio_atual = date.today().year
+    contratos_com_referencia_atual = {int(r.contrato_id) for r in referencias if int(r.exercicio) == exercicio_atual}
+    for contrato in contratos:
+        if contrato.id in contratos_com_referencia_atual:
+            continue
+        valor_padrao, meses_padrao = _referencia_media_ultimos_12_meses(c, contrato.id)
+        if valor_padrao is not None and valor_padrao > 0:
+            refs_json.append({"id": None, "contrato_id": contrato.id, "exercicio": exercicio_atual,
+                "criterio": "media_12_meses", "valor": money(valor_padrao),
+                "meses_considerados": meses_padrao, "automatico": True})
     return jsonify({
         "contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao,
                        "numero_contrato": x.numero_contrato, "tipo_contrato": x.tipo_contrato,
-                       "mes_renovacao": x.mes_renovacao, "cor": cores_contratos.get(x.codigo, "#DCEAFE")} for x in contratos],
+                       "mes_renovacao": x.mes_renovacao, "reajuste_percentual": float(x.reajuste_percentual or 5), "cor": cores_contratos.get(x.codigo, "#DCEAFE")} for x in contratos],
         "vinculos": vinculos_json, "fornecedores": sorted(fornecedores.values(), key=lambda x: x["nome"].casefold()),
         "empenhos": empenhos_json, "referencias": refs_json,
     })
@@ -1136,7 +1210,8 @@ def api_criar_contrato_gerencial():
                       _PALETA_CORES_CONTRATOS[len(existentes) % len(_PALETA_CORES_CONTRATOS)])
     item = ContratoGerencial(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=codigo,
         descricao=descricao or None, numero_contrato=numero_contrato or None,
-        tipo_contrato=tipo_contrato or None, cor=cor_padrao, mes_renovacao=mes_renovacao)
+        tipo_contrato=tipo_contrato or None, cor=cor_padrao, mes_renovacao=mes_renovacao,
+        reajuste_percentual=Decimal(str(data.get("reajuste_percentual", 5) or 5)))
     db.session.add(item); db.session.commit()
     return jsonify({"ok": True, "id": item.id})
 
@@ -1160,6 +1235,12 @@ def api_atualizar_contrato_gerencial(contrato_id):
         except (TypeError, ValueError): return jsonify({"erro": "Mês de renovação inválido."}), 400
         if mes is not None and not 1 <= mes <= 12: return jsonify({"erro": "Mês de renovação deve estar entre janeiro e dezembro."}), 400
         item.mes_renovacao = mes
+    if "reajuste_percentual" in data:
+        try: reajuste = Decimal(str(data.get("reajuste_percentual") or "5").replace(",", "."))
+        except Exception: return jsonify({"erro": "Percentual de reajuste inválido."}), 400
+        if not reajuste.is_finite() or reajuste < 0 or reajuste > 100:
+            return jsonify({"erro": "O reajuste deve estar entre 0% e 100%."}), 400
+        item.reajuste_percentual = reajuste
     if "tipo_contrato" in data:
         tipo = str(data.get("tipo_contrato") or "").strip()
         tipos_validos = {"Continuado com mão de obra", "Continuado sem mão de obra", "Não continuado", "Assistência estudantil"}
@@ -1168,7 +1249,7 @@ def api_atualizar_contrato_gerencial(contrato_id):
         item.tipo_contrato = tipo or None
     db.session.commit()
     return jsonify({"ok": True, "id": item.id, "cor": item.cor,
-                    "numero_contrato": item.numero_contrato, "tipo_contrato": item.tipo_contrato, "mes_renovacao": item.mes_renovacao})
+                    "numero_contrato": item.numero_contrato, "tipo_contrato": item.tipo_contrato, "mes_renovacao": item.mes_renovacao, "reajuste_percentual": float(item.reajuste_percentual or 5)})
 
 
 @dashboard_bp.delete("/api/configuracoes/contratos/<int:contrato_id>")
@@ -1195,7 +1276,8 @@ def api_criar_vinculo_fornecedor_contrato():
     existente = VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), fornecedor_codigo=fornecedor, contrato_id=contrato_id).first()
     if existente: return jsonify({"erro": "Esse fornecedor já está associado a esse contrato."}), 409
     db.session.add(VinculoFornecedorContrato(ug=str(c["ug"]), gestao=str(c["gestao"]), fornecedor_codigo=fornecedor, fornecedor_nome=nome, contrato_id=contrato_id)); db.session.commit()
-    return jsonify({"ok": True})
+    empenhos_vinculados = _sincronizar_empenhos_fornecedores_contrato(c, contrato_id=contrato_id, fornecedor_codigo=fornecedor)
+    return jsonify({"ok": True, "empenhos_vinculados": empenhos_vinculados})
 
 
 @dashboard_bp.delete("/api/configuracoes/contratos/vinculos/<int:vinculo_id>")
@@ -1264,7 +1346,7 @@ def api_salvar_valor_referencia_contrato(contrato_id):
     try: exercicio = int(data.get("exercicio")); criterio = str(data.get("criterio") or "").strip()
     except (TypeError, ValueError): return jsonify({"erro": "Informe um exercício válido."}), 400
     if not 2000 <= exercicio <= date.today().year + 10: return jsonify({"erro": "Exercício fora do intervalo permitido."}), 400
-    if criterio not in {"media_12_meses", "media_exercicio", "fixo"}: return jsonify({"erro": "Critério de referência inválido."}), 400
+    if criterio not in {"media_12_meses", "ultima_fatura", "media_exercicio", "fixo"}: return jsonify({"erro": "Critério de referência inválido."}), 400
     meses_considerados = None
     if criterio == "fixo":
         bruto = str(data.get("valor") or "0").replace("R$", "").replace(" ", "")
@@ -1273,26 +1355,31 @@ def api_salvar_valor_referencia_contrato(contrato_id):
         except Exception: return jsonify({"erro": "Informe um valor fixo válido."}), 400
         if not valor.is_finite() or valor < 0: return jsonify({"erro": "O valor fixo não pode ser negativo."}), 400
     else:
-        hoje = date.today()
-        if criterio == "media_12_meses":
-            # Doze meses completos imediatamente anteriores ao mês corrente.
-            indice_inicio = hoje.year * 12 + (hoje.month - 1) - 12
-            ano_inicio, mes_inicio = divmod(indice_inicio, 12)
-            mes_inicio += 1
-            chaves = [((ano_inicio + (mes_inicio - 1 + i) // 12), ((mes_inicio - 1 + i) % 12) + 1) for i in range(12)]
+        if criterio == "ultima_fatura":
+            ultima = FaturaCadastro.query.filter_by(
+                ug=str(c["ug"]), gestao=str(c["gestao"]), categoria_id=contrato.id
+            ).order_by(FaturaCadastro.ano.desc(), FaturaCadastro.mes.desc(), FaturaCadastro.id.desc()).first()
+            if not ultima:
+                return jsonify({"erro": "Não há fatura real cadastrada para este contrato."}), 409
+            valor = Decimal(str(ultima.valor or 0)).quantize(Decimal("0.01"))
+            meses_considerados = 1
+        elif criterio == "media_12_meses":
+            valor, meses_considerados = _referencia_media_ultimos_12_meses(c, contrato.id)
+            if valor is None:
+                return jsonify({"erro": "Não há faturas reais nos últimos 12 meses para calcular a média."}), 409
         else:
             chaves = [(exercicio, m) for m in range(1, 13)]
-        registros = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), categoria_id=contrato.id).filter(
-            FaturaCadastro.ano.in_([a for a, _ in chaves])
-        ).all()
-        totais = {}
-        for reg in registros:
-            chave = (int(reg.ano), int(reg.mes))
-            if chave in chaves: totais[chave] = totais.get(chave, Decimal("0")) + Decimal(str(reg.valor or 0))
-        valores = [totais[k] for k in chaves if k in totais]
-        meses_considerados = len(valores)
-        if not valores: return jsonify({"erro": "Não há faturas registradas no período para calcular a média. Use valor fixo ou cadastre lançamentos."}), 409
-        valor = (sum(valores, Decimal("0")) / Decimal(meses_considerados)).quantize(Decimal("0.01"))
+            registros = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), categoria_id=contrato.id).filter(
+                FaturaCadastro.ano.in_([a for a, _ in chaves])
+            ).all()
+            totais = {}
+            for reg in registros:
+                chave = (int(reg.ano), int(reg.mes))
+                if chave in chaves: totais[chave] = totais.get(chave, Decimal("0")) + Decimal(str(reg.valor or 0))
+            valores = [totais[k] for k in chaves if k in totais and totais[k] > 0]
+            meses_considerados = len(valores)
+            if not valores: return jsonify({"erro": "Não há faturas registradas no exercício para calcular a média. Use valor fixo ou cadastre lançamentos."}), 409
+            valor = (sum(valores, Decimal("0")) / Decimal(meses_considerados)).quantize(Decimal("0.01"))
     reg = ContratoValorReferencia.query.filter_by(contrato_id=contrato.id, exercicio=exercicio).first()
     if not reg:
         reg = ContratoValorReferencia(ug=str(c["ug"]), gestao=str(c["gestao"]), contrato_id=contrato.id, exercicio=exercicio, criterio=criterio, valor=valor, meses_considerados=meses_considerados)

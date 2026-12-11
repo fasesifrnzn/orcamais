@@ -1,3 +1,19 @@
+# Changelog
+
+## 0.5.152
+- Adicionado critério de valor de referência pela última fatura real cadastrada.
+- Média padrão dos últimos 12 meses considera os meses completos com faturas reais disponíveis; se houver menos de 12 meses, divide apenas pelos meses existentes.
+- Contratos sem referência manual passam a receber referência automática pela média dos últimos 12 meses, usada nas projeções.
+- Ao vincular fornecedor a contrato, todos os empenhos existentes desse fornecedor são associados automaticamente, preservando vínculos anteriores com outros contratos.
+- A consulta de configurações sincroniza novos empenhos importados de fornecedores já vinculados.
+
+## 0.5.151
+- Adiciona estimativas mensais de contratos com base no valor de referência anual, respeitando o início da execução e substituindo a estimativa quando a fatura real é cadastrada.
+- A matriz apresenta totais mensais do grupo de contratos filtrado e total anual separado entre realizado e projetado.
+- Habilita seleção de exercícios futuros, incluindo 2027 e 2028.
+- Adiciona percentual de reajuste anual do contrato, padrão 5%, aplicado a partir do mês de renovação nas projeções futuras.
+- Inclui migração automática da coluna `categorias.reajuste_percentual`.
+
 ## 0.5.150
 - Permite vincular um ou vários empenhos SIAFI a cada contrato, com seleção do fornecedor antes da consulta dos empenhos disponíveis.
 - Inclui o campo **Empenho utilizado** no cadastro e na edição de faturas; a lista é limitada aos empenhos vinculados ao contrato e ao fornecedor selecionado.
