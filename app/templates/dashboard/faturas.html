@@ -322,12 +322,20 @@
    if(!(valorBase>0))continue;
    const mesRenovacao=Number(contrato.mes_renovacao||0), taxa=Number(contrato.reajuste_percentual??5)/100;
    const reais=g.meses.map(a=>a.reduce((sum,f)=>sum+Number(f.valor_fatura||0),0));
-   const primeiro=reais.findIndex(v=>v>0)+1;
+   // A projeção é individual por contrato: começa após a última competência
+   // com fatura real, e não apenas no mês corrente ou no último mês do ano.
+   const indicesReais=reais.reduce((acc,v,i)=>{if(v>0)acc.push(i+1);return acc;},[]);
    if(ano<anoAtual)continue;
-   for(let m=1;m<=12;m++){
+   let primeiroMesProjetado;
+   if(indicesReais.length){
+    primeiroMesProjetado=Math.max(...indicesReais)+1;
+   }else{
+    // Sem faturas no exercício: em exercício futuro projeta o ano inteiro;
+    // no exercício corrente, não estima competências anteriores ao mês atual.
+    primeiroMesProjetado=ano>anoAtual?1:mesAtual;
+   }
+   for(let m=primeiroMesProjetado;m<=12;m++){
     if(reais[m-1]>0)continue;
-    if(primeiro && m<=primeiro)continue;
-    if(ano===anoAtual && m<mesAtual)continue;
     // Antes do mês de renovação, mantém o valor anterior; a partir dele, aplica reajuste anual acumulado.
     let expoente=mesRenovacao?Math.max(0,ano-anoBase):0;
     if(mesRenovacao && m<mesRenovacao && ano>anoBase)expoente=Math.max(0,expoente-1);

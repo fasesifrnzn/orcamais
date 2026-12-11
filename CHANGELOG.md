@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.155
+- Corrige a projeção mensal da matriz de contratos para calcular o início da estimativa individualmente por contrato, a partir da competência seguinte à última fatura real cadastrada.
+- Contratos com última fatura real em setembro passam a projetar outubro a dezembro; contratos com última fatura em outubro projetam novembro e dezembro.
+- Meses anteriores ao primeiro lançamento real permanecem zerados; lacunas entre a primeira e a última competência real não são preenchidas com estimativas.
+- Para exercícios futuros sem faturas reais, a projeção considera os 12 meses; no exercício corrente sem faturas, começa no mês atual.
+- Mantém a substituição da estimativa pelo valor real quando a fatura é cadastrada e preserva o reajuste anual configurado para o contrato.
+
 ## 0.5.154
 - Corrige a ordem da migração de `categorias.reajuste_percentual`: a coluna agora é criada dentro de `ensure_schema()` imediatamente após `db.create_all()` e antes de qualquer consulta ORM a contratos.
 - A migração de inicialização verifica e garante `categorias.mes_renovacao`, `categorias.reajuste_percentual`, `faturas.empenho_codigo` e os três campos de baixa manual.
