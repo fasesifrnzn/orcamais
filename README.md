@@ -1,4 +1,4 @@
-## Versão 0.5.64
+## Versão 0.5.134
 
 - Nova página **Configurar contratos** com abas para cadastrar códigos gerenciais e associar fornecedores por listbox.
 - Um código de contrato pode ter vários fornecedores associados.
@@ -7,7 +7,7 @@
 
 # ORÇA+
 
-**Versão atual: 0.5.48**
+**Versão atual: 0.5.134**
 
 Sistema Flask MVC + SQLAlchemy + MySQL para acompanhamento da execução orçamentária do IFRN.
 
@@ -81,3 +81,28 @@ Se o host de Dados Abertos retornar 403/405 ou resetar a conexão, a importaçã
 - Exibe competência (priorizando MM/AAAA encontrada na descrição), valor da fatura, processo administrativo extraído da descrição, pagamentos do exercício, RP pago e documentos de dedução/retenção identificados.
 - Permite abrir detalhes dos pagamentos associados pelos empenhos impactados.
 - A tela é de consulta e não altera dados importados. A associação por empenho pode não identificar individualmente cada fatura quando há várias faturas no mesmo empenho; conferir os documentos relacionados antes de tratar a diferença como dedução pendente.
+
+
+## Login institucional SUAP/IFRN (0.5.114)
+
+O acesso ao ORÇA+ passa a exigir sessão autenticada via SUAP, seguindo o fluxo OAuth2 Implicit/Public utilizado pelo ACHA.
+
+1. Cadastre uma aplicação OAuth no SUAP com grant type **Implicit**, client type **Public** e algoritmo **No OIDC support**.
+2. Cadastre como Redirect URI a URL pública exata do ORÇA+: `https://SEU-DOMINIO/login`.
+3. Configure no ambiente do contêiner/Stack do Portainer:
+   - `SUAP_CLIENT_ID`: Client ID emitido pelo SUAP;
+   - `SUAP_REDIRECT_URI`: URL pública exata cadastrada, terminando em `/login`;
+   - `SUAP_BASE_URL=https://suap.ifrn.edu.br`;
+   - `SUAP_SCOPE=identificacao email documentos_pessoais`;
+   - `SESSION_COOKIE_SECURE=1` quando servido por HTTPS.
+4. Faça deploy com reconstrução da imagem, preservando `.env`, volumes e banco.
+5. Acesse a raiz do ORÇA+; sem sessão, o usuário será direcionado a `/login`.
+
+O token recebido no fragmento OAuth é removido do histórico do navegador e enviado ao servidor somente para validação em `GET /api/rh/meus-dados/`. O token não é persistido. O ORÇA+ guarda na sessão o nome, matrícula e username retornados pelo SUAP.
+
+A autorização de pagamento nesta versão é um **registro de auditoria no ORÇA+ associado à identidade autenticada no SUAP**. Ela não executa uma operação de autorização dentro do SUAP. O vínculo do documento de pagamento continua sendo feito a partir dos documentos importados do SIAFI.
+
+
+### Estrutura relacional de faturas (0.5.127)
+
+O módulo utiliza `categorias` para o cadastro único dos códigos de contratos e `faturas` para os lançamentos. Cada fatura referencia `categorias.id` por `categoria_id`; o código textual do contrato não é duplicado na tabela de faturas. Na primeira inicialização, registros das tabelas legadas `contratos_gerenciais` e `faturas_cadastro` são migrados automaticamente. As tabelas legadas são preservadas como cópia de segurança.

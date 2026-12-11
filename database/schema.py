@@ -1,11 +1,96 @@
 import hashlib
 import json
+from datetime import datetime
 from sqlalchemy import inspect, text
 from app import db
+from app.models import Categoria, FaturaCadastro
 
 def ensure_schema():
     """Cria tabelas novas e acrescenta colunas novas sem apagar dados existentes."""
     db.create_all()
+
+    # 0.5.131: executar a migração antes de qualquer consulta ORM a Categoria.
+    # Em bases existentes, create_all() não adiciona colunas a tabelas já criadas.
+    inspector_ct_meta = inspect(db.engine)
+    if inspector_ct_meta.has_table("categorias"):
+        ct_meta_cols = {c["name"] for c in inspector_ct_meta.get_columns("categorias")}
+        with db.engine.begin() as conn:
+            if "numero_contrato" not in ct_meta_cols:
+                conn.execute(text("ALTER TABLE categorias ADD COLUMN numero_contrato VARCHAR(100) NULL"))
+            if "tipo_contrato" not in ct_meta_cols:
+                conn.execute(text("ALTER TABLE categorias ADD COLUMN tipo_contrato VARCHAR(50) NULL"))
+
+    # 0.5.127: normalização relacional do módulo de faturas/processos.
+    # A tabela categorias passa a concentrar o código do contrato; faturas
+    # armazena somente categoria_id. As tabelas antigas são mantidas como
+    # legado de segurança, mas deixam de ser utilizadas pela aplicação.
+    inspector_norm = inspect(db.engine)
+    tabelas = set(inspector_norm.get_table_names())
+    if "contratos_gerenciais" in tabelas:
+        with db.engine.connect() as conn:
+            legado_categorias = conn.execute(text("SELECT id, ug, gestao, codigo, descricao, cor FROM contratos_gerenciais ORDER BY id")).mappings().all()
+        for old in legado_categorias:
+            codigo = str(old.get("codigo") or "").strip()
+            if not codigo:
+                continue
+            atual = Categoria.query.filter_by(ug=str(old.get("ug") or ""), gestao=str(old.get("gestao") or ""), codigo=codigo).first()
+            if not atual:
+                # Preserva o ID legado sempre que estiver livre, para manter
+                # vínculos de fornecedores existentes durante a migração.
+                conflito = Categoria.query.get(old.get("id"))
+                atual = Categoria(id=old.get("id") if not conflito else None,
+                    ug=str(old.get("ug") or ""), gestao=str(old.get("gestao") or ""),
+                    codigo=codigo, descricao=old.get("descricao"), cor=old.get("cor"))
+                db.session.add(atual)
+        db.session.flush()
+
+    if "faturas_cadastro" in tabelas:
+        with db.engine.connect() as conn:
+            legado_faturas = conn.execute(text("SELECT * FROM faturas_cadastro ORDER BY id")).mappings().all()
+        for old in legado_faturas:
+            if FaturaCadastro.query.get(old.get("id")):
+                continue
+            codigo = str(old.get("contrato") or "").strip()
+            categoria = None
+            if codigo:
+                categoria = Categoria.query.filter_by(ug=str(old.get("ug") or ""), gestao=str(old.get("gestao") or ""), codigo=codigo).first()
+                if not categoria:
+                    categoria = Categoria(ug=str(old.get("ug") or ""), gestao=str(old.get("gestao") or ""), codigo=codigo, cor=old.get("cor_contrato"))
+                    db.session.add(categoria)
+                    db.session.flush()
+            pagamentos = old.get("pagamentos") or []
+            if isinstance(pagamentos, str):
+                try:
+                    pagamentos = json.loads(pagamentos)
+                except Exception:
+                    pagamentos = []
+            db.session.add(FaturaCadastro(
+                id=old.get("id"), ug=str(old.get("ug") or ""), gestao=str(old.get("gestao") or ""),
+                processo=old.get("processo") or "", categoria=categoria,
+                fornecedor=old.get("fornecedor") or "", descricao=old.get("descricao"),
+                mes=int(old.get("mes") or 1), ano=int(old.get("ano") or 2026),
+                valor=old.get("valor") or 0, pagamentos=pagamentos,
+                data_pagamento_siafi=old.get("data_pagamento_siafi"),
+                suap_autorizado_em=old.get("suap_autorizado_em"), suap_autorizado_por=old.get("suap_autorizado_por"),
+                siafi_documento_pagamento=old.get("siafi_documento_pagamento"), siafi_pago_em=old.get("siafi_pago_em"),
+                origem=old.get("origem") or "manual", chave_importacao=old.get("chave_importacao"),
+                criado_em=old.get("criado_em") or datetime.utcnow(), atualizado_em=old.get("atualizado_em") or datetime.utcnow()))
+        db.session.commit()
+
+    # Atualiza a FK dos vínculos de fornecedores para apontar para categorias.
+    # A estrutura antiga permanece preservada para auditoria/rollback.
+    inspector_vinc = inspect(db.engine)
+    if inspector_vinc.has_table("vinculos_fornecedor_contrato"):
+        fks = inspector_vinc.get_foreign_keys("vinculos_fornecedor_contrato")
+        fk_legada = [fk for fk in fks if fk.get("constrained_columns") == ["contrato_id"] and fk.get("referred_table") == "contratos_gerenciais"]
+        fk_categoria = [fk for fk in fks if fk.get("constrained_columns") == ["contrato_id"] and fk.get("referred_table") == "categorias"]
+        if db.engine.dialect.name == "mysql" and (fk_legada or not fk_categoria):
+            with db.engine.begin() as conn:
+                for fk in fk_legada:
+                    if fk.get("name"):
+                        conn.execute(text(f"ALTER TABLE vinculos_fornecedor_contrato DROP FOREIGN KEY `{fk['name']}`"))
+                if not fk_categoria:
+                    conn.execute(text("ALTER TABLE vinculos_fornecedor_contrato ADD CONSTRAINT fk_vinculo_categoria FOREIGN KEY (contrato_id) REFERENCES categorias(id) ON DELETE CASCADE"))
 
     # 0.5.85: data do pagamento no SIAFI informada na fatura.
     inspector_fat = inspect(db.engine)
@@ -14,6 +99,30 @@ def ensure_schema():
         if "data_pagamento_siafi" not in cols_fat:
             with db.engine.begin() as conn:
                 conn.execute(text("ALTER TABLE faturas_cadastro ADD COLUMN data_pagamento_siafi DATE NULL"))
+
+    # 0.5.113: fluxo de autorização SUAP e confirmação de pagamento SIAFI.
+    inspector_proc = inspect(db.engine)
+    if inspector_proc.has_table("faturas_cadastro"):
+        proc_cols = {c["name"] for c in inspector_proc.get_columns("faturas_cadastro")}
+        proc_additions = {
+            "suap_autorizado_em": "DATETIME NULL",
+            "suap_autorizado_por": "VARCHAR(200) NULL",
+            "siafi_documento_pagamento": "VARCHAR(100) NULL",
+            "siafi_pago_em": "DATETIME NULL",
+            "cor_contrato": "VARCHAR(7) NULL",
+        }
+        with db.engine.begin() as conn:
+            for name, definition in proc_additions.items():
+                if name not in proc_cols:
+                    conn.execute(text(f"ALTER TABLE faturas_cadastro ADD COLUMN {name} {definition}"))
+
+    # 0.5.118: cor visual do contrato gerencial, configurada centralmente.
+    inspector_ct = inspect(db.engine)
+    if inspector_ct.has_table("contratos_gerenciais"):
+        ct_cols = {c["name"] for c in inspector_ct.get_columns("contratos_gerenciais")}
+        if "cor" not in ct_cols:
+            with db.engine.begin() as conn:
+                conn.execute(text("ALTER TABLE contratos_gerenciais ADD COLUMN cor VARCHAR(7) NULL"))
 
     # 0.5.27: execução mensal oficial do Portal (Dados Abertos).
 

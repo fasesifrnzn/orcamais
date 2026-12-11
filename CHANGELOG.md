@@ -1,3 +1,35 @@
+## 0.5.135
+- Converte o filtro de tipo de contrato da matriz em abas de navegação, mantendo a filtragem por situação.
+- Corrige o fechamento do modal de fornecedores por botão, clique no fundo e tecla Esc; padroniza os botões e campos do modal.
+- Exibe em cada lançamento da competência uma barra de progresso com percentual vinculado, valor alocado e saldo restante.
+- Remove a importação duplicada da aba de processos e utiliza o seletor global de ano do cabeçalho nas duas abas.
+- Reforça a limpeza de marcadores/pontos indevidos no início do número do processo exibido na tabela.
+- Mantém a edição do processo, inclusive do código de contrato/categoria, pela edição inline e pelo formulário existente.
+
+## 0.5.134
+- Move o seletor de ano para o cabeçalho da página e sincroniza a referência de ano entre as abas de controle de faturas e listagem de processos.
+- Simplifica os filtros da matriz: mantém fornecedor/descrição, tipo de contrato e situação; remove filtros redundantes de contrato e competência.
+- Move a importação para o cabeçalho e cria fluxo assistido com leitura prévia, edição dos registros e confirmação antes de gravar.
+- Faz o botão Cadastrar fatura abrir diretamente o formulário, permitindo selecionar contrato/categoria e mês quando não há uma célula de origem.
+- Após cadastrar ou editar, atualiza a célula e o total da linha localmente, sem reconstruir toda a matriz; preserva atualização completa apenas quando o contrato ainda não existe na matriz.
+
+## 0.5.133
+- Corrige o envio da competência herdada da célula ao cadastrar lançamento, evitando validação indevida de mês/ano.
+- Valida o valor monetário em formato brasileiro (ex.: 15.249,67) com conversão decimal segura.
+- Carrega os fornecedores vinculados ao contrato no modal: seleciona automaticamente quando há apenas um e apresenta combobox quando há vários.
+- Mantém o fornecedor selecionado no cadastro e na edição do lançamento.
+
+## 0.5.132
+- Na matriz de controle de faturas, permite ordenar por contrato, por cada mês e pelo total anual ao clicar nos títulos das colunas.
+- Adiciona filtro por tipo de contrato, incluindo opção para contratos sem tipo informado.
+
+## 0.5.131
+- Corrige a ordem da migração de categorias: adiciona numero_contrato e tipo_contrato imediatamente após create_all(), antes das consultas ORM, em bancos MySQL já existentes.
+
+## 0.5.129
+- Configuração de contratos: exibe os nomes dos fornecedores associados diretamente abaixo do código do contrato na primeira coluna.
+- API de contratos: recupera o nome do fornecedor pelo cadastro de empenhos quando vínculos antigos não possuem `fornecedor_nome`, mantendo o código como fallback.
+
 ## 0.5.83
 - Permite vincular documentos de dedução mesmo quando o favorecido não está associado ao fornecedor do contrato, desde que o documento esteja identificado como SEM INFORMACAO/NAO INFORMADO.
 - A validação no servidor aceita esses documentos independentemente do prefixo do número (DR, DF ou outro), mantendo as regras de competência, não duplicidade e limite financeiro.
@@ -272,5 +304,114 @@
 - Corrige rota de pagamentos: define o mapa de empenhos usado para recuperar descrição completa e vínculos, evitando erro 500/HTML na API.
 - Melhora mensagem da tela quando a API retorna resposta não JSON.
 \n## 0.5.111\n- Execução: adiciona modal de documentos por fase (empenhado, liquidado e pago), acessível pelos valores por ação e pelos totais gerais.\n- O modal exibe documento, data, fornecedor, ação, descrição, valor original e valor contabilizado.\n- Explicita que pagamentos de Restos a Pagar podem fazer o pago superar a liquidação do exercício.\n
-## 0.5.112
-- Pagamentos: limita a listagem ao ano vigente e calcula o valor exibido apenas com pagamentos do exercício, excluindo valores de Restos a Pagar.
+## 0.5.113
+- Processos: edição de registros por duplo clique ou botão, inclusão por modal, exclusão com confirmação e edição de processo, descrição, mês, ano, contrato, fornecedor e valor.
+- Ano de novos registros preenchido com o ano corrente; mês em lista de seleção e contrato com lista de códigos já cadastrados, permitindo novo código.
+- Identificação visual por cor do contrato, com paleta automática e possibilidade de definir uma cor para todos os registros do mesmo contrato.
+- Autorização individual ou em lote registrada com data/hora e usuário responsável.
+- Vínculo do processo a documento de pagamento importado do SIAFI; status visual muda de pendente para autorizado e depois pago.
+- Migração aditiva dos novos campos de auditoria e vínculo SIAFI, sem apagar registros existentes.
+- Mantida a regra da página Pagamentos: somente documentos do exercício vigente e sem somar Restos a Pagar.
+
+## 0.5.114
+- Unifica a lista avançada de processos dentro da página Faturas e processos; a rota /processos passa a abrir a mesma página integrada.
+- Reorganiza a navegação com sidebar e identidade visual inspirada no SUAP.
+- Adiciona login institucional SUAP/IFRN com OAuth2 Implicit, validação do token em /api/rh/meus-dados/ e sessão Flask.
+- Protege páginas e APIs por sessão autenticada; inclui logout e endpoint de status da sessão.
+- Registra autorizações com a identidade retornada pelo SUAP na sessão, não por nome digitado pelo operador.
+- Permite selecionar processos já autorizados; adiciona desfazer autorização e exclusão em lote, bloqueando exclusão/desautorização de processos pagos no SIAFI.
+- Adiciona ordenação clicável nos cabeçalhos e oculta a coluna Fornecedor na grade de processos.
+- Configura variáveis SUAP_CLIENT_ID, SUAP_REDIRECT_URI, SUAP_BASE_URL e SUAP_SCOPE no Compose e no .env.example.
+- O login SUAP requer cadastro de aplicação OAuth e configuração do Client ID e Redirect URI no Portainer; não utiliza Client Secret.
+
+## 0.5.115
+- Processos: remove o campo de identificação manual da autorização SUAP; o frontend envia somente os IDs e a API registra automaticamente o usuário da sessão autenticada.
+- Modal de autorização informa, apenas como confirmação visual, o usuário autenticado retornado pela sessão.
+
+## 0.5.116
+- Processos: duplo clique habilita edição diretamente na linha da tabela, com salvar/cancelar.
+- Processos: botão flutuante (+) na borda superior da tabela insere uma linha nova em branco na primeira posição, já em edição; o botão Adicionar processo usa o mesmo fluxo.
+- Cadastro e edição inline reutilizam as rotas existentes de criação e atualização, preservando o fornecedor existente nas edições.
+
+## 0.5.117
+- Corrige o template efetivamente incluído na página Faturas e processos (`processos_conteudo.html`): duplo clique edita a própria linha e botão flutuante (+) insere linha nova editável no topo.
+- Remove o campo de usuário do modal de autorização SUAP no template efetivamente exibido; o backend registra exclusivamente a identidade da sessão autenticada.
+- Substitui o botão Editar por edição inline na tabela.
+
+## 0.5.118
+- Consolida a gestão de processos em uma única página canônica (`/faturas`); `/processos` redireciona para ela e o template duplicado não utilizado foi removido.
+- Refaz a edição inline para manter mês e ano na mesma linha, com campos compactos e altura uniforme.
+- Melhora o botão flutuante de inclusão e o acabamento visual da tabela.
+- Remove a edição de cor do cadastro do processo. A cor passa a ser configurada centralmente em Configuração de contratos e aplicada às linhas correspondentes.
+- Adiciona persistência da cor do contrato gerencial com migração de schema compatível com bancos existentes.
+- Atualiza o estilo global para uma interface mais clara, limpa e consistente.
+
+## 0.5.119
+- Cadastro de fatura pela célula contrato/mês: modal compacto solicita apenas valor, número do processo e descrição em uma linha.
+- Contrato/categoria, fornecedor vinculado e competência são preenchidos automaticamente a partir da célula selecionada e da configuração de vínculos.
+- Clique em qualquer mês/linha abre o cadastro; células com lançamentos existentes informam quantos já estão cadastrados, permitindo múltiplos lançamentos na mesma competência.
+- Botão de cadastro geral mantém compatibilidade e usa competência atual.
+
+## 0.5.120
+- Menu lateral recolhível, com botão para ocultar/reabrir e preferência mantida no navegador.
+- Edição inline da lista de processos ajustada para manter mês/ano e contrato em uma única linha, sem exibir seletor de cor.
+- Cores padrão distintas para contratos novos e atualização automática dos contratos antigos que ainda utilizavam a cor neutra.
+- A edição manual das cores permanece exclusivamente em Configuração de contratos.
+
+## 0.5.121
+- Botão de adicionar linha redesenhado como botão circular com sinal de mais centralizado, posicionado sobre a borda superior da tabela.
+- Hover/foco do botão destaca visualmente a primeira linha como área de inserção.
+- Botões Salvar e Cancelar da edição inline padronizados com os componentes visuais do sistema, incluindo estados de hover e foco.
+
+## 0.5.122
+- Botão de adicionar reduzido e suavizado, com fundo branco e símbolo verde; no hover, recebe preenchimento verde.
+- Botão alinhado exatamente à divisão entre o cabeçalho da tabela e a primeira linha de dados.
+- O destaque de inserção passa a ser a borda superior da primeira linha, no ponto em que a nova linha será criada.
+
+## 0.5.123
+- Registro da autorização SUAP executado diretamente, sem modal de confirmação, usando a identidade da sessão autenticada.
+- Mantida a confirmação explícita somente para desfazer uma autorização.
+- Ações da linha autorizada organizadas em uma única faixa horizontal.
+- Botão de adicionar alterna para menos enquanto uma nova linha está em edição; ao clicar, remove a linha não salva e retorna ao estado de adicionar.
+
+## 0.5.124
+- Corrigida exceção JavaScript causada por referência a elemento de identidade de autorização que foi removido junto com o modal. A falha interrompia a renderização e deixava a lista de processos vazia.
+- Corrigido o grid do layout quando o menu lateral é ocultado: o conteúdo passa a ocupar a única coluna disponível, sem ficar comprimido em uma faixa estreita.
+- Reforçados os limites de largura e o comportamento responsivo da área principal e da tabela de processos.
+
+## 0.5.125
+- Padronizados os botões da página Faturas e Processos, incluindo pesquisa, importação, ações da tabela e modais, com dimensões, bordas, tipografia e estados de interação consistentes.
+- Ações dos processos reorganizadas em uma única linha; exclusão individual convertida em botão compacto de remoção.
+- Data e hora completas da autorização no SUAP e do pagamento no SIAFI exibidas na situação do processo.
+- Lista inicial ordenada pela data/hora de cadastro mais recente.
+- Modal de vínculo SIAFI redesenhado como tabela pesquisável de documentos candidatos, ranqueados por correspondência de processo, fornecedor, valor e proximidade da competência; mantém somente documentos de pagamento do exercício vigente e exclui registros identificados como RP.
+- Células mensais já cadastradas passam a abrir uma lista dos lançamentos existentes, com consulta, edição dos cadastros manuais e inclusão de novos lançamentos na mesma competência.
+- Criada atualização de cadastro de fatura/processo manual pela API, preservando os dados de contrato, fornecedor e competência associados ao lançamento.
+
+## 0.5.126
+- Reposicionado e reforçado o botão flutuante de inclusão de linha, com camada de interação própria para evitar sobreposição por elementos da tabela.
+- Corrigida a exibição do número do processo, removendo pontuação residual no início do valor.
+- Alinhamento consistente entre títulos e conteúdos da tabela de processos, com larguras de colunas recalibradas.
+- Ação de exclusão voltou a exibir o texto “Excluir”, com dimensão e alinhamento compatíveis com os demais botões.
+- Campos de busca, seleção de ano, importação e botões da barra de processos padronizados em altura, tipografia, bordas e estados de foco/hover.
+- Modal de lançamentos identifica explicitamente o código do contrato e a competência (mês/ano).
+- Fluxo de inclusão e edição a partir do modal de lançamentos mantém a lista aberta por trás; ao salvar ou cancelar, retorna à mesma competência, sem reiniciar a navegação.
+- Corrigido o botão “Adicionar lançamento nesta competência”, que agora abre diretamente o formulário de novo lançamento sem reabrir o seletor.
+- Estado aberto/recolhido do painel “Controle de faturas” salvo por usuário autenticado no navegador.
+- Adicionados filtros de contrato/categoria, mês de competência e situação (sem lançamento, sem pagamento, parcial e integralmente paga), além do filtro existente por ano e fornecedor/descrição.
+
+## 0.5.127
+- Normalizado o módulo de faturas/processos em duas tabelas relacionais: `categorias` e `faturas`.
+- `categorias` centraliza o código textual do contrato, descrição e cor, com unicidade por UG, gestão e código.
+- `faturas` armazena `categoria_id` como chave estrangeira; o código do contrato não é mais repetido em cada lançamento.
+- Cadastros manuais, edição, inclusão pelo modal e importação de planilhas localizam ou criam automaticamente a categoria quando o código ainda não existe.
+- Configuração de contratos e vínculos com fornecedores passam a utilizar a tabela `categorias`.
+- Migração automática preserva os dados de `faturas_cadastro` e `contratos_gerenciais`, copiando os registros para as novas tabelas sem apagar as tabelas legadas.
+
+## 0.5.128
+- Reorganiza a página de faturas e processos em duas abas: Controle de faturas e Listagem de processos.
+- Adiciona dashboard com total de registros, pendências de autorização SUAP, pendências de vinculação SIAFI e pagamentos concluídos.
+- Ajusta a matriz mensal de faturas para aproveitar melhor a largura disponível, com colunas dimensionadas e comportamento responsivo.
+- Reestrutura a configuração de contratos em uma única tela, sem aba separada para fornecedores.
+- Exibe fornecedores associados logo abaixo do código do contrato.
+- Permite expandir a linha do contrato para associar ou remover fornecedores sem sair da listagem.

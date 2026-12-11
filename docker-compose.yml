@@ -15,6 +15,11 @@ services:
       AUTO_SYNC_ENABLED: ${AUTO_SYNC_ENABLED:-1}
       AUTO_SYNC_CAMPI: ${AUTO_SYNC_CAMPI:-natal-zona-norte}
       ORCA_TIMEZONE: ${ORCA_TIMEZONE:-America/Fortaleza}
+      SUAP_CLIENT_ID: ${SUAP_CLIENT_ID:-}
+      SUAP_REDIRECT_URI: ${SUAP_REDIRECT_URI:-}
+      SUAP_BASE_URL: ${SUAP_BASE_URL:-https://suap.ifrn.edu.br}
+      SUAP_SCOPE: ${SUAP_SCOPE:-identificacao email documentos_pessoais}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-1}
       FLASK_ENV: ${FLASK_ENV:-production}
     networks:
       - database_network

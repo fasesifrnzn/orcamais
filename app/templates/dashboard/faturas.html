@@ -1,26 +1,77 @@
 {% extends "base.html" %}
 {% block title %}Faturas e processos | ORÇA+{% endblock %}
 {% block content %}
-<section class="page-header"><div><h1>Faturas e processos de pagamento</h1><p>Controle de faturas, pagamentos, deduções/retenções e consulta dos processos administrativos em uma única página.</p></div></section>
-<details class="card" id="painel-controle-faturas" style="padding:1rem;margin-bottom:1rem">
-  <summary style="cursor:pointer;font-weight:700;padding:.25rem 0 1rem">Controle de faturas (clique para exibir ou ocultar)</summary>
+<style>
+.faturas-tipo-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px}.faturas-tipo-tabs{grid-column:1/-1}
+.faturas-tipo-tab{border:1px solid var(--border,#dfe6e2);background:#fff;color:#345247;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:650;cursor:pointer}
+.faturas-tipo-tab.active{background:#087443;color:#fff;border-color:#087443}
+.fatura-entry-progress{margin:7px 0 5px;max-width:520px}
+.fatura-entry-progress>div{height:8px;background:#e7ece9;border-radius:99px;overflow:hidden}
+.fatura-entry-progress>div>span{display:block;height:100%;background:#16804a;border-radius:99px}
+.fatura-entry-progress small{display:block;color:#64736b;font-size:11px;margin-top:3px}
+#modal-vinculos-contrato .card{border:1px solid var(--border,#dfe6e2);border-radius:16px;box-shadow:0 18px 55px #10271c30}
+#modal-vinculos-contrato button{min-height:36px;border-radius:8px;padding:8px 13px;font-weight:650}
+#modal-vinculos-contrato select{min-height:38px;border:1px solid var(--border,#dfe6e2);border-radius:8px;padding:7px 10px;background:#fff}
+</style>
+
+<div class="page-faturas">
+<section class="page-header faturas-page-header"><div><h1>Faturas e processos de pagamento</h1><p>Visão gerencial das faturas, autorizações no SUAP e pagamentos no SIAFI.</p></div><div class="faturas-header-actions"><button type="button" id="abrir-modal-importacao" class="btn btn-secondary">Importar planilha</button><label class="faturas-ano-global">Ano de referência<select id="ano-faturas">{% for ano in range(ano_atual, ano_atual-6, -1) %}<option value="{{ ano }}" {% if ano == ano_atual %}selected{% endif %}>{{ ano }}</option>{% endfor %}</select></label></div></section>
+<section class="faturas-dashboard" aria-label="Indicadores de faturas e processos">
+ <article class="faturas-kpi"><span>Total de processos/faturas</span><strong id="kpi-total-processos">—</strong><small id="kpi-valor-total">Carregando valores...</small></article>
+ <article class="faturas-kpi kpi-pendente"><span>Pendentes de autorização no SUAP</span><strong id="kpi-pendentes-suap">—</strong><small>Precisam de autorização</small></article>
+ <article class="faturas-kpi kpi-siafi"><span>Aguardando vinculação no SIAFI</span><strong id="kpi-pendentes-siafi">—</strong><small>Autorizados no SUAP</small></article>
+ <article class="faturas-kpi kpi-pago"><span>Pagos no SIAFI</span><strong id="kpi-pagos-siafi">—</strong><small>Com documento de pagamento vinculado</small></article>
+</section>
+<nav class="faturas-tabs" role="tablist" aria-label="Seções de faturas e processos">
+ <button type="button" class="faturas-tab active" id="tab-controle-faturas" role="tab" aria-selected="true" aria-controls="painel-tab-controle">1. Controle de faturas</button>
+ <button type="button" class="faturas-tab" id="tab-lista-processos" role="tab" aria-selected="false" aria-controls="painel-tab-processos">2. Listagem de processos</button>
+</nav>
+<section class="faturas-tab-panel" id="painel-tab-controle" role="tabpanel" aria-labelledby="tab-controle-faturas">
 <section class="card" style="padding:1rem;margin-bottom:1rem">
-  <form id="filtro-faturas" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end">
-    <label>Ano da fatura <select id="ano-faturas">{% for ano in range(ano_atual, ano_atual-6, -1) %}<option value="{{ ano }}" {% if ano == ano_atual %}selected{% endif %}>{{ ano }}</option>{% endfor %}</select></label>
-    <label>Fornecedor ou texto da descrição <input id="fornecedor-faturas" placeholder="Ex.: CAERN" /></label>
-    <button type="submit" class="btn btn-primary">Consultar</button><button id="abrir-cadastro-fatura" type="button">Cadastrar fatura</button><label>Importar aba PAGAMENTOS (.xlsx) <input id="planilha-faturas" type="file" accept=".xlsx"/></label><button id="importar-faturas" type="button">Importar planilha</button>
+  <form id="filtro-faturas" class="faturas-filter-grid">
+    <label>Fornecedor ou descrição <input id="fornecedor-faturas" placeholder="Ex.: CAERN" /></label>
+    <div class="faturas-tipo-tabs" role="tablist" aria-label="Filtrar por tipo de contrato">
+    <button type="button" class="faturas-tipo-tab active" data-tipo="" role="tab" aria-selected="true">Todos</button>
+    <button type="button" class="faturas-tipo-tab" data-tipo="Continuado com mão de obra" role="tab" aria-selected="false">Continuado com mão de obra</button>
+    <button type="button" class="faturas-tipo-tab" data-tipo="Continuado sem mão de obra" role="tab" aria-selected="false">Continuado sem mão de obra</button>
+    <button type="button" class="faturas-tipo-tab" data-tipo="Não continuado" role="tab" aria-selected="false">Não continuado</button>
+    <button type="button" class="faturas-tipo-tab" data-tipo="Assistência estudantil" role="tab" aria-selected="false">Assistência estudantil</button>
+    <button type="button" class="faturas-tipo-tab" data-tipo="__sem_tipo__" role="tab" aria-selected="false">Não informado</button>
+   </div>
+    <label>Situação <select id="filtro-situacao-faturas"><option value="">Todas</option><option value="sem">Sem lançamento</option><option value="pendente">Sem pagamento</option><option value="parcial">Pagamento parcial</option><option value="completa">Paga integralmente</option></select></label>
+    <div class="faturas-filter-actions"><button type="submit" class="btn btn-primary">Consultar</button><button id="limpar-filtros-faturas" type="button">Limpar filtros</button><button id="abrir-cadastro-fatura" type="button">Cadastrar fatura</button></div>
   </form>
 </section>
 <section class="card" style="padding:1rem">
   <div id="resumo-faturas" style="margin-bottom:.75rem;color:var(--muted,#666)">Carregando faturas...</div>
   <p>Uma linha por código de contrato. Os meses mostram processos/faturas importados ou cadastrados. Dê duplo clique em uma célula mensal para cadastrar.</p>
-  <div class="faturas-scroll" style="overflow:auto;max-height:70vh"><table class="data-table tabela-faturas-sticky" id="tabela-matriz-faturas" style="min-width:1500px;width:100%"><thead><tr><th>Contrato</th>{% for mes in ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'] %}<th>{{ mes }}</th>{% endfor %}<th>Total anual</th></tr></thead><tbody id="linhas-faturas"></tbody></table></div>
+  <div class="faturas-scroll" style="overflow:auto;max-height:70vh"><table class="data-table tabela-faturas-sticky" id="tabela-matriz-faturas" style="min-width:1500px;width:100%"><thead><tr><th><button type="button" class="faturas-sort" data-sort-key="contrato" aria-label="Ordenar por contrato">Contrato <span>↕</span></button></th>{% for mes in ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'] %}<th data-mes-col="{{ loop.index }}"><button type="button" class="faturas-sort" data-sort-key="mes:{{ loop.index }}">{{ mes }} <span>↕</span></button></th>{% endfor %}<th><button type="button" class="faturas-sort" data-sort-key="total">Total anual <span>↕</span></button></th></tr></thead><tbody id="linhas-faturas"></tbody></table></div>
   <p id="obs-faturas" style="font-size:.85rem;margin-top:1rem;color:var(--muted,#666)"></p>
 </section>
-</details>
-<div id="modal-cadastro-fatura" hidden style="position:fixed;inset:0;background:#0008;z-index:1100;overflow:auto;padding:4vh 2vw"><section class="card" style="max-width:650px;margin:auto;padding:1.25rem;background:var(--surface,#fff)"><h2 id="titulo-cadastro-fatura">Cadastrar processo/fatura</h2><form id="form-cadastro-fatura"><input type="hidden" name="mes" id="cad-mes"><input type="hidden" name="ano" id="cad-ano"><label style="display:block;margin:.5rem 0">Código do contrato <input name="contrato" id="cad-contrato" required></label><label style="display:block;margin:.5rem 0">Número do processo <input name="processo" id="cad-processo" required></label><label style="display:block;margin:.5rem 0">Fornecedor <input name="fornecedor" id="cad-fornecedor"></label><label style="display:block;margin:.5rem 0">Valor da fatura (R$) <input name="valor" id="cad-valor" inputmode="decimal" required></label><label style="display:block;margin:.5rem 0">Descrição <textarea name="descricao" id="cad-descricao" rows="3" style="width:100%"></textarea></label><div id="msg-cadastro-fatura" role="status"></div><div style="display:flex;gap:.5rem;margin-top:1rem"><button class="btn btn-primary" type="submit">Salvar</button><button id="cancelar-cadastro-fatura" type="button">Cancelar</button></div></form></section></div>
-<div id="modal-vinculos-contrato" hidden style="position:fixed;inset:0;background:#0008;z-index:1200;overflow:auto;padding:4vh 2vw"><section class="card" style="max-width:760px;margin:auto;padding:1.25rem;background:var(--surface,#fff)"><div style="display:flex;justify-content:space-between;align-items:center;gap:1rem"><h2 id="titulo-vinculos-contrato">Fornecedores do contrato</h2><button id="fechar-vinculos-contrato" type="button">Fechar</button></div><p id="descricao-vinculos-contrato"></p><div id="lista-vinculos-contrato"></div><hr><h3>Associar fornecedor cadastrado</h3><label>Fornecedor <select id="selecionar-fornecedor-contrato" style="width:100%"></select></label><div id="msg-vinculos-contrato" role="status" style="margin:.75rem 0"></div><button id="salvar-vinculo-contrato" class="btn btn-primary" type="button">Associar ao contrato</button></section></div>
-<div id="modal-escolher-fatura" hidden style="position:fixed;inset:0;background:#0009;z-index:1250;overflow:auto;padding:5vh 2vw"><section class="card" style="max-width:800px;margin:auto;padding:1.25rem;background:var(--surface,#fff)"><div style="display:flex;justify-content:space-between;align-items:center;gap:1rem"><h2>Faturas desta competência</h2><button id="fechar-escolher-fatura" type="button">Fechar</button></div><p>Há mais de um processo neste contrato e mês. Selecione qual deseja consultar.</p><div id="opcoes-escolher-fatura"></div></section></div>
+</section>
+<div id="modal-cadastro-fatura" hidden class="fatura-modal-overlay">
+ <section class="fatura-modal-card" role="dialog" aria-modal="true" aria-labelledby="titulo-cadastro-fatura">
+  <header class="fatura-modal-head"><div><span class="fatura-modal-kicker">NOVO LANÇAMENTO</span><h2 id="titulo-cadastro-fatura">Cadastrar fatura</h2></div><button id="fechar-cadastro-fatura" type="button" class="fatura-modal-close" aria-label="Fechar">×</button></header>
+  <div class="fatura-context-grid">
+   <div><small>Contrato / categoria</small><strong id="cad-context-contrato">—</strong><select id="cad-contrato-select" hidden aria-label="Contrato/categoria"></select></div>
+   <div><small>Fornecedor vinculado</small><div id="cad-context-fornecedor">—</div></div>
+   <div><small>Competência</small><strong id="cad-context-competencia">—</strong><div id="cad-competencia-selects" hidden><select id="cad-mes-select" aria-label="Mês"><option value="1">Jan</option><option value="2">Fev</option><option value="3">Mar</option><option value="4">Abr</option><option value="5">Mai</option><option value="6">Jun</option><option value="7">Jul</option><option value="8">Ago</option><option value="9">Set</option><option value="10">Out</option><option value="11">Nov</option><option value="12">Dez</option></select></div></div>
+  </div>
+  <form id="form-cadastro-fatura">
+   <input type="hidden" name="cadastro_id" id="cadastro-fatura-id"><input type="hidden" name="mes" id="cad-mes"><input type="hidden" name="ano" id="cad-ano"><input type="hidden" name="contrato" id="cad-contrato"><input type="hidden" name="fornecedor" id="cad-fornecedor">
+   <div class="fatura-form-grid">
+    <label>Valor da fatura (R$)<input name="valor" id="cad-valor" inputmode="decimal" placeholder="0,00" required></label>
+    <label>Número do processo<input name="processo" id="cad-processo" placeholder="Ex.: 23058.000000/2026-00" required></label>
+    <label class="fatura-description-field">Descrição<input name="descricao" id="cad-descricao" type="text" maxlength="255" placeholder="Descrição resumida do lançamento"></label>
+   </div>
+   <div id="msg-cadastro-fatura" role="status"></div>
+   <footer class="fatura-modal-actions"><button id="cancelar-cadastro-fatura" type="button" class="fatura-btn-secondary">Cancelar</button><button class="fatura-btn-primary" type="submit">Salvar lançamento</button></footer>
+  </form>
+ </section>
+</div>
+<div id="modal-importacao-faturas" hidden class="fatura-modal-overlay"><section class="fatura-modal-card fatura-import-modal" role="dialog" aria-modal="true" aria-labelledby="titulo-importacao-faturas"><header class="fatura-modal-head"><div><span class="fatura-modal-kicker">IMPORTAÇÃO ASSISTIDA</span><h2 id="titulo-importacao-faturas">Importar aba PAGAMENTOS</h2></div><button id="fechar-importacao-faturas" type="button" class="fatura-modal-close" aria-label="Fechar">×</button></header><p>Selecione a planilha XLSX. O sistema fará a leitura e exibirá os registros para conferência antes de gravar.</p><div class="fatura-import-file"><input id="planilha-faturas" type="file" accept=".xlsx"/><button id="ler-planilha-faturas" type="button" class="fatura-btn-primary">Ler planilha</button></div><div id="resumo-preview-importacao" role="status"></div><div id="tabela-preview-importacao" class="fatura-preview-wrap"></div><footer class="fatura-modal-actions"><button id="cancelar-importacao-faturas" type="button" class="fatura-btn-secondary">Cancelar</button><button id="confirmar-importacao-faturas" type="button" class="fatura-btn-primary" disabled>Confirmar importação</button></footer></section></div>
+<div id="modal-vinculos-contrato" hidden style="position:fixed;inset:0;background:#0008;z-index:1200;overflow:auto;padding:4vh 2vw"><section class="card" style="max-width:760px;margin:auto;padding:1.25rem;background:var(--surface,#fff)"><div style="display:flex;justify-content:space-between;align-items:center;gap:1rem"><h2 id="titulo-vinculos-contrato">Fornecedores do contrato</h2><button id="fechar-vinculos-contrato" type="button" class="fatura-btn-secondary">Fechar</button></div><p id="descricao-vinculos-contrato"></p><div id="lista-vinculos-contrato"></div><hr><h3>Associar fornecedor cadastrado</h3><label>Fornecedor <select id="selecionar-fornecedor-contrato" style="width:100%"></select></label><div id="msg-vinculos-contrato" role="status" style="margin:.75rem 0"></div><button id="salvar-vinculo-contrato" class="fatura-btn-primary" type="button">Associar ao contrato</button></section></div>
+<div id="modal-escolher-fatura" hidden style="position:fixed;inset:0;background:#0009;z-index:1250;overflow:auto;padding:5vh 2vw"><section class="card" style="max-width:800px;margin:auto;padding:1.25rem;background:var(--surface,#fff)"><div style="display:flex;justify-content:space-between;align-items:center;gap:1rem"><div><h2>Lançamentos desta competência</h2><small id="meta-escolher-fatura" class="fatura-modal-meta"></small></div><button id="fechar-escolher-fatura" type="button">Fechar</button></div><p>Consulte os lançamentos existentes, edite um cadastro manual ou adicione outro lançamento para este contrato e competência.</p><div id="opcoes-escolher-fatura"></div></section></div>
 <div id="modal-fatura" hidden style="position:fixed;inset:0;background:#0008;z-index:1000;overflow:auto;padding:4vh 2vw">
   <section class="card" style="max-width:1100px;margin:auto;padding:1.25rem;background:var(--surface,#fff)">
     <div style="display:flex;justify-content:space-between;gap:1rem;align-items:start"><div><h2 id="titulo-modal-fatura">Detalhes da fatura</h2><p id="meta-modal-fatura"></p></div><button id="fechar-modal-fatura" type="button">Fechar</button></div>
@@ -55,45 +106,248 @@
  </section>
 </div>
 
-<section class="page-header" style="margin-top:1.5rem"><div><h2>Lista de processos</h2><p>Consulte, filtre, importe a aba PAGAMENTOS e edite os valores dos processos cadastrados.</p></div></section>
-<section class="card" style="padding:1rem;margin-bottom:1rem">
-  <form id="filtro-processos" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end">
-    <label>Ano <select id="proc-ano">{% for ano in range(ano_atual, ano_atual-8, -1) %}<option value="{{ano}}" {% if ano==ano_atual %}selected{% endif %}>{{ano}}</option>{% endfor %}</select></label>
-    <label>Buscar processo, contrato, fornecedor ou descrição <input id="proc-q" placeholder="Ex.: CAERN ou número do processo" style="min-width:300px"></label>
-    <button class="btn btn-primary" type="submit">Consultar processos</button>
-    <label>Planilha XLSX <input id="proc-arquivo" type="file" accept=".xlsx"></label>
-    <button id="proc-importar" type="button">Importar aba PAGAMENTOS</button>
-  </form>
-  <div id="proc-status" style="margin-top:.75rem">Carregando processos...</div>
-  <div style="overflow:auto;max-height:70vh;margin-top:.75rem"><table class="data-table" style="min-width:1100px;width:100%"><thead><tr><th>Processo</th><th>Descrição</th><th>Competência</th><th>Contrato</th><th>Fornecedor</th><th>Valor</th><th>Origem</th><th>Pagamentos alocados</th><th>Ações</th></tr></thead><tbody id="proc-linhas"></tbody></table></div>
+<section class="faturas-tab-panel" id="painel-tab-processos" role="tabpanel" aria-labelledby="tab-lista-processos" hidden>
+{% include "dashboard/processos_conteudo.html" %}
 </section>
+</div>
 {% endblock %}
 {% block scripts %}
-<style>.progresso-fatura{height:8px;width:100%;min-width:55px;background:#e5e7eb;border-radius:99px;overflow:hidden;margin:.35rem 0}.progresso-fatura>div{height:100%;border-radius:99px;transition:width .2s}.faturas-scroll{position:relative}.tabela-faturas-sticky thead th{position:sticky;top:0;z-index:3;background:var(--surface,#fff)}.tabela-faturas-sticky td{cursor:pointer;min-width:110px}.link-contrato-faturas{border:0;background:transparent;color:var(--primary,#175cd3);font-weight:700;cursor:pointer;text-decoration:underline;padding:0}.tabela-faturas-sticky td.fatura-cadastrada{background:#e8f3ff}.tabela-faturas-sticky th:first-child,.tabela-faturas-sticky td:first-child{position:sticky;left:0;z-index:2;background:var(--surface,#fff)}.tabela-faturas-sticky thead th:first-child{z-index:5}</style>
+<style>
+.faturas-page-header{display:flex;align-items:center;justify-content:space-between;gap:18px}.faturas-header-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.faturas-ano-global{display:flex;align-items:center;gap:9px;white-space:nowrap;font-size:12px;font-weight:700;color:#52645a}.faturas-ano-global select{height:38px;min-width:105px;padding:0 10px;border:1px solid #d5e0d8;border-radius:8px;background:#fff;color:#26372e;font:inherit;font-weight:600}.fatura-context-grid select{width:100%;height:32px;border:1px solid #d5e0d8;border-radius:7px;padding:0 8px;background:#fff;color:#26372e;font:inherit;font-size:12px}.fatura-import-modal{width:min(980px,96vw);max-height:90vh;overflow:auto}.fatura-import-file{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px;background:#f6f9f7;border:1px solid #e4ece6;border-radius:10px}.fatura-preview-wrap{max-height:42vh;overflow:auto;margin-top:12px}.fatura-preview-wrap table{width:100%;min-width:760px;border-collapse:collapse;font-size:12px}.fatura-preview-wrap th,.fatura-preview-wrap td{padding:7px;border-bottom:1px solid #e5ece7;text-align:left}.fatura-preview-wrap th{position:sticky;top:0;background:#f3f7f4}.fatura-preview-wrap input,.fatura-preview-wrap select{width:100%;min-width:70px;box-sizing:border-box;padding:6px;border:1px solid #d5e0d8;border-radius:6px;font:inherit}.fatura-import-summary{font-size:12px;color:#52645a;margin-top:10px}.fatura-import-file input{max-width:100%}@media(max-width:760px){.faturas-page-header{align-items:flex-start;flex-direction:column}.faturas-header-actions{width:100%;justify-content:space-between}.faturas-filter-actions{grid-column:1/-1;flex-wrap:wrap}.faturas-filter-grid{grid-template-columns:1fr 1fr}}
+.faturas-dashboard{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 18px}
+.faturas-kpi{min-width:0;background:#fff;border:1px solid #e1e9e3;border-radius:12px;padding:15px 17px;box-shadow:0 3px 14px rgba(27,51,37,.045);display:flex;flex-direction:column;gap:6px}
+.faturas-kpi span{font-size:12px;font-weight:650;color:#63756b;line-height:1.35}.faturas-kpi strong{font-size:27px;line-height:1.1;letter-spacing:-.6px;color:#20392b;font-variant-numeric:tabular-nums}.faturas-kpi small{font-size:11px;color:#7a8981}.faturas-kpi.kpi-pendente{border-top:3px solid #d69b25}.faturas-kpi.kpi-siafi{border-top:3px solid #3981c7}.faturas-kpi.kpi-pago{border-top:3px solid #16804a}
+.faturas-tabs{display:flex;gap:6px;border-bottom:1px solid #dfe8e2;margin:0 0 14px;overflow-x:auto}
+.faturas-tab{border:0!important;border-bottom:3px solid transparent!important;border-radius:8px 8px 0 0!important;background:transparent!important;color:#52665a!important;padding:11px 16px!important;min-height:42px!important;white-space:nowrap;box-shadow:none!important;font-size:13px!important}
+.faturas-tab:hover{background:#f0f6f2!important}.faturas-tab.active{color:#087443!important;border-bottom-color:#087443!important;font-weight:750!important}
+.faturas-tab-panel[hidden]{display:none!important}
+.tabela-faturas-sticky{width:100%!important;min-width:1180px!important;table-layout:fixed}
+.tabela-faturas-sticky th:first-child,.tabela-faturas-sticky td:first-child{width:150px;min-width:150px}
+.tabela-faturas-sticky th[data-mes-col],.tabela-faturas-sticky td[data-mes-col]{width:calc((100% - 250px)/12);min-width:72px;padding-left:5px;padding-right:5px}
+.tabela-faturas-sticky th:last-child,.tabela-faturas-sticky td:last-child{width:100px;min-width:100px}
+@media(max-width:1050px){.faturas-dashboard{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.faturas-dashboard{grid-template-columns:1fr 1fr;gap:8px}.faturas-kpi{padding:11px}.faturas-kpi strong{font-size:22px}.faturas-tab{padding:10px 12px!important}}
+</style>
+<style>.progresso-fatura{height:8px;width:100%;min-width:55px;background:#e5e7eb;border-radius:99px;overflow:hidden;margin:.35rem 0}.progresso-fatura>div{height:100%;border-radius:99px;transition:width .2s}.faturas-scroll{position:relative}.tabela-faturas-sticky thead th{position:sticky;top:0;z-index:3;background:var(--surface,#fff)}.tabela-faturas-sticky td{cursor:pointer;min-width:110px}.link-contrato-faturas{border:0;background:transparent;color:var(--primary,#175cd3);font-weight:700;cursor:pointer;text-decoration:underline;padding:0}.tabela-faturas-sticky td.fatura-cadastrada{background:#e8f3ff}.tabela-faturas-sticky th:first-child,.tabela-faturas-sticky td:first-child{position:sticky;left:0;z-index:2;background:var(--surface,#fff)}.tabela-faturas-sticky thead th:first-child{z-index:5}
+.faturas-sort{display:inline-flex;align-items:center;gap:5px;border:0!important;background:transparent!important;color:inherit!important;padding:3px 2px!important;min-height:24px!important;font:inherit!important;font-weight:700!important;cursor:pointer;box-shadow:none!important;white-space:nowrap}.faturas-sort span{font-size:11px;color:#819188}.faturas-sort[aria-pressed="true"] span{color:#087443;font-weight:900}.faturas-sort:hover{color:#087443!important;text-decoration:underline}
+.faturas-filter-grid{grid-template-columns:minmax(240px,1.5fr) minmax(210px,1fr) minmax(190px,1fr) auto}
+.fatura-modal-overlay[hidden]{display:none!important}.fatura-modal-overlay{position:fixed;inset:0;z-index:1400;background:rgba(20,34,27,.48);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:20px}
+.fatura-modal-card{width:min(560px,96vw);background:#fff;border:1px solid #e3ebe5;border-radius:18px;box-shadow:0 22px 70px rgba(13,36,23,.22);padding:24px;color:#21352a}
+.fatura-modal-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px}.fatura-modal-head h2{font-size:21px;letter-spacing:-.4px;margin:4px 0 0}.fatura-modal-kicker{font-size:10px;letter-spacing:.1em;font-weight:800;color:#087443}
+.fatura-modal-close{border:0;background:#f1f5f2;border-radius:9px;width:34px;height:34px;font-size:22px;color:#52645a;cursor:pointer}
+.fatura-context-grid{display:grid;grid-template-columns:1.15fr 1.4fr .8fr;gap:8px;background:#f6f9f7;border:1px solid #e8efea;border-radius:12px;padding:12px;margin-bottom:18px}
+.fatura-context-grid div{min-width:0}.fatura-context-grid small{display:block;color:#718078;font-size:10px;margin-bottom:5px}.fatura-context-grid strong{display:block;font-size:12px;color:#24382c;overflow-wrap:anywhere}
+.fatura-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.fatura-form-grid label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:650;color:#44574c}.fatura-form-grid input{height:40px;border:1px solid #d5e0d8;border-radius:9px;padding:0 11px;font:inherit;font-weight:400;color:#20342a;background:#fff;min-width:0}.fatura-form-grid input:focus{outline:3px solid #08744320;border-color:#087443}.fatura-description-field{grid-column:1/-1}
+.fatura-modal-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:20px}.fatura-btn-primary,.fatura-btn-secondary{border-radius:9px;padding:10px 15px;font-size:12px;font-weight:700;cursor:pointer}.fatura-btn-primary{border:1px solid #087443;background:#087443;color:white}.fatura-btn-primary:hover{background:#066538}.fatura-btn-secondary{border:1px solid #d9e2dc;background:#fff;color:#42564a}
+.faturas-scroll td[data-contrato]{cursor:pointer;transition:background .14s}.faturas-scroll td[data-contrato]:hover{background:#edf7f0!important;box-shadow:inset 0 0 0 1px #b9d9c5}
+
+.fornecedores-contrato-matriz{display:block;margin-top:4px;font-size:10px;line-height:1.35;font-weight:400;color:#617469;white-space:normal;overflow-wrap:anywhere;max-width:145px}
+.tabela-faturas-sticky{table-layout:fixed}
+.tabela-faturas-sticky td[data-mes-col]{min-width:80px!important;white-space:normal;vertical-align:middle;line-height:1.35;overflow-wrap:anywhere}
+.tabela-faturas-sticky td[data-mes-col] small{white-space:normal;line-height:1.35;display:block;margin-top:3px}
+.tabela-faturas-sticky .progresso-fatura{margin:5px auto 3px;max-width:100%}
+.tabela-faturas-sticky td[data-mes-col] .progresso-fatura+small{min-height:28px;display:flex!important;align-items:flex-start;justify-content:center;text-align:center;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:600px){.fatura-modal-overlay{padding:10px}.fatura-modal-card{padding:17px}.fatura-context-grid{grid-template-columns:1fr 1fr}.fatura-context-grid div:last-child{grid-column:1/-1}.fatura-form-grid{grid-template-columns:1fr}.fatura-description-field{grid-column:auto}}
+
+.page-faturas button,.page-faturas input[type=file]::file-selector-button{
+  font:600 12px/1.2 inherit; font-family:inherit; font-size:12px; font-weight:650;
+  min-height:32px; padding:7px 11px; border:1px solid #cbd8d1; border-radius:7px;
+  background:#fff; color:#315244; box-shadow:0 1px 2px rgba(22,48,33,.06);
+  cursor:pointer; transition:background .15s,border-color .15s,box-shadow .15s,transform .15s;
+}
+.page-faturas button:hover,.page-faturas input[type=file]::file-selector-button:hover{
+  background:#f0f6f2;border-color:#9db7a7;box-shadow:0 2px 5px rgba(22,48,33,.10)
+}
+.page-faturas button:active{transform:translateY(1px)}
+.page-faturas button:disabled{opacity:.48;cursor:not-allowed;box-shadow:none}
+.page-faturas button.btn-primary,.page-faturas button.fatura-btn-primary,.page-faturas button.proc-primary{
+  background:#087443;border-color:#087443;color:#fff;box-shadow:0 1px 3px rgba(8,116,67,.2)
+}
+.page-faturas button.btn-primary:hover,.page-faturas button.fatura-btn-primary:hover,.page-faturas button.proc-primary:hover{background:#066237;border-color:#066237}
+.page-faturas button.fatura-modal-close{min-width:34px;width:34px;height:34px;padding:0;font-size:21px}
+.page-faturas button.link-contrato-faturas{min-height:0;padding:0;border:0;background:transparent;box-shadow:none;color:#175cd3;text-decoration:underline}
+.page-faturas button.proc-add-inline{min-height:0}
+.page-faturas input[type=file]{font:12px inherit}
+.page-faturas input[type=file]::file-selector-button{margin-right:8px}
+
+
+.fatura-entry-card{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 14px;margin:8px 0;border:1px solid #e1e9e3;border-radius:11px;background:#fff}
+.fatura-entry-main{display:flex;flex-direction:column;gap:4px;min-width:0}.fatura-entry-main strong{font-size:13px;color:#21382b}.fatura-entry-main span{font-size:12px;color:#43594c}.fatura-entry-main small{font-size:11px;color:#718078;overflow-wrap:anywhere}
+.faturas-filter-grid{display:grid;grid-template-columns:minmax(240px,1.5fr) minmax(210px,1fr) minmax(190px,1fr) auto;gap:12px;align-items:end}
+.faturas-filter-grid label{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:12px;font-weight:650;color:#52645a}
+.faturas-filter-grid input,.faturas-filter-grid select{width:100%;min-width:0;height:38px;box-sizing:border-box;padding:0 10px;border:1px solid #d5e0d8;border-radius:8px;background:#fff;color:#26372e;font:inherit;font-weight:400}
+.faturas-filter-grid input:focus,.faturas-filter-grid select:focus{outline:3px solid #08744320;border-color:#087443}
+.faturas-filter-actions{display:flex;gap:7px;align-items:center;flex-wrap:nowrap;white-space:nowrap}
+.faturas-filter-actions button,.faturas-import-btn{min-height:38px;padding:8px 12px;border:1px solid #d2ded6;border-radius:8px;background:#fff;color:#315341;font:inherit;font-size:12px;font-weight:650;cursor:pointer;white-space:nowrap}
+.faturas-filter-actions .btn-primary{background:#087443;border-color:#087443;color:#fff}
+.faturas-file-label{grid-column:1 / span 3}
+.faturas-file-label input{height:auto;padding:7px}
+.fatura-modal-meta{display:block;margin-top:4px;color:#64746b;font-size:12px}
+@media(max-width:1050px){.faturas-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.faturas-filter-grid{grid-template-columns:1fr 1fr}.faturas-filter-actions{grid-column:1/-1}.faturas-file-label{grid-column:1/-1}}
+.fatura-entry-actions{display:flex;gap:6px;flex:0 0 auto}
+@media(max-width:600px){.fatura-entry-card{align-items:stretch;flex-direction:column}.fatura-entry-actions{justify-content:flex-end}}
+
+</style>
 <script>
 (()=>{
  const $=id=>document.getElementById(id), campus=()=>new URLSearchParams(location.search).get('campus')||'natal-zona-norte';
- const meses=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']; let faturas=[], configContratos={contratos:[],vinculos:[],fornecedores:[]}, contratoModalAtual='', faturaAtual=null, pagamentosDisponiveis=[], saldoDisponivelAlocacao=0;
+ const meses=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']; let ordenacaoMatriz={chave:'contrato',direcao:1}; let faturas=[], configContratos={contratos:[],vinculos:[],fornecedores:[]}, contratoModalAtual='', faturaAtual=null, pagamentosDisponiveis=[], saldoDisponivelAlocacao=0, retornoEscolha=null;
  const fmt=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const abasFaturas=[['tab-controle-faturas','painel-tab-controle'],['tab-lista-processos','painel-tab-processos']];
+ function ativarAbaFaturas(id){abasFaturas.forEach(([botao,painel])=>{const ativo=botao===id;$(botao).classList.toggle('active',ativo);$(botao).setAttribute('aria-selected',String(ativo));$(painel).hidden=!ativo;});}
+ abasFaturas.forEach(([botao])=>$(botao).addEventListener('click',()=>ativarAbaFaturas(botao)));
+ function fmtDashboard(v){return Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+ async function carregarDashboardFaturas(){
+  try{
+   const ano=Number($('proc-ano')?.value||{{ ano_atual|tojson }}),campusAtual=campus();
+   const r=await fetch(`/api/processos-pagamento?ano=${ano}&campus=${encodeURIComponent(campusAtual)}`);
+   const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao consultar indicadores');
+   const regs=d.processos||[],pendentes=regs.filter(x=>x.status==='PENDENTE'),aguardando=regs.filter(x=>x.status==='AUTORIZADO_SUAP'),pagos=regs.filter(x=>x.status==='PAGO_SIAFI');
+   $('kpi-total-processos').textContent=regs.length.toLocaleString('pt-BR');
+   $('kpi-pendentes-suap').textContent=pendentes.length.toLocaleString('pt-BR');
+   $('kpi-pendentes-siafi').textContent=aguardando.length.toLocaleString('pt-BR');
+   $('kpi-pagos-siafi').textContent=pagos.length.toLocaleString('pt-BR');
+   $('kpi-valor-total').textContent=`Valor cadastrado: ${fmtDashboard(regs.reduce((s,x)=>s+Number(x.valor||0),0))}`;
+  }catch(e){['kpi-total-processos','kpi-pendentes-suap','kpi-pendentes-siafi','kpi-pagos-siafi'].forEach(id=>$(id).textContent='—');$('kpi-valor-total').textContent='Indicadores indisponíveis';}
+ }
+ carregarDashboardFaturas();
+ $('proc-ano')?.addEventListener('change',carregarDashboardFaturas);
+ function ordenarLinhasMatriz(atualizarDirecao=true){
+  const tbody=$('linhas-faturas');
+  const linhas=[...tbody.querySelectorAll('tr')].filter(tr=>tr.dataset.sortContrato!==undefined);
+  const chave=ordenacaoMatriz.chave,dir=ordenacaoMatriz.direcao;
+  linhas.sort((a,b)=>{
+   let va,vb;
+   if(chave==='contrato'){va=a.dataset.sortContrato||'';vb=b.dataset.sortContrato||'';return va.localeCompare(vb,'pt-BR',{sensitivity:'base'})*dir;}
+   if(chave==='total'){va=Number(a.dataset.sortTotal||0);vb=Number(b.dataset.sortTotal||0);}
+   else if(chave.startsWith('mes:')){const m=Number(chave.split(':')[1]);va=Number(a.querySelector(`td[data-mes-col="${m}"]`)?.dataset.sortValor||0);vb=Number(b.querySelector(`td[data-mes-col="${m}"]`)?.dataset.sortValor||0);}
+   else return 0;
+   return (va-vb)*dir || (a.dataset.sortContrato||'').localeCompare(b.dataset.sortContrato||'','pt-BR');
+  });
+  linhas.forEach(tr=>tbody.appendChild(tr));
+  document.querySelectorAll('#tabela-matriz-faturas .faturas-sort').forEach(btn=>{const ativo=btn.dataset.sortKey===chave;btn.setAttribute('aria-pressed',String(ativo));const seta=btn.querySelector('span');if(seta)seta.textContent=ativo?(dir===1?'↑':'↓'):'↕';});
+ }
+ document.querySelector('#tabela-matriz-faturas thead').addEventListener('click',e=>{
+  const btn=e.target.closest('.faturas-sort');if(!btn)return;
+  const chave=btn.dataset.sortKey;
+  if(ordenacaoMatriz.chave===chave)ordenacaoMatriz.direcao*=-1;else{ordenacaoMatriz.chave=chave;ordenacaoMatriz.direcao=chave==='contrato'?1:-1;}
+  ordenarLinhasMatriz();
+ });
+ function aplicarFiltrosMatriz(){
+  const tipo=document.querySelector('.faturas-tipo-tab.active')?.dataset.tipo||'',situacao=$('filtro-situacao-faturas').value;
+  document.querySelectorAll('#linhas-faturas tr').forEach(tr=>{
+   const tipoLinha=tr.dataset.tipoContrato||'';let temCelula=false;
+   tr.querySelectorAll('td[data-contrato][data-mes]').forEach(td=>{
+    const codigo=td.dataset.contrato,m=Number(td.dataset.mes),arr=faturas.filter(f=>(f.contrato||'SEM CONTRATO')===codigo&&Number(String(f.competencia||'').slice(0,2)||f.mes)===m&&Number(String(f.competencia||'').slice(-4)||f.ano)===Number($('ano-faturas').value));
+    const total=arr.reduce((a,f)=>a+Number(f.valor_fatura||0),0),pago=arr.reduce((a,f)=>a+(f.pagamentos||[]).reduce((z,p)=>z+Number(p.total||0),0),0);let ok=true;
+    if(situacao==='sem')ok=!arr.length;else if(situacao==='pendente')ok=arr.length>0&&pago<=0;else if(situacao==='parcial')ok=pago>0&&pago<total-.009;else if(situacao==='completa')ok=total>0&&pago>=total-.009;
+    td.hidden=!ok;if(ok)temCelula=true;
+   });
+   const semTipo=tipo==='__sem_tipo__'&&!tipoLinha;
+   tr.hidden=(!!tipo&&tipo!=='__sem_tipo__'&&tipoLinha!==tipo)||(tipo==='__sem_tipo__'&&!semTipo)||!temCelula;
+  });
+ }
+
  async function carregar(){ $('resumo-faturas').textContent='Carregando processos e faturas...'; $('linhas-faturas').innerHTML='';
   const params=new URLSearchParams({ano:$('ano-faturas').value,campus:campus(),fornecedor:$('fornecedor-faturas').value.trim()});
   try{const [r,rc]=await Promise.all([fetch('/api/faturas?'+params),fetch('/api/configuracoes/contratos?campus='+campus())]);const d=await r.json();configContratos=rc.ok?await rc.json():{contratos:[],vinculos:[],fornecedores:[]};if(!r.ok)throw Error(d.erro||'Falha ao consultar');faturas=d.faturas||[];
-   const mapa=new Map(); for(const c of (configContratos.contratos||[])){mapa.set(c.codigo,{contrato:c.codigo,descricao:c.descricao||'',meses:Array.from({length:12},()=>[])});} for(const f of faturas){const contrato=(f.contrato||'').trim()||'SEM CONTRATO';if(!mapa.has(contrato))mapa.set(contrato,{contrato,descricao:'',meses:Array.from({length:12},()=>[])});let m=Number(String(f.competencia||'').slice(0,2));if(!m||m>12)m=Number(f.mes)||0;if(m>=1&&m<=12)mapa.get(contrato).meses[m-1].push(f);}
-   const rows=[...mapa.values()].sort((a,b)=>a.contrato.localeCompare(b.contrato,'pt-BR'));
-   $('linhas-faturas').innerHTML=rows.map((g,gi)=>{const total=g.meses.flat().reduce((s,f)=>s+Number(f.valor_fatura||0),0);return `<tr><th><button type="button" class="link-contrato-faturas" data-contrato="${esc(g.contrato)}" title="Ver/associar fornecedores">${esc(g.contrato)}</button><small style="display:block;font-weight:normal">${esc(g.descricao||'Clique para ver fornecedores')}</small></th>${g.meses.map((arr,mi)=>{const v=arr.reduce((s,f)=>s+Number(f.valor_fatura||0),0);const pago=arr.reduce((s,f)=>s+(f.pagamentos||[]).reduce((z,p)=>z+Number(p.total||0),0),0);const pct=v>0?Math.min(100,pago/v*100):0;const falta=Math.max(0,v-pago);const completo=v>0&&pago>=v-0.009;const dica=completo?`Fatura(s) completa(s): ${fmt(pago)} de ${fmt(v)}.`:`Pago/alocado: ${fmt(pago)} de ${fmt(v)}. Falta pagar: ${fmt(falta)}.`;return `<td class="${arr.length?'fatura-cadastrada':''}" data-contrato="${esc(g.contrato)}" data-mes="${mi+1}" title="${esc(dica)} Duplo clique para cadastrar; clique para ver processos">${arr.length?`${fmt(v)}<small style="display:block">${arr.length} processo(s)</small><div class="progresso-fatura" title="${esc(dica)}"><div style="width:${pct}%;background:${completo?'#16803c':'#2f75c9'}"></div></div><small style="display:block;color:${completo?'#18723b':'#9a6700'}">${completo?'✓ Completa':pago>0?'Parcial':'Sem pagamento'} · ${Math.round(pct)}%</small>`:'<span style="color:#888">＋ Cadastrar</span>'}</td>`}).join('')}<td><strong>${fmt(total)}</strong></td></tr>`}).join('')||'<tr><td colspan="14">Nenhum processo/fatura encontrado. Importe a aba PAGAMENTOS na página Processos.</td></tr>';
-   $('resumo-faturas').textContent=`${faturas.length} processo(s)/fatura(s) carregado(s) · ${rows.length} contrato(s).`; $('obs-faturas').textContent=d.observacao||'';
+   const mapa=new Map(); for(const c of (configContratos.contratos||[])){mapa.set(c.codigo,{contrato:c.codigo,descricao:c.descricao||'',tipo_contrato:c.tipo_contrato||'',meses:Array.from({length:12},()=>[])});} for(const f of faturas){const contrato=(f.contrato||'').trim()||'SEM CONTRATO';if(!mapa.has(contrato))mapa.set(contrato,{contrato,descricao:'',tipo_contrato:'',meses:Array.from({length:12},()=>[])});let m=Number(String(f.competencia||'').slice(0,2));if(!m||m>12)m=Number(f.mes)||0;if(m>=1&&m<=12)mapa.get(contrato).meses[m-1].push(f);}
+   const rows=[...mapa.values()];
+   $('linhas-faturas').innerHTML=rows.map((g,gi)=>{const total=g.meses.flat().reduce((s,f)=>s+Number(f.valor_fatura||0),0);const fornecedores=(configContratos.vinculos||[]).filter(v=>v.contrato_codigo===g.contrato).map(v=>v.fornecedor_nome||v.fornecedor_codigo).filter(Boolean);const nomes=[...new Set(fornecedores)];return `<tr data-tipo-contrato="${esc(g.tipo_contrato||'')}" data-sort-contrato="${esc(g.contrato)}" data-sort-total="${total}"><th><button type="button" class="link-contrato-faturas" data-contrato="${esc(g.contrato)}" title="Ver/gerenciar fornecedores">${esc(g.contrato)}</button><small class="fornecedores-contrato-matriz">${nomes.length?esc(nomes.join(' · ')):'Nenhum fornecedor vinculado'}</small></th>${g.meses.map((arr,mi)=>{const v=arr.reduce((s,f)=>s+Number(f.valor_fatura||0),0);const pago=arr.reduce((s,f)=>s+(f.pagamentos||[]).reduce((z,p)=>z+Number(p.total||0),0),0);const pct=v>0?Math.min(100,pago/v*100):0;const falta=Math.max(0,v-pago);const completo=v>0&&pago>=v-0.009;const dica=completo?`Fatura(s) completa(s): ${fmt(pago)} de ${fmt(v)}.`:`Pago/alocado: ${fmt(pago)} de ${fmt(v)}. Falta pagar: ${fmt(falta)}.`;return `<td class="${arr.length?'fatura-cadastrada':''}" data-sort-valor="${v}" data-mes-col="${mi+1}" data-contrato="${esc(g.contrato)}" data-mes="${mi+1}" title="${esc(dica)} Duplo clique para cadastrar; clique para ver processos">${arr.length?`${fmt(v)}<small style="display:block">${arr.length} processo(s)</small><div class="progresso-fatura" title="${esc(dica)}"><div style="width:${pct}%;background:${completo?'#16803c':'#2f75c9'}"></div></div><small style="display:block;color:${completo?'#18723b':'#9a6700'}">${completo?'✓ Completa':pago>0?'Parcial':'Sem pagamento'} · ${Math.round(pct)}%</small>`:'<span style="color:#888">＋ Cadastrar</span>'}</td>`}).join('')}<td><strong>${fmt(total)}</strong></td></tr>`}).join('')||'<tr><td colspan="14">Nenhum processo/fatura encontrado. Importe a aba PAGAMENTOS na página Processos.</td></tr>';
+   $('resumo-faturas').textContent=`${faturas.length} processo(s)/fatura(s) carregado(s) · ${rows.length} contrato(s).`; $('obs-faturas').textContent=d.observacao||'';ordenarLinhasMatriz(false);aplicarFiltrosMatriz();
   }catch(e){$('resumo-faturas').textContent='Erro ao carregar: '+e.message;}
  }
  $('filtro-faturas').addEventListener('submit',e=>{e.preventDefault();carregar()});
- async function abrirVinculosContrato(codigo){contratoModalAtual=codigo;const c=(configContratos.contratos||[]).find(x=>x.codigo===codigo);$('titulo-vinculos-contrato').textContent='Fornecedores — contrato '+codigo;$('descricao-vinculos-contrato').textContent=c?.descricao||'Código cadastrado na configuração de contratos.';const vinc=(configContratos.vinculos||[]).filter(v=>v.contrato_codigo===codigo);$('lista-vinculos-contrato').innerHTML=vinc.length?'<ul>'+vinc.map(v=>`<li>${esc(v.fornecedor_nome)} <small>(${esc(v.fornecedor_codigo)})</small></li>`).join('')+'</ul>':'<p><strong>Nenhum fornecedor associado.</strong> Selecione um fornecedor abaixo para vinculá-lo.</p>';const opts=(configContratos.fornecedores||[]).filter(f=>!vinc.some(v=>String(v.fornecedor_codigo)===String(f.codigo)));$('selecionar-fornecedor-contrato').innerHTML=opts.map(f=>`<option value="${esc(f.codigo)}">${esc(f.nome)} — ${esc(f.codigo)}</option>`).join('');$('salvar-vinculo-contrato').disabled=!opts.length;$('msg-vinculos-contrato').textContent=opts.length?'':'Todos os fornecedores disponíveis já estão vinculados.';$('modal-vinculos-contrato').hidden=false;}
- $('linhas-faturas').addEventListener('click',e=>{const b=e.target.closest('.link-contrato-faturas');if(b){e.stopPropagation();abrirVinculosContrato(b.dataset.contrato);}});
+ $('filtro-situacao-faturas').addEventListener('change',aplicarFiltrosMatriz);document.querySelectorAll('.faturas-tipo-tab').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.faturas-tipo-tab').forEach(x=>{x.classList.toggle('active',x===btn);x.setAttribute('aria-selected',String(x===btn));});aplicarFiltrosMatriz();}));
+ $('limpar-filtros-faturas').addEventListener('click',()=>{$('fornecedor-faturas').value='';document.querySelectorAll('.faturas-tipo-tab').forEach((x,i)=>{x.classList.toggle('active',i===0);x.setAttribute('aria-selected',String(i===0));});$('filtro-situacao-faturas').value='';carregar();});
+
+ function fornecedoresDoContrato(codigo){
+  return [...new Map((configContratos.vinculos||[]).filter(v=>String(v.contrato_codigo||'').trim()===String(codigo||'').trim()).map(v=>[String(v.fornecedor_codigo||v.fornecedor_nome),{codigo:String(v.fornecedor_codigo||''),nome:String(v.fornecedor_nome||v.fornecedor_codigo||'').trim()}])).values()];
+ }
+ function fornecedorAutomatico(codigo){const xs=fornecedoresDoContrato(codigo);return xs.length===1?xs[0].nome:'';}
+ function renderFornecedorCadastro(codigo,selecionado=''){
+  const xs=fornecedoresDoContrato(codigo),box=$('cad-context-fornecedor');
+  if(xs.length===1){$('cad-fornecedor').value=xs[0].nome;box.innerHTML=`<strong>${esc(xs[0].nome)}</strong><small style="display:block;color:var(--muted,#667)">Selecionado automaticamente</small>`;return;}
+  if(xs.length>1){const atual=xs.find(x=>x.nome===selecionado||x.codigo===selecionado)||null;$('cad-fornecedor').value=atual?.nome||'';box.innerHTML=`<select id="cad-fornecedor-select" aria-label="Fornecedor vinculado ao contrato" required style="width:100%"><option value="">Selecione o fornecedor...</option>${xs.map(x=>`<option value="${esc(x.nome)}" ${x.nome===atual?.nome?'selected':''}>${esc(x.nome)}</option>`).join('')}</select>`;box.querySelector('select').addEventListener('change',e=>{$('cad-fornecedor').value=e.target.value;});return;}
+  $('cad-fornecedor').value='';box.innerHTML='<span style="color:#9a6700">Nenhum fornecedor vinculado a este contrato</span>';
+ }
+ function contextoCompetencia(codigo,mes,ano){return {codigo:codigo||'SEM CONTRATO',mes:Number(mes),ano:Number(ano)};}
+ function abrirCadastroCelula(td,forcarNovo=false){
+  const codigo=td.dataset.contrato==='SEM CONTRATO'?'':td.dataset.contrato;
+  const mes=Number(td.dataset.mes),ano=Number($('ano-faturas').value);
+  const fornecedor=fornecedorAutomatico(codigo);
+  const cfg=(configContratos.contratos||[]).find(x=>x.codigo===codigo);
+  const ctx=contextoCompetencia(codigo||'SEM CONTRATO',mes,ano);
+  if(!forcarNovo){
+   const arrExistentes=faturas.filter(f=>(f.contrato||'SEM CONTRATO').trim()===(codigo||'SEM CONTRATO')&&Number(String(f.competencia||'').slice(0,2)||f.mes)===mes&&Number(String(f.competencia||'').slice(-4)||f.ano)===ano);
+   if(arrExistentes.length){abrirEscolhaFatura(arrExistentes,td);return;}
+   retornoEscolha=null;
+  }else{retornoEscolha=ctx;}
+  $('cadastro-fatura-id').value='';$('cad-mes').value=mes;$('cad-ano').value=ano;$('cad-contrato').value=codigo;$('cad-context-contrato').hidden=false;$('cad-contrato-select').hidden=true;$('cad-context-competencia').hidden=false;$('cad-competencia-selects').hidden=true;
+  $('cad-fornecedor').value=fornecedor;
+  $('cad-context-contrato').textContent=[codigo||'Sem categoria/contrato',cfg?.descricao].filter(Boolean).join(' · ');
+  renderFornecedorCadastro(codigo);
+  $('cad-context-competencia').textContent=`${meses[mes-1]}/${ano}`;
+  $('titulo-cadastro-fatura').textContent=`Cadastrar lançamento — ${meses[mes-1]}/${ano}`;
+  $('cad-valor').value='';$('cad-processo').value='';$('cad-descricao').value='';
+  $('msg-cadastro-fatura').textContent='';$('form-cadastro-fatura').dataset.cell='1';
+  $('modal-cadastro-fatura').hidden=false;
+  setTimeout(()=>$('cad-valor').focus(),30);
+ }
  $('fechar-vinculos-contrato').addEventListener('click',()=>$('modal-vinculos-contrato').hidden=true);
- $('salvar-vinculo-contrato').addEventListener('click',async()=>{const c=(configContratos.contratos||[]).find(x=>x.codigo===contratoModalAtual), fornecedor=$('selecionar-fornecedor-contrato').value;if(!c||!fornecedor)return;try{const r=await fetch('/api/configuracoes/contratos/vinculos?campus='+campus(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contrato_id:c.id,fornecedor_codigo:fornecedor})});const d=await r.json();if(!r.ok)throw Error(d.erro||'Não foi possível associar');await carregar();await abrirVinculosContrato(contratoModalAtual);$('msg-vinculos-contrato').textContent='Fornecedor associado ao contrato.';}catch(err){$('msg-vinculos-contrato').textContent=err.message;}});
- $('linhas-faturas').addEventListener('dblclick',e=>{const td=e.target.closest('td[data-contrato]');if(!td)return;$('cad-contrato').value=td.dataset.contrato==='SEM CONTRATO'?'':td.dataset.contrato;$('cad-mes').value=td.dataset.mes;$('cad-ano').value=$('ano-faturas').value;$('titulo-cadastro-fatura').textContent=`Cadastrar processo/fatura — ${meses[Number(td.dataset.mes)-1]}/${$('cad-ano').value}`;$('form-cadastro-fatura').dataset.cell='1';$('modal-cadastro-fatura').hidden=false;});
- $('linhas-faturas').addEventListener('click',e=>{const td=e.target.closest('td[data-contrato]');if(!td)return;const anoSelecionado=Number($('ano-faturas').value);const arr=faturas.filter(f=>(f.contrato||'').trim()===(td.dataset.contrato==='SEM CONTRATO'?'':td.dataset.contrato)&&Number(String(f.competencia||'').slice(0,2))===Number(td.dataset.mes)&&(!f.ano||Number(f.ano)===anoSelecionado||String(f.competencia||'').slice(-4)===String(anoSelecionado)));if(arr.length===1)abrirDetalheFatura(arr[0]);else if(arr.length>1)abrirEscolhaFatura(arr);});
- function abrirEscolhaFatura(arr){$('opcoes-escolher-fatura').innerHTML=arr.map((f,i)=>`<button type=\"button\" class=\"opcao-fatura\" data-indice=\"${i}\" style=\"display:block;width:100%;text-align:left;padding:.8rem;margin:.4rem 0;border:1px solid var(--border,#ddd);border-radius:.5rem;background:var(--surface,#fff);cursor:pointer\"><strong>${esc(f.processo||'Sem número de processo')}</strong> — ${esc(f.fornecedor||'Fornecedor não informado')}<br><small>${esc(f.descricao||'')} · ${fmt(f.valor_fatura)} · ${esc(f.competencia||'')}</small></button>`).join('');$('opcoes-escolher-fatura')._faturas=arr;$('modal-escolher-fatura').hidden=false;}
- $('opcoes-escolher-fatura').addEventListener('click',e=>{const b=e.target.closest('button[data-indice]');if(!b)return;const arr=e.currentTarget._faturas||[];const f=arr[Number(b.dataset.indice)];if(f){$('modal-escolher-fatura').hidden=true;abrirDetalheFatura(f);}});$('fechar-escolher-fatura').addEventListener('click',()=>$('modal-escolher-fatura').hidden=true);
+ $('modal-vinculos-contrato').addEventListener('click',e=>{if(e.target.id==='modal-vinculos-contrato')e.currentTarget.hidden=true;});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal-vinculos-contrato').hidden)$('modal-vinculos-contrato').hidden=true;});
+ async function abrirVinculosContrato(codigo){contratoModalAtual=codigo;const c=(configContratos.contratos||[]).find(x=>x.codigo===codigo);$('titulo-vinculos-contrato').textContent='Fornecedores — contrato '+codigo;$('descricao-vinculos-contrato').textContent=c?.descricao||'Código cadastrado na configuração de contratos.';const vinc=(configContratos.vinculos||[]).filter(v=>v.contrato_codigo===codigo);$('lista-vinculos-contrato').innerHTML=vinc.length?'<ul>'+vinc.map(v=>`<li>${esc(v.fornecedor_nome)} <small>(${esc(v.fornecedor_codigo)})</small></li>`).join('')+'</ul>':'<p><strong>Nenhum fornecedor associado.</strong> Selecione um fornecedor abaixo para vinculá-lo.</p>';const opts=(configContratos.fornecedores||[]).filter(f=>!vinc.some(v=>String(v.fornecedor_codigo)===String(f.codigo)));$('selecionar-fornecedor-contrato').innerHTML=opts.map(f=>`<option value="${esc(f.codigo)}">${esc(f.nome)} — ${esc(f.codigo)}</option>`).join('');$('salvar-vinculo-contrato').disabled=!opts.length;$('msg-vinculos-contrato').textContent=opts.length?'':'Todos os fornecedores disponíveis já estão vinculados.';$('modal-vinculos-contrato').hidden=false;}
+ $('linhas-faturas').addEventListener('click',e=>{
+  const link=e.target.closest('.link-contrato-faturas');
+  if(link){abrirVinculosContrato(link.dataset.contrato);return;}
+  const td=e.target.closest('td[data-contrato]');if(td)abrirCadastroCelula(td);
+ });
+ function abrirEscolhaFatura(arr,td){
+  const codigo=td?.dataset?.contrato||arr[0]?.contrato||'SEM CONTRATO';
+  const mes=Number(td?.dataset?.mes)||Number(String(arr[0]?.competencia||'').slice(0,2))||1;
+  const ano=Number(String(arr[0]?.competencia||'').slice(-4))||Number($('ano-faturas').value);
+  retornoEscolha=contextoCompetencia(codigo,mes,ano);
+  $('meta-escolher-fatura').textContent=`Contrato: ${codigo} · Competência: ${String(mes).padStart(2,'0')}/${ano}`;
+  $('opcoes-escolher-fatura').innerHTML=`<button type="button" id="adicionar-outra-fatura" class="fatura-btn-primary" style="width:100%;margin-bottom:12px">＋ Adicionar lançamento nesta competência</button>`+
+   arr.map((f,i)=>{const alocado=(f.pagamentos||[]).reduce((sum,p)=>sum+Number(p.total||0),0),valor=Number(f.valor_fatura||0),pct=valor>0?Math.min(100,alocado/valor*100):0,saldo=Math.max(0,valor-alocado);return `<article class="fatura-entry-card"><div class="fatura-entry-main"><strong>${esc(f.processo||'Sem número de processo')}</strong><span>${esc(f.fornecedor||'Fornecedor não informado')} · ${fmt(valor)}</span><div class="fatura-entry-progress" title="Vinculado: ${fmt(alocado)} · Saldo: ${fmt(saldo)}"><div><span style="width:${pct}%"></span></div><small>${Math.round(pct)}% vinculado · ${fmt(alocado)} de ${fmt(valor)} · Saldo ${fmt(saldo)}</small></div><small>${esc(f.descricao||'')} · ${esc(f.competencia||'')}</small></div><div class="fatura-entry-actions">${f.cadastro_id?`<button type="button" class="fatura-btn-secondary" data-editar-indice="${i}">Editar</button>`:''}<button type="button" class="fatura-btn-secondary" data-indice="${i}">${f.cadastro_id?'Consultar':'Ver detalhes'}</button></div></article>`}).join('');
+  $('opcoes-escolher-fatura')._faturas=arr;$('opcoes-escolher-fatura')._cell=td;$('modal-escolher-fatura').hidden=false;
+ }
+ function abrirEscolhaAtualizada(ctx){
+  if(!ctx)return;
+  const codigo=ctx.codigo||'SEM CONTRATO';
+  const arr=faturas.filter(f=>(f.contrato||'SEM CONTRATO').trim()===codigo&&Number(String(f.competencia||'').slice(0,2)||f.mes)===ctx.mes&&Number(String(f.competencia||'').slice(-4)||f.ano)===ctx.ano);
+  const td={dataset:{contrato:codigo,mes:String(ctx.mes)}};
+  if(arr.length)abrirEscolhaFatura(arr,td);
+  else{$('modal-escolher-fatura').hidden=true;retornoEscolha=null;}
+ }
+ function editarCadastroFatura(f,td){
+  if(!f?.cadastro_id)return;
+  const codigo=td?.dataset.contrato||f.contrato||'',mes=Number(String(f.competencia||'').slice(0,2))||Number(td?.dataset.mes)||1,ano=Number(String(f.competencia||'').slice(-4))||Number($('ano-faturas').value);
+  retornoEscolha=contextoCompetencia(codigo||'SEM CONTRATO',mes,ano);
+  const cfg=(configContratos.contratos||[]).find(x=>x.codigo===codigo);
+  $('form-cadastro-fatura').reset();$('cad-context-contrato').hidden=false;$('cad-contrato-select').hidden=true;$('cad-context-competencia').hidden=false;$('cad-competencia-selects').hidden=true;$('cadastro-fatura-id').value=f.cadastro_id;
+  $('cad-mes').value=mes;$('cad-ano').value=ano;$('cad-contrato').value=codigo;$('cad-fornecedor').value=f.fornecedor||fornecedorAutomatico(codigo);
+  $('cad-context-contrato').textContent=[codigo||'Sem categoria/contrato',cfg?.descricao].filter(Boolean).join(' · ');
+  renderFornecedorCadastro(codigo,f.fornecedor||'');
+  $('cad-context-competencia').textContent=`${meses[mes-1]}/${ano}`;
+  $('titulo-cadastro-fatura').textContent=`Editar lançamento — ${meses[mes-1]}/${ano}`;
+  $('cad-valor').value=Number(f.valor_fatura||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  $('cad-processo').value=f.processo==='Não informado'?'':(f.processo||'');$('cad-descricao').value=f.descricao||'';
+  $('msg-cadastro-fatura').textContent='';$('form-cadastro-fatura').dataset.cell='1';
+  $('modal-cadastro-fatura').hidden=false;
+  setTimeout(()=>$('cad-valor').focus(),30);
+ }
+ $('opcoes-escolher-fatura').addEventListener('click',e=>{
+  if(e.target.closest('#adicionar-outra-fatura')){const td=e.currentTarget._cell;if(td)abrirCadastroCelula(td,true);return;}
+  const edit=e.target.closest('button[data-editar-indice]');
+  if(edit){const f=(e.currentTarget._faturas||[])[Number(edit.dataset.editarIndice)];editarCadastroFatura(f,e.currentTarget._cell);return;}
+  const b=e.target.closest('button[data-indice]');if(!b)return;const f=(e.currentTarget._faturas||[])[Number(b.dataset.indice)];if(f){$('modal-escolher-fatura').hidden=true;retornoEscolha=null;abrirDetalheFatura(f);}
+ });
+ $('fechar-escolher-fatura').addEventListener('click',()=>{$('modal-escolher-fatura').hidden=true;retornoEscolha=null;});
+ function fecharCadastroFatura(){ $('modal-cadastro-fatura').hidden=true;if(retornoEscolha)$('modal-escolher-fatura').hidden=false; }
  function abrirDetalheFatura(f){faturaAtual=f;const pago=(f.pagamentos||[]).reduce((s,p)=>s+Number(p.total||0),0),valor=Number(f.valor_fatura||0),falta=Math.max(0,valor-pago),pct=valor>0?Math.min(100,pago/valor*100):0,completa=valor>0&&pago>=valor-0.009;$('titulo-modal-fatura').textContent=`Fatura ${f.processo||'sem processo'} — ${f.competencia||''}`;$('meta-modal-fatura').textContent=`${f.fornecedor||'Fornecedor não informado'} · Contrato ${f.contrato||'não informado'} · Valor ${fmt(f.valor_fatura)}`;$('descricao-modal-fatura').textContent=f.descricao||'';$('data-pagamento-siafi-fatura').value=f.data_pagamento_siafi||'';$('saldo-modal-fatura').textContent=completa?`Fatura completa · ${fmt(pago)} de ${fmt(valor)}.`:`Pago/alocado: ${fmt(pago)} de ${fmt(valor)} · Falta pagar: ${fmt(falta)}.`;$('progresso-modal-fatura').title=$('saldo-modal-fatura').textContent;$('progresso-modal-fatura').innerHTML=`<div style="width:${pct}%;background:${completa?'#16803c':'#2f75c9'}"></div>`;$('pagamentos-modal-fatura').innerHTML=(f.pagamentos||[]).map(p=>`<tr><td>${esc(p.data)}</td><td>${esc(p.documento)}</td><td>${esc(p.empenho||'')}</td><td>${esc(p.tipo)}</td><td>${fmt(p.valor_exercicio)}</td><td>${fmt(p.valor_rp)}</td><td>${fmt(p.total)}</td><td>${esc(p.descricao)}</td><td><button type="button" class="btn-desvincular-pagamento" data-codigo="${esc(p.codigo)}">Desvincular</button></td></tr>`).join('')||'<tr><td colspan="9">Nenhum pagamento vinculado.</td></tr>';$('alocar-pagamento-fatura').hidden=!f.cadastro_id;$('modal-fatura').hidden=false;}
  function atualizarTotalSelecionado(){const checks=[...document.querySelectorAll('#lista-pagamentos-disponiveis input[type=checkbox]:checked')];const total=checks.reduce((s,c)=>s+Number(c.dataset.total||0),0);const limite=saldoDisponivelAlocacao;$('total-selecionado-pagamentos').textContent=`Selecionado: ${fmt(total)} de saldo restante ${fmt(limite)}`;$('confirmar-selecao-pagamentos').disabled=!checks.length||total>limite+0.02;$('msg-selecao-pagamentos').textContent=total>limite+0.02?'A seleção ultrapassa a tolerância de arredondamento de R$ 0,02.':(total>limite?'Diferença de arredondamento: '+fmt(total-limite)+'. A vinculação será permitida.':'');}
  function selecionarCombinacaoDataSiafi(){
@@ -116,25 +370,36 @@
  $('buscar-combinacao-data-siafi').addEventListener('click',selecionarCombinacaoDataSiafi);
  $('alocar-pagamento-fatura').addEventListener('click',abrirSeletorPagamentos);$('fechar-selecao-pagamentos').addEventListener('click',()=>$('modal-selecionar-pagamentos').hidden=true);$('lista-pagamentos-disponiveis').addEventListener('change',atualizarTotalSelecionado);
  $('confirmar-selecao-pagamentos').addEventListener('click',async()=>{if(!faturaAtual?.cadastro_id)return;const codigos=[...document.querySelectorAll('#lista-pagamentos-disponiveis input[type=checkbox]:checked')].map(x=>x.value);try{const r=await fetch(`/api/faturas/${faturaAtual.cadastro_id}/alocar-pagamento?campus=${campus()}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigos_pagamento:codigos})});const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao vincular pagamentos');$('msg-selecao-pagamentos').textContent=`Vinculados. Saldo da fatura: ${fmt(d.saldo_fatura)}.`;$('modal-selecionar-pagamentos').hidden=true;await carregar();const atual=faturas.find(x=>x.cadastro_id===faturaAtual.cadastro_id);if(atual)abrirDetalheFatura(atual);}catch(err){$('msg-selecao-pagamentos').textContent=err.message;}});
- $('abrir-cadastro-fatura').addEventListener('click',()=>{ $('cad-mes').value=new Date().getMonth()+1;$('cad-ano').value=$('ano-faturas').value;$('cad-contrato').value='';$('modal-cadastro-fatura').hidden=false;});
- $('cancelar-cadastro-fatura').addEventListener('click',()=>$('modal-cadastro-fatura').hidden=true);
- $('form-cadastro-fatura').addEventListener('submit',async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget).entries());try{const r=await fetch('/api/faturas/cadastrar?campus='+campus(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao salvar');$('msg-cadastro-fatura').textContent='Processo/fatura salvo.';$('modal-cadastro-fatura').hidden=true;carregar();}catch(err){$('msg-cadastro-fatura').textContent=err.message;}});
- $('importar-faturas').addEventListener('click',async()=>{const file=$('planilha-faturas').files[0];if(!file){alert('Selecione a planilha XLSX.');return;}const fd=new FormData();fd.append('arquivo',file);try{const r=await fetch('/api/faturas/importar-planilha?campus='+campus(),{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha na importação');alert(`Importação concluída. Novos: ${d.inseridas}; já existentes: ${d.já_existentes}; ignorados: ${d.ignoradas}.`);carregar();}catch(err){alert(err.message);}});
+ $('abrir-cadastro-fatura').addEventListener('click',()=>{
+  const sel=$('cad-contrato-select');sel.innerHTML='<option value="">Selecione o contrato/categoria...</option>'+(configContratos.contratos||[]).map(c=>`<option value="${esc(c.codigo)}">${esc(c.codigo)}</option>`).join('');
+  $('cadastro-fatura-id').value='';$('cad-mes').value=String(new Date().getMonth()+1);$('cad-ano').value=$('ano-faturas').value;$('cad-contrato').value='';$('cad-fornecedor').value='';$('cad-context-contrato').hidden=true;sel.hidden=false;$('cad-context-competencia').hidden=true;$('cad-competencia-selects').hidden=false;$('cad-mes-select').value=String(new Date().getMonth()+1);
+  $('cad-context-fornecedor').innerHTML='<span>Selecione o contrato para carregar os fornecedores.</span>';sel.onchange=()=>{$('cad-contrato').value=sel.value;renderFornecedorCadastro(sel.value);};$('cad-mes-select').onchange=()=>{$('cad-mes').value=$('cad-mes-select').value;$('titulo-cadastro-fatura').textContent=`Cadastrar lançamento — ${meses[Number($('cad-mes-select').value)-1]}/${$('ano-faturas').value}`;};$('cad-mes').value=$('cad-mes-select').value;$('cad-context-competencia').textContent='';$('titulo-cadastro-fatura').textContent='Cadastrar lançamento';$('cad-valor').value='';$('cad-processo').value='';$('cad-descricao').value='';$('msg-cadastro-fatura').textContent='';$('form-cadastro-fatura').dataset.cell='0';retornoEscolha=null;$('modal-cadastro-fatura').hidden=false;setTimeout(()=>$('cad-valor').focus(),30);
+ });
+ $('ano-faturas').addEventListener('change',()=>{const procAno=$('proc-ano');if(procAno)procAno.value=$('ano-faturas').value;carregarDashboardFaturas();carregar();});
+ $('proc-ano')?.addEventListener('change',()=>{if($('proc-ano').value!==$('ano-faturas').value){$('ano-faturas').value=$('proc-ano').value;carregar();}});
+ $('cancelar-cadastro-fatura').addEventListener('click',fecharCadastroFatura);$('fechar-cadastro-fatura').addEventListener('click',fecharCadastroFatura);
+ $('form-cadastro-fatura').addEventListener('submit',async e=>{e.preventDefault();if(e.currentTarget.dataset.cell==='0'&&!$('cad-contrato').value){$('msg-cadastro-fatura').textContent='Selecione o contrato/categoria para cadastrar a fatura.';return;}const data=Object.fromEntries(new FormData(e.currentTarget).entries()),id=$('cadastro-fatura-id').value;data.mes=data.mes||String(retornoEscolha?.mes||$('cad-mes-select')?.value||'');data.ano=data.ano||String(retornoEscolha?.ano||$('ano-faturas').value);data.contrato=data.contrato||retornoEscolha?.codigo||'';data.fornecedor=$('cad-fornecedor').value||data.fornecedor||'';try{const r=await fetch(id?`/api/faturas/${id}?campus=${campus()}`:'/api/faturas/cadastrar?campus='+campus(),{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao salvar');$('msg-cadastro-fatura').textContent='Processo/fatura salvo.';const ctx=retornoEscolha||{codigo:data.contrato||'SEM CONTRATO',mes:Number(data.mes),ano:Number(data.ano)};const existente=id?faturas.find(x=>Number(x.cadastro_id)===Number(id)):null;const saved={cadastro_id:d.id||Number(id),contrato:data.contrato||existente?.contrato||'SEM CONTRATO',competencia:`${String(data.mes).padStart(2,'0')}/${data.ano}`,mes:Number(data.mes),ano:Number(data.ano),fornecedor:data.fornecedor||existente?.fornecedor||'Não informado',processo:data.processo,descricao:data.descricao,valor_fatura:Number(String(data.valor).replace(/\./g,'').replace(',','.')),pagamentos:existente?.pagamentos||[],origem:'manual'};if(id){const ix=faturas.findIndex(x=>Number(x.cadastro_id)===Number(id));if(ix>=0)faturas[ix]={...faturas[ix],...saved};}else faturas.push(saved);$('modal-cadastro-fatura').hidden=true;atualizarCelulaMatriz(ctx);carregarDashboardFaturas();if(retornoEscolha)abrirEscolhaAtualizada(ctx);else retornoEscolha=null;}catch(err){$('msg-cadastro-fatura').textContent=err.message;}});
+ function atualizarCelulaMatriz(ctx){
+  const codigo=ctx.codigo||'SEM CONTRATO',mes=Number(ctx.mes),ano=Number(ctx.ano);const tr=[...$('linhas-faturas').querySelectorAll('tr')].find(x=>x.dataset.sortContrato===codigo);
+  if(!tr){carregar();return;}
+  const td=tr.querySelector(`td[data-mes="${mes}"][data-contrato="${CSS.escape(codigo)}"]`);if(!td){carregar();return;}
+  const arr=faturas.filter(f=>(f.contrato||'SEM CONTRATO')===codigo&&Number(String(f.competencia||'').slice(0,2)||f.mes)===mes&&Number(String(f.competencia||'').slice(-4)||f.ano)===ano);
+  const valor=arr.reduce((a,f)=>a+Number(f.valor_fatura||0),0),pago=arr.reduce((a,f)=>a+(f.pagamentos||[]).reduce((z,p)=>z+Number(p.total||0),0),0),pct=valor>0?Math.min(100,pago/valor*100):0,completa=valor>0&&pago>=valor-.009;
+  td.dataset.sortValor=String(valor);td.classList.toggle('fatura-cadastrada',arr.length>0);td.innerHTML=arr.length?`${fmt(valor)}<small>${arr.length} processo(s)</small><div class="progresso-fatura"><div style="width:${pct}%;background:${completa?'#16803c':'#2f75c9'}"></div></div><small style="color:${completa?'#18723b':'#9a6700'}">${completa?'✓ Completa':pago>0?'Parcial':'Sem pagamento'} · ${Math.round(pct)}%</small>`:'<span style="color:#888">＋ Cadastrar</span>';
+  const total=faturas.filter(f=>(f.contrato||'SEM CONTRATO')===codigo).reduce((a,f)=>a+Number(f.valor_fatura||0),0);const totalCell=tr.querySelector('td:last-child');if(totalCell)totalCell.innerHTML=`<strong>${fmt(total)}</strong>`;tr.dataset.sortTotal=String(total);ordenarLinhasMatriz();$('resumo-faturas').textContent=`${faturas.length} processo(s)/fatura(s) carregado(s) · ${$('linhas-faturas').querySelectorAll('tr[data-sort-contrato]').length} contrato(s).`;aplicarFiltrosMatriz();
+ }
+
+ let previewImportacao=[];
+ $('abrir-modal-importacao').addEventListener('click',()=>{$('modal-importacao-faturas').hidden=false;$('resumo-preview-importacao').textContent='';$('tabela-preview-importacao').innerHTML='';$('confirmar-importacao-faturas').disabled=true;previewImportacao=[];});
+ $('fechar-importacao-faturas').addEventListener('click',fecharImportacao);$('cancelar-importacao-faturas').addEventListener('click',fecharImportacao);
+ function fecharImportacao(){$('modal-importacao-faturas').hidden=true;}
+ $('ler-planilha-faturas').addEventListener('click',async()=>{const file=$('planilha-faturas').files[0];if(!file){$('resumo-preview-importacao').textContent='Selecione uma planilha XLSX.';return;}const fd=new FormData();fd.append('arquivo',file);$('resumo-preview-importacao').textContent='Lendo planilha...';try{const r=await fetch('/api/faturas/preview-planilha?campus='+campus(),{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao ler planilha');previewImportacao=d.registros||[];previewImportacao.forEach(x=>{if(!x.fornecedor){const vinculados=fornecedoresDoContrato(x.contrato||'');if(vinculados.length===1)x.fornecedor=vinculados[0].nome;}});$('resumo-preview-importacao').textContent=`${previewImportacao.length} linha(s) válida(s) para conferência · ${d.ignoradas||0} linha(s) ignorada(s). Edite os campos diretamente na tabela antes de confirmar.`;$('tabela-preview-importacao').innerHTML=previewImportacao.length?`<table><thead><tr><th>Processo</th><th>Contrato</th><th>Fornecedor</th><th>Mês</th><th>Ano</th><th>Valor (R$)</th><th>Descrição</th></tr></thead><tbody>${previewImportacao.map((x,i)=>`<tr data-index="${i}">${['processo','contrato','fornecedor','mes','ano','valor','descricao'].map(k=>`<td><input data-field="${k}" value="${esc(x[k]??'')}"></td>`).join('')}</tr>`).join('')}</tbody></table>`:'<p>Nenhuma linha válida encontrada.</p>';$('confirmar-importacao-faturas').disabled=!previewImportacao.length;}catch(err){$('resumo-preview-importacao').textContent=err.message;}});
+ $('confirmar-importacao-faturas').addEventListener('click',async()=>{const registros=[...$('tabela-preview-importacao').querySelectorAll('tbody tr')].map(tr=>{const x={};tr.querySelectorAll('input').forEach(i=>x[i.dataset.field]=i.value);return x;});if(!registros.length)return;$('confirmar-importacao-faturas').disabled=true;$('resumo-preview-importacao').textContent='Gravando registros...';try{const r=await fetch('/api/faturas/importar-planilha?campus='+campus(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({registros})});const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha na importação');$('resumo-preview-importacao').textContent=`Importação concluída: ${d.inseridas} novo(s), ${d.já_existentes} já existente(s), ${d.ignoradas} ignorado(s).`;$('tabela-preview-importacao').innerHTML='';$('confirmar-importacao-faturas').disabled=true;await carregar();}catch(err){$('resumo-preview-importacao').textContent=err.message;$('confirmar-importacao-faturas').disabled=false;}});
+
  $('pagamentos-modal-fatura').addEventListener('click',async e=>{const b=e.target.closest('.btn-desvincular-pagamento');if(!b||!faturaAtual?.cadastro_id)return;const codigo=b.dataset.codigo;if(!confirm('Desvincular este pagamento da fatura? O documento continuará registrado no sistema e poderá ser vinculado a outra fatura.'))return;b.disabled=true;try{const r=await fetch(`/api/faturas/${faturaAtual.cadastro_id}/desalocar-pagamento?campus=${campus()}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo_pagamento:codigo})});const d=await r.json();if(!r.ok)throw Error(d.erro||'Não foi possível desvincular o pagamento');await carregar();const atual=faturas.find(x=>x.cadastro_id===faturaAtual.cadastro_id);if(atual)abrirDetalheFatura(atual);else $('modal-fatura').hidden=true;}catch(err){alert(err.message);b.disabled=false;}});
  $('fechar-modal-fatura').addEventListener('click',()=>$('modal-fatura').hidden=true);$('modal-fatura').addEventListener('click',e=>{if(e.target.id==='modal-fatura')e.currentTarget.hidden=true});carregar();
 })();
 </script>
 
-<script>
-(()=>{
- const $=id=>document.getElementById(id), campus=()=>new URLSearchParams(location.search).get('campus')||'natal-zona-norte';
- const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const fmt=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
- async function carregarProcessos(){ $('proc-status').textContent='Consultando processos...'; try { const p=new URLSearchParams({campus:campus(),ano:$('proc-ano').value,q:$('proc-q').value}); const r=await fetch('/api/processos-pagamento?'+p),d=await r.json(); if(!r.ok)throw Error(d.erro||'Falha ao consultar processos'); $('proc-status').textContent=`${d.total} processo(s) encontrado(s) em ${d.campus}.`; $('proc-linhas').innerHTML=(d.processos||[]).map(x=>`<tr><td>${esc(x.processo)}</td><td>${esc(x.descricao)}</td><td>${String(x.mes).padStart(2,'0')}/${x.ano}</td><td>${esc(x.contrato)}</td><td>${esc(x.fornecedor)}</td><td>${fmt(x.valor)}</td><td>${esc(x.origem)}</td><td>${x.pagamentos_alocados}</td><td><button type="button" class="editar-valor-processo" data-id="${x.id}" data-valor="${Number(x.valor)||0}" data-processo="${esc(x.processo)}">Editar valor</button></td></tr>`).join('')||'<tr><td colspan="9">Nenhum processo encontrado. Importe a planilha para carregar os registros.</td></tr>'; } catch(e){ $('proc-status').textContent='Erro: '+e.message; } }
- $('filtro-processos').addEventListener('submit',e=>{e.preventDefault();carregarProcessos()});
- $('proc-linhas').addEventListener('click',async e=>{const b=e.target.closest('.editar-valor-processo');if(!b)return;const atual=Number(b.dataset.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});const entrada=prompt(`Novo valor da fatura/processo ${b.dataset.processo}:`,atual);if(entrada===null)return;try{const r=await fetch(`/api/processos-pagamento/${b.dataset.id}/editar-valor?campus=${campus()}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({valor:entrada})});const d=await r.json();if(!r.ok)throw Error(d.erro||'Não foi possível atualizar');await carregarProcessos();}catch(err){alert(err.message)}});
- $('proc-importar').addEventListener('click',async()=>{const f=$('proc-arquivo').files[0];if(!f){alert('Selecione a planilha XLSX.');return;}const fd=new FormData();fd.append('arquivo',f);try{const r=await fetch('/api/faturas/importar-planilha?campus='+campus(),{method:'POST',body:fd}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha na importação');alert(`Importação concluída. Novos: ${d.inseridas}; já existentes: ${d.já_existentes}; ignorados: ${d.ignoradas}.`);await carregarProcessos();if(typeof carregar==='function')await carregar();}catch(e){alert(e.message)}});
- carregarProcessos();
-})();
-</script>
+
 {% endblock %}

@@ -1,1 +1,69 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{% block title %}ORÇA+{% endblock %}</title><link rel="stylesheet" href="{{ url_for('static',filename='css/app.css') }}"></head><body><header class="topbar"><div><strong>ORÇA+</strong><span>Sistema de Acompanhamento da Execução Orçamentária</span></div><nav><a href="/">Dashboard</a><a href="/orcamento">Orçamento</a><a href="/fornecedores">Fornecedores</a><a href="/pagamentos-documentos">Pagamentos</a><a href="/empenhos">Empenhos</a><a href="/faturas">Faturas e processos</a><a href="/configuracoes/contratos">Configurar contratos</a><a href="/rp">RP</a><a href="/execucao-orcamento">Execução</a><a href="/importacao">Importação</a></nav></header><main class="container">{% block content %}{% endblock %}</main><script src="{{ url_for('static',filename='js/dashboard.js') }}"></script>{% block scripts %}{% endblock %}</body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}ORÇA+{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static',filename='css/app.css') }}">
+<style>
+:root{--suap-sidebar:#ffffff;--suap-sidebar-active:#eaf5ee;--suap-teal:#087f70;--suap-green:#087443;--suap-border:#e2e9e5;--suap-gray:#f6f8f7}
+body{background:#f6f8f7;color:#1f2d26}
+.suap-shell{min-height:100vh;display:grid;grid-template-columns:245px minmax(0,1fr);transition:grid-template-columns .2s}.suap-shell.menu-collapsed{grid-template-columns:minmax(0,1fr);width:100%;min-width:0}.suap-shell.menu-collapsed .suap-sidebar{display:none}
+.suap-sidebar{background:var(--suap-sidebar);color:#24352c;min-height:100vh;padding:0 0 24px;position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid #e5ebe7;box-shadow:2px 0 12px rgba(25,50,36,.025)}
+.suap-brand{font-size:30px;font-weight:650;letter-spacing:-1.4px;padding:17px 18px 18px;border-bottom:1px solid #edf1ee;color:#087443}
+.suap-user{display:flex;align-items:center;gap:10px;padding:14px 12px;color:#26372e;font-size:13px}
+.suap-avatar{width:36px;height:36px;border-radius:50%;background:#e5f2e9;color:#087443;display:grid;place-items:center;font-weight:750}
+.suap-user small{display:block;color:#7b8981;font-size:10px}
+.suap-nav{display:flex;flex-direction:column;gap:2px;padding:8px}
+.suap-nav a{display:block;color:#43544a;text-decoration:none;padding:10px 12px;border-radius:8px;font-size:13px;transition:background .15s,color .15s}
+.suap-nav a:hover{background:#f2f7f4;color:#087443}
+.suap-nav a.active{background:#eaf5ee;color:#087443;font-weight:700;border-left:3px solid #087443}
+.suap-nav .nav-group{color:#87948c;text-transform:uppercase;font-size:10px;font-weight:750;padding:17px 12px 6px;letter-spacing:.075em}
+.suap-main{min-width:0;width:100%;max-width:100%}
+.suap-topline{height:5px;background:linear-gradient(90deg,#087443,#18a477)}
+.suap-content{box-sizing:border-box;width:100%;min-width:0;padding:24px clamp(16px,2.2vw,36px) 42px;max-width:1980px;margin:0 auto}
+.suap-page-user{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;min-width:0;font-size:12px;color:#475467;margin-bottom:8px}.suap-menu-toggle{display:inline-flex;align-items:center;gap:7px;border:1px solid #dce6df;background:#fff;color:#315341;border-radius:8px;padding:7px 10px;font-size:12px;font-weight:650;cursor:pointer;box-shadow:0 1px 3px #183b2510}.suap-menu-toggle:hover{background:#f0f7f2;border-color:#b8d3c1}.suap-menu-toggle svg{width:15px;height:15px}
+.suap-page-user a{color:#087443}
+.suap-content .card{border-radius:12px;box-shadow:0 3px 14px rgba(27,51,37,.045);border:1px solid #e4ebe6}
+.suap-content th{background:#f5f8f6;color:#52685d}
+.suap-content input,.suap-content select,.suap-content textarea{border-radius:7px}
+@media(max-width:850px){.suap-shell{grid-template-columns:1fr}.suap-sidebar{position:relative;height:auto;min-height:0}.suap-brand{padding:10px 15px}.suap-user{padding:8px 12px}.suap-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.suap-nav .nav-group{grid-column:1/-1}.suap-content{padding:14px}}
+\n
+.suap-content .page-header{margin-bottom:18px}
+.suap-content .page-header h1{font-size:clamp(23px,2vw,29px);font-weight:720;letter-spacing:-.55px;color:#1e3027}
+.suap-content .page-header p{color:#738178}
+.suap-content .toolbar,.suap-content .card{border-radius:12px}
+.suap-content button{transition:background .15s,border-color .15s,box-shadow .15s,transform .15s}
+.suap-content button:focus-visible,.suap-content a:focus-visible{outline:3px solid #08744335;outline-offset:2px}
+.suap-content input:focus,.suap-content select:focus,.suap-content textarea:focus{outline:3px solid #08744320;border-color:#087443}
+.suap-page-user{padding:0 2px 10px;border-bottom:1px solid #e8eeea;margin-bottom:18px}
+@media(max-width:850px){.suap-sidebar{border-right:0;border-bottom:1px solid #e5ebe7;box-shadow:none}.suap-nav a{background:#f7faf8}}
+\n.suap-shell.menu-collapsed>.suap-main{grid-column:1;min-width:0;width:100%}.suap-shell.menu-collapsed .suap-content{width:100%;max-width:none;margin:0;min-width:0}\n</style>
+</head>
+<body>
+{% if usuario_logado %}
+<div class="suap-shell">
+<aside class="suap-sidebar" id="suap-sidebar">
+ <div class="suap-brand">suap <span style="font-size:12px;color:#aaa;letter-spacing:0">ORÇA+</span></div>
+ <div class="suap-user"><div class="suap-avatar">{{ (usuario_logado.nome or 'U')[:1]|upper }}</div><div>{{ usuario_logado.nome }}<small>{{ usuario_logado.matricula or usuario_logado.username }}</small></div></div>
+ <nav class="suap-nav">
+  <div class="nav-group">Orçamento e execução</div>
+  <a href="/">Dashboard</a><a href="/orcamento">Orçamento</a><a href="/execucao-orcamento">Execução</a><a href="/empenhos">Empenhos</a><a href="/rp">Restos a pagar</a>
+  <div class="nav-group">Gestão de pagamentos</div>
+  <a href="/faturas" class="{% if request.path in ['/faturas','/processos'] %}active{% endif %}">Faturas e processos</a><a href="/pagamentos-documentos">Pagamentos SIAFI</a><a href="/fornecedores">Fornecedores</a><a href="/configuracoes/contratos">Configurar contratos</a>
+  <div class="nav-group">Sistema</div>
+  <a href="/importacao">Importação</a><a href="/logout">Sair</a>
+ </nav>
+</aside>
+<div class="suap-main"><div class="suap-topline"></div><main class="suap-content">
+{% else %}
+<main class="suap-content">
+{% endif %}
+{% if usuario_logado %}<div class="suap-page-user"><button type="button" id="suap-menu-toggle" class="suap-menu-toggle" aria-expanded="true" aria-controls="suap-sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span>Ocultar menu</span></button><span>Autenticado via SUAP: <strong>{{ usuario_logado.nome }}</strong></span><a href="/logout">Sair</a></div>{% endif %}
+{% block content %}{% endblock %}
+</main>
+{% if usuario_logado %}</div></div>{% endif %}
+<script>
+(()=>{const shell=document.querySelector('.suap-shell'),btn=document.getElementById('suap-menu-toggle');if(!shell||!btn)return;const label=btn.querySelector('span');const apply=hidden=>{shell.classList.toggle('menu-collapsed',hidden);btn.setAttribute('aria-expanded',String(!hidden));label.textContent=hidden?'Mostrar menu':'Ocultar menu';btn.title=hidden?'Mostrar menu lateral':'Ocultar menu lateral'};let hidden=false;try{hidden=localStorage.getItem('orca-menu-collapsed')==='1'}catch(e){}apply(hidden);btn.addEventListener('click',()=>{hidden=!shell.classList.contains('menu-collapsed');apply(hidden);try{localStorage.setItem('orca-menu-collapsed',hidden?'1':'0')}catch(e){}})})();
+</script>
+<script src="{{ url_for('static',filename='js/dashboard.js') }}"></script>{% block scripts %}{% endblock %}
+</body></html>
