@@ -9,6 +9,36 @@ def ensure_schema():
     """Cria tabelas novas e acrescenta colunas novas sem apagar dados existentes."""
     db.create_all()
 
+    # 0.5.143: MIGRAÇÃO CRÍTICA ANTES DE QUALQUER CONSULTA ORM.
+    # FaturaCadastro já declara estas colunas no model. Em tabelas existentes,
+    # db.create_all() não altera a estrutura; portanto, qualquer SELECT ORM
+    # anterior à migração falha com MySQL 1054 (Unknown column).
+    # Este bloco precisa permanecer imediatamente após db.create_all().
+    inspector_baixa = inspect(db.engine)
+    if inspector_baixa.has_table("faturas"):
+        cols_baixa = {c["name"] for c in inspector_baixa.get_columns("faturas")}
+        additions_baixa = {
+            "pagamento_manual": "BOOLEAN NOT NULL DEFAULT 0",
+            "pagamento_manual_em": "DATETIME NULL",
+            "pagamento_manual_por": "VARCHAR(200) NULL",
+        }
+        with db.engine.begin() as conn:
+            for name, definition in additions_baixa.items():
+                if name not in cols_baixa:
+                    conn.execute(text(f"ALTER TABLE faturas ADD COLUMN {name} {definition}"))
+                    print(f"[MIGRAÇÃO 0.5.143] faturas.{name}: criada antes das consultas ORM.", flush=True)
+                else:
+                    print(f"[MIGRAÇÃO 0.5.143] faturas.{name}: já existe.", flush=True)
+
+        # Confirma a estrutura usando uma nova inspeção, sem depender do cache.
+        colunas_finais = {c["name"] for c in inspect(db.engine).get_columns("faturas")}
+        ausentes = set(additions_baixa) - colunas_finais
+        if ausentes:
+            raise RuntimeError(
+                "Migração 0.5.143 incompleta; colunas ausentes em faturas: "
+                + ", ".join(sorted(ausentes))
+            )
+
     # 0.5.131: executar a migração antes de qualquer consulta ORM a Categoria.
     # Em bases existentes, create_all() não adiciona colunas a tabelas já criadas.
     inspector_ct_meta = inspect(db.engine)
@@ -91,20 +121,6 @@ def ensure_schema():
                         conn.execute(text(f"ALTER TABLE vinculos_fornecedor_contrato DROP FOREIGN KEY `{fk['name']}`"))
                 if not fk_categoria:
                     conn.execute(text("ALTER TABLE vinculos_fornecedor_contrato ADD CONSTRAINT fk_vinculo_categoria FOREIGN KEY (contrato_id) REFERENCES categorias(id) ON DELETE CASCADE"))
-
-    # 0.5.140: baixa manual de fatura, separada da vinculação documental ao SIAFI.
-    inspector_baixa = inspect(db.engine)
-    if inspector_baixa.has_table("faturas"):
-        cols_baixa = {c["name"] for c in inspector_baixa.get_columns("faturas")}
-        additions_baixa = {
-            "pagamento_manual": "BOOLEAN NOT NULL DEFAULT 0",
-            "pagamento_manual_em": "DATETIME NULL",
-            "pagamento_manual_por": "VARCHAR(200) NULL",
-        }
-        with db.engine.begin() as conn:
-            for name, definition in additions_baixa.items():
-                if name not in cols_baixa:
-                    conn.execute(text(f"ALTER TABLE faturas ADD COLUMN {name} {definition}"))
 
     # 0.5.85: data do pagamento no SIAFI informada na fatura.
     inspector_fat = inspect(db.engine)

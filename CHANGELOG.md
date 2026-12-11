@@ -1,3 +1,8 @@
+## 0.5.143
+- Corrige a ordem da migração da baixa manual: as colunas `pagamento_manual`, `pagamento_manual_em` e `pagamento_manual_por` são verificadas/criadas imediatamente após `db.create_all()`, antes de qualquer consulta ORM dentro de `ensure_schema()`.
+- Resolve a causa do MySQL 1054: a migração anterior estava posicionada depois de consultas a registros legados, que já selecionavam as novas colunas do model e falhavam antes de a migração ser alcançada.
+- Mantém a migração idempotente e preserva os dados existentes. A verificação standalone no entrypoint permanece como validação adicional antes do Gunicorn.
+
 ## 0.5.142
 - Adiciona uma etapa explícita de migração no entrypoint do container, executada após a criação/atualização do schema e antes do Gunicorn.
 - Garante a existência de `pagamento_manual`, `pagamento_manual_em` e `pagamento_manual_por` na tabela `faturas`, criando somente as colunas ausentes.
