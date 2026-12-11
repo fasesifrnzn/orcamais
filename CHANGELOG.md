@@ -1,3 +1,10 @@
+## 0.5.145
+- Na matriz de faturas, a barra de progresso passa a exibir somente o percentual logo abaixo; ao passar o mouse sobre a barra ou percentual, o tooltip apresenta o resumo completo do pagamento, valor alocado e saldo.
+- Substitui “proc.” por “1 fatura” ou “N faturas”, com tipografia maior e mais legível.
+- Aumenta a fonte dos valores mensais e do total anual. A visualização arredonda os centavos para facilitar a leitura; quando o conteúdo não couber, aplica reticências. O tooltip preserva e apresenta o valor completo com centavos.
+- Substitui o pequeno indicador SIAFI por ícone de elo/link mais visível, com tooltip explicativo.
+- Aplica o mesmo padrão visual tanto no carregamento inicial quanto na atualização localizada de uma célula.
+
 ## 0.5.144
 - A ação **Pago** registra a baixa manual imediatamente, sem confirmação; a confirmação permanece somente para **Desfazer pago**.
 - Corrige o erro `Cannot read properties of null (reading '_faturas')`: a lista de faturas e a célula de contexto são capturadas antes da chamada assíncrona, sem acessar `event.currentTarget` após `await`.
