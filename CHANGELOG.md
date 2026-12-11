@@ -1,3 +1,8 @@
+## 0.5.136
+- Reorganiza a aba Controle de faturas: busca, situação e ações ficam alinhadas em uma única linha.
+- Move as abas de tipo de contrato para o cabeçalho da matriz, imediatamente acima da tabela, reduzindo o espaço entre navegação e conteúdo.
+- Mantém a responsividade dos filtros e das abas em telas menores.
+
 ## 0.5.135
 - Converte o filtro de tipo de contrato da matriz em abas de navegação, mantendo a filtragem por situação.
 - Corrige o fechamento do modal de fornecedores por botão, clique no fundo e tecla Esc; padroniza os botões e campos do modal.

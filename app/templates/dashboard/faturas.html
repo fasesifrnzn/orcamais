@@ -2,7 +2,7 @@
 {% block title %}Faturas e processos | ORÇA+{% endblock %}
 {% block content %}
 <style>
-.faturas-tipo-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px}.faturas-tipo-tabs{grid-column:1/-1}
+.faturas-tipo-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;padding:0 0 8px;border-bottom:1px solid #e3ebe5}
 .faturas-tipo-tab{border:1px solid var(--border,#dfe6e2);background:#fff;color:#345247;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:650;cursor:pointer}
 .faturas-tipo-tab.active{background:#087443;color:#fff;border-color:#087443}
 .fatura-entry-progress{margin:7px 0 5px;max-width:520px}
@@ -30,20 +30,20 @@
 <section class="card" style="padding:1rem;margin-bottom:1rem">
   <form id="filtro-faturas" class="faturas-filter-grid">
     <label>Fornecedor ou descrição <input id="fornecedor-faturas" placeholder="Ex.: CAERN" /></label>
-    <div class="faturas-tipo-tabs" role="tablist" aria-label="Filtrar por tipo de contrato">
+    <label>Situação <select id="filtro-situacao-faturas"><option value="">Todas</option><option value="sem">Sem lançamento</option><option value="pendente">Sem pagamento</option><option value="parcial">Pagamento parcial</option><option value="completa">Paga integralmente</option></select></label>
+    <div class="faturas-filter-actions"><button type="submit" class="btn btn-primary">Consultar</button><button id="limpar-filtros-faturas" type="button">Limpar filtros</button><button id="abrir-cadastro-fatura" type="button">Cadastrar fatura</button></div>
+  </form>
+</section>
+<section class="card faturas-matriz-card" style="padding:12px 1rem 1rem;margin-top:0">
+  <div class="faturas-tipo-tabs" role="tablist" aria-label="Filtrar por tipo de contrato">
     <button type="button" class="faturas-tipo-tab active" data-tipo="" role="tab" aria-selected="true">Todos</button>
     <button type="button" class="faturas-tipo-tab" data-tipo="Continuado com mão de obra" role="tab" aria-selected="false">Continuado com mão de obra</button>
     <button type="button" class="faturas-tipo-tab" data-tipo="Continuado sem mão de obra" role="tab" aria-selected="false">Continuado sem mão de obra</button>
     <button type="button" class="faturas-tipo-tab" data-tipo="Não continuado" role="tab" aria-selected="false">Não continuado</button>
     <button type="button" class="faturas-tipo-tab" data-tipo="Assistência estudantil" role="tab" aria-selected="false">Assistência estudantil</button>
     <button type="button" class="faturas-tipo-tab" data-tipo="__sem_tipo__" role="tab" aria-selected="false">Não informado</button>
-   </div>
-    <label>Situação <select id="filtro-situacao-faturas"><option value="">Todas</option><option value="sem">Sem lançamento</option><option value="pendente">Sem pagamento</option><option value="parcial">Pagamento parcial</option><option value="completa">Paga integralmente</option></select></label>
-    <div class="faturas-filter-actions"><button type="submit" class="btn btn-primary">Consultar</button><button id="limpar-filtros-faturas" type="button">Limpar filtros</button><button id="abrir-cadastro-fatura" type="button">Cadastrar fatura</button></div>
-  </form>
-</section>
-<section class="card" style="padding:1rem">
-  <div id="resumo-faturas" style="margin-bottom:.75rem;color:var(--muted,#666)">Carregando faturas...</div>
+  </div>
+  <div id="resumo-faturas" style="margin-bottom:.5rem;color:var(--muted,#666)">Carregando faturas...</div>
   <p>Uma linha por código de contrato. Os meses mostram processos/faturas importados ou cadastrados. Dê duplo clique em uma célula mensal para cadastrar.</p>
   <div class="faturas-scroll" style="overflow:auto;max-height:70vh"><table class="data-table tabela-faturas-sticky" id="tabela-matriz-faturas" style="min-width:1500px;width:100%"><thead><tr><th><button type="button" class="faturas-sort" data-sort-key="contrato" aria-label="Ordenar por contrato">Contrato <span>↕</span></button></th>{% for mes in ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'] %}<th data-mes-col="{{ loop.index }}"><button type="button" class="faturas-sort" data-sort-key="mes:{{ loop.index }}">{{ mes }} <span>↕</span></button></th>{% endfor %}<th><button type="button" class="faturas-sort" data-sort-key="total">Total anual <span>↕</span></button></th></tr></thead><tbody id="linhas-faturas"></tbody></table></div>
   <p id="obs-faturas" style="font-size:.85rem;margin-top:1rem;color:var(--muted,#666)"></p>
@@ -130,7 +130,7 @@
 </style>
 <style>.progresso-fatura{height:8px;width:100%;min-width:55px;background:#e5e7eb;border-radius:99px;overflow:hidden;margin:.35rem 0}.progresso-fatura>div{height:100%;border-radius:99px;transition:width .2s}.faturas-scroll{position:relative}.tabela-faturas-sticky thead th{position:sticky;top:0;z-index:3;background:var(--surface,#fff)}.tabela-faturas-sticky td{cursor:pointer;min-width:110px}.link-contrato-faturas{border:0;background:transparent;color:var(--primary,#175cd3);font-weight:700;cursor:pointer;text-decoration:underline;padding:0}.tabela-faturas-sticky td.fatura-cadastrada{background:#e8f3ff}.tabela-faturas-sticky th:first-child,.tabela-faturas-sticky td:first-child{position:sticky;left:0;z-index:2;background:var(--surface,#fff)}.tabela-faturas-sticky thead th:first-child{z-index:5}
 .faturas-sort{display:inline-flex;align-items:center;gap:5px;border:0!important;background:transparent!important;color:inherit!important;padding:3px 2px!important;min-height:24px!important;font:inherit!important;font-weight:700!important;cursor:pointer;box-shadow:none!important;white-space:nowrap}.faturas-sort span{font-size:11px;color:#819188}.faturas-sort[aria-pressed="true"] span{color:#087443;font-weight:900}.faturas-sort:hover{color:#087443!important;text-decoration:underline}
-.faturas-filter-grid{grid-template-columns:minmax(240px,1.5fr) minmax(210px,1fr) minmax(190px,1fr) auto}
+.faturas-filter-grid{grid-template-columns:minmax(320px,1.7fr) minmax(210px,.8fr) auto}
 .fatura-modal-overlay[hidden]{display:none!important}.fatura-modal-overlay{position:fixed;inset:0;z-index:1400;background:rgba(20,34,27,.48);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:20px}
 .fatura-modal-card{width:min(560px,96vw);background:#fff;border:1px solid #e3ebe5;border-radius:18px;box-shadow:0 22px 70px rgba(13,36,23,.22);padding:24px;color:#21352a}
 .fatura-modal-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px}.fatura-modal-head h2{font-size:21px;letter-spacing:-.4px;margin:4px 0 0}.fatura-modal-kicker{font-size:10px;letter-spacing:.1em;font-weight:800;color:#087443}
@@ -173,7 +173,7 @@
 
 .fatura-entry-card{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 14px;margin:8px 0;border:1px solid #e1e9e3;border-radius:11px;background:#fff}
 .fatura-entry-main{display:flex;flex-direction:column;gap:4px;min-width:0}.fatura-entry-main strong{font-size:13px;color:#21382b}.fatura-entry-main span{font-size:12px;color:#43594c}.fatura-entry-main small{font-size:11px;color:#718078;overflow-wrap:anywhere}
-.faturas-filter-grid{display:grid;grid-template-columns:minmax(240px,1.5fr) minmax(210px,1fr) minmax(190px,1fr) auto;gap:12px;align-items:end}
+.faturas-filter-grid{display:grid;grid-template-columns:minmax(320px,1.7fr) minmax(210px,.8fr) auto;gap:12px;align-items:end}
 .faturas-filter-grid label{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:12px;font-weight:650;color:#52645a}
 .faturas-filter-grid input,.faturas-filter-grid select{width:100%;min-width:0;height:38px;box-sizing:border-box;padding:0 10px;border:1px solid #d5e0d8;border-radius:8px;background:#fff;color:#26372e;font:inherit;font-weight:400}
 .faturas-filter-grid input:focus,.faturas-filter-grid select:focus{outline:3px solid #08744320;border-color:#087443}
@@ -183,8 +183,8 @@
 .faturas-file-label{grid-column:1 / span 3}
 .faturas-file-label input{height:auto;padding:7px}
 .fatura-modal-meta{display:block;margin-top:4px;color:#64746b;font-size:12px}
-@media(max-width:1050px){.faturas-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:650px){.faturas-filter-grid{grid-template-columns:1fr 1fr}.faturas-filter-actions{grid-column:1/-1}.faturas-file-label{grid-column:1/-1}}
+@media(max-width:1050px){.faturas-filter-grid{grid-template-columns:minmax(240px,1fr) minmax(190px,.7fr) auto}.faturas-filter-actions{flex-wrap:wrap}}
+@media(max-width:760px){.faturas-filter-grid{grid-template-columns:1fr 1fr}.faturas-filter-actions{grid-column:1/-1;flex-wrap:wrap}.faturas-tipo-tabs{gap:5px}.faturas-tipo-tab{padding:7px 9px}}@media(max-width:480px){.faturas-filter-grid{grid-template-columns:1fr}.faturas-filter-actions{grid-column:auto}}
 .fatura-entry-actions{display:flex;gap:6px;flex:0 0 auto}
 @media(max-width:600px){.fatura-entry-card{align-items:stretch;flex-direction:column}.fatura-entry-actions{justify-content:flex-end}}
 
