@@ -1,3 +1,9 @@
+## 0.5.142
+- Adiciona uma etapa explícita de migração no entrypoint do container, executada após a criação/atualização do schema e antes do Gunicorn.
+- Garante a existência de `pagamento_manual`, `pagamento_manual_em` e `pagamento_manual_por` na tabela `faturas`, criando somente as colunas ausentes.
+- A migração conecta diretamente pelo `DATABASE_URL`, verifica o resultado e interrompe a inicialização com mensagem clara se a estrutura não puder ser corrigida.
+- Mantém os dados existentes e pode ser executada repetidamente sem duplicar colunas.
+
 ## 0.5.141
 - Corrige o modal de lançamentos da competência para exibir explicitamente as ações **Editar**, **Pago/Desfazer pago** e **Vincular** em cada fatura cadastrada.
 - A ação **Vincular** abre diretamente a seleção de documentos do SIAFI, sem passar pela tela intermediária de consulta.

@@ -1,0 +1,62 @@
+"""Migrações críticas executadas no entrypoint antes de iniciar o Gunicorn.
+
+Este módulo não depende da factory Flask nem de consultas ORM: conecta-se
+ diretamente ao DATABASE_URL e garante que as colunas da baixa manual existam.
+"""
+import os
+from sqlalchemy import create_engine, inspect, text
+
+
+MIGRACOES = {
+    "pagamento_manual": "BOOLEAN NOT NULL DEFAULT 0",
+    "pagamento_manual_em": "DATETIME NULL",
+    "pagamento_manual_por": "VARCHAR(200) NULL",
+}
+
+
+def main():
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("DATABASE_URL não configurada; migração de faturas cancelada.")
+
+    engine = create_engine(database_url, pool_pre_ping=True)
+    try:
+        inspector = inspect(engine)
+        if not inspector.has_table("faturas"):
+            raise RuntimeError(
+                "A tabela 'faturas' não existe após a criação do schema. "
+                "A aplicação não será iniciada para evitar erro de estrutura."
+            )
+
+        with engine.begin() as conn:
+            for nome, definicao in MIGRACOES.items():
+                colunas_atuais = {
+                    coluna["name"]
+                    for coluna in inspect(conn).get_columns("faturas")
+                }
+                if nome in colunas_atuais:
+                    print(f"[MIGRAÇÃO] faturas.{nome}: já existe.", flush=True)
+                    continue
+
+                conn.execute(
+                    text(f"ALTER TABLE faturas ADD COLUMN {nome} {definicao}")
+                )
+                print(f"[MIGRAÇÃO] faturas.{nome}: criada.", flush=True)
+
+        # Verificação final independente do cache do inspector anterior.
+        colunas_finais = {
+            coluna["name"] for coluna in inspect(engine).get_columns("faturas")
+        }
+        ausentes = set(MIGRACOES) - colunas_finais
+        if ausentes:
+            raise RuntimeError(
+                "Migração incompleta; colunas ausentes em faturas: "
+                + ", ".join(sorted(ausentes))
+            )
+        print("[MIGRAÇÃO] Estrutura de baixa manual verificada com sucesso.", flush=True)
+    finally:
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    main()
