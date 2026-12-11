@@ -2283,7 +2283,8 @@ def api_faturas():
             "total_pago_exercicio":total_ex,"total_pago_rp":total_rp,"total_deducoes":total_ded,
             "saldo_nao_baixado_estimado":max(0,money(reg.valor)-total_ex-total_rp-total_ded),
             "status_deducao":"Pago" if total_ex+total_rp+total_ded >= money(reg.valor) else ("Pagamento parcial" if total_ex+total_rp+total_ded>0 else "Não pago"),
-            "empenhos":[],"pagamentos":lista_pag,"sem_impacto":False,"cadastro_id":reg.id,"contrato":reg.contrato,"origem":reg.origem,"data_pagamento_siafi":reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else ""})
+            "empenhos":[],"pagamentos":lista_pag,"sem_impacto":False,"cadastro_id":reg.id,"contrato":reg.contrato,"origem":reg.origem,"data_pagamento_siafi":reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",
+            "pagamento_manual":bool(reg.pagamento_manual),"pagamento_manual_em":reg.pagamento_manual_em.isoformat(sep=" ") if reg.pagamento_manual_em else "","pagamento_manual_por":reg.pagamento_manual_por or ""})
     return jsonify({"ano": ano, "campus": c["nome"], "faturas": linhas,
                     "observacao": "Faturas cadastradas/importadas podem ter pagamentos alocados manualmente. As demais tentam associação automática por empenhos impactados. Confira pendências de dedução antes de considerá-las confirmadas."})
 
@@ -2356,6 +2357,38 @@ def atualizar_fatura_cadastrada(fatura_id):
     ).hexdigest()
     db.session.commit()
     return jsonify({"ok": True, "id": reg.id, "contrato": reg.contrato, "fornecedor": reg.fornecedor, "mes": reg.mes, "ano": reg.ano})
+
+@dashboard_bp.post("/api/faturas/<int:fatura_id>/pagamento-manual")
+def marcar_fatura_paga_manual(fatura_id):
+    """Registra baixa manual integral sem simular vínculo a documento do SIAFI."""
+    c = campus_selecionado()
+    reg = FaturaCadastro.query.filter_by(id=fatura_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    if not reg:
+        return jsonify({"erro": "Fatura cadastrada não encontrada."}), 404
+    usuario = session.get("suap_user") or {}
+    reg.pagamento_manual = True
+    reg.pagamento_manual_em = _agora_local()
+    reg.pagamento_manual_por = str(usuario.get("nome") or usuario.get("username") or "Usuário autenticado")[:200]
+    db.session.commit()
+    return jsonify({"ok": True, "pagamento_manual": True,
+        "pagamento_manual_em": reg.pagamento_manual_em.isoformat(sep=" "),
+        "pagamento_manual_por": reg.pagamento_manual_por})
+
+
+@dashboard_bp.delete("/api/faturas/<int:fatura_id>/pagamento-manual")
+def desfazer_baixa_manual_fatura(fatura_id):
+    """Desfaz somente a baixa manual; documentos SIAFI vinculados são preservados."""
+    c = campus_selecionado()
+    reg = FaturaCadastro.query.filter_by(id=fatura_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    if not reg:
+        return jsonify({"erro": "Fatura cadastrada não encontrada."}), 404
+    reg.pagamento_manual = False
+    reg.pagamento_manual_em = None
+    reg.pagamento_manual_por = None
+    db.session.commit()
+    return jsonify({"ok": True, "pagamento_manual": False,
+        "pagamentos_preservados": list(reg.pagamentos or [])})
+
 
 @dashboard_bp.post("/api/faturas/<int:fatura_id>/data-pagamento-siafi")
 def salvar_data_pagamento_siafi(fatura_id):

@@ -22,6 +22,10 @@ class FaturaCadastro(db.Model):
     suap_autorizado_por = db.Column(db.String(200), nullable=True)
     siafi_documento_pagamento = db.Column(db.String(100), nullable=True)
     siafi_pago_em = db.Column(db.DateTime, nullable=True)
+    # Baixa manual independente de documento vinculado do SIAFI.
+    pagamento_manual = db.Column(db.Boolean, nullable=False, default=False)
+    pagamento_manual_em = db.Column(db.DateTime, nullable=True)
+    pagamento_manual_por = db.Column(db.String(200), nullable=True)
     origem = db.Column(db.String(30), nullable=False, default="manual")
     chave_importacao = db.Column(db.String(64), nullable=True, unique=True)
     criado_em = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)

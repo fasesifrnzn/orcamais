@@ -1,3 +1,11 @@
+## 0.5.140
+- Simplifica a baixa de faturas: botão **Pago** registra quitação integral manual sem exigir documento do SIAFI.
+- A baixa manual fica identificada com data e usuário, separada dos documentos efetivamente vinculados.
+- Permite desfazer a baixa manual sem remover documentos SIAFI já associados.
+- Quando a fatura já está marcada como paga, a ação **Consultar** passa a ser **Vincular**, abrindo diretamente a seleção de documentos SIAFI.
+- A baixa manual é considerada no percentual de conclusão da fatura e na matriz mensal, sem falsificar a lista de documentos vinculados.
+- Migração incremental cria os campos de baixa manual na tabela `faturas`, preservando os registros existentes.
+
 ## 0.5.139
 - Adicionado botão explícito **Editar** em cada registro da tabela de processos, abrindo o formulário completo para corrigir processo, descrição, competência, ano, contrato, fornecedor e valor.
 - O formulário de edição de faturas agora permite alterar contrato/categoria, fornecedor vinculado, mês e ano, além dos campos já editáveis.

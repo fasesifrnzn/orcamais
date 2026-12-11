@@ -92,6 +92,20 @@ def ensure_schema():
                 if not fk_categoria:
                     conn.execute(text("ALTER TABLE vinculos_fornecedor_contrato ADD CONSTRAINT fk_vinculo_categoria FOREIGN KEY (contrato_id) REFERENCES categorias(id) ON DELETE CASCADE"))
 
+    # 0.5.140: baixa manual de fatura, separada da vinculação documental ao SIAFI.
+    inspector_baixa = inspect(db.engine)
+    if inspector_baixa.has_table("faturas"):
+        cols_baixa = {c["name"] for c in inspector_baixa.get_columns("faturas")}
+        additions_baixa = {
+            "pagamento_manual": "BOOLEAN NOT NULL DEFAULT 0",
+            "pagamento_manual_em": "DATETIME NULL",
+            "pagamento_manual_por": "VARCHAR(200) NULL",
+        }
+        with db.engine.begin() as conn:
+            for name, definition in additions_baixa.items():
+                if name not in cols_baixa:
+                    conn.execute(text(f"ALTER TABLE faturas ADD COLUMN {name} {definition}"))
+
     # 0.5.85: data do pagamento no SIAFI informada na fatura.
     inspector_fat = inspect(db.engine)
     if inspector_fat.has_table("faturas_cadastro"):
