@@ -1,3 +1,10 @@
+## 0.5.144
+- A ação **Pago** registra a baixa manual imediatamente, sem confirmação; a confirmação permanece somente para **Desfazer pago**.
+- Corrige o erro `Cannot read properties of null (reading '_faturas')`: a lista de faturas e a célula de contexto são capturadas antes da chamada assíncrona, sem acessar `event.currentTarget` após `await`.
+- A matriz deixa de exibir o texto “baixa manual”; apresenta apenas o percentual e o status de quitação. Um indicador discreto identifica células com pagamentos efetivamente vinculados ao SIAFI, com tooltip explicativo.
+- Compacta tipografia, espaçamentos e barras de progresso da matriz para melhorar a leitura em telas menores.
+- Reserva espaço para a rolagem e amplia a coluna **Total anual**, evitando o corte do último dígito.
+
 ## 0.5.143
 - Corrige a ordem da migração da baixa manual: as colunas `pagamento_manual`, `pagamento_manual_em` e `pagamento_manual_por` são verificadas/criadas imediatamente após `db.create_all()`, antes de qualquer consulta ORM dentro de `ensure_schema()`.
 - Resolve a causa do MySQL 1054: a migração anterior estava posicionada depois de consultas a registros legados, que já selecionavam as novas colunas do model e falhavam antes de a migração ser alcançada.
