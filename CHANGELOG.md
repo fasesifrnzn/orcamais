@@ -1,3 +1,8 @@
+## 0.5.146
+- Removido o negrito dos valores da matriz de faturas e do total anual, mantendo tipografia regular.
+- Ajustado o tamanho e o espaçamento dos valores para priorizar a exibição completa; reticências ficam restritas aos casos em que o conteúdo realmente não cabe na largura disponível.
+- Mantidos os valores completos nos tooltips ao passar o mouse.
+
 ## 0.5.145
 - Na matriz de faturas, a barra de progresso passa a exibir somente o percentual logo abaixo; ao passar o mouse sobre a barra ou percentual, o tooltip apresenta o resumo completo do pagamento, valor alocado e saldo.
 - Substitui “proc.” por “1 fatura” ou “N faturas”, com tipografia maior e mais legível.
@@ -478,3 +483,6 @@
 - Reestrutura a configuração de contratos em uma única tela, sem aba separada para fornecedores.
 - Exibe fornecedores associados logo abaixo do código do contrato.
 - Permite expandir a linha do contrato para associar ou remover fornecedores sem sair da listagem.
+
+## 0.5.147
+- Diferencia visualmente as células de competências integralmente pagas das demais células cadastradas: pagamentos completos recebem fundo verde suave e indicador percentual verde; pendentes e parciais mantêm o fundo azul. A regra é aplicada tanto no carregamento inicial quanto na atualização localizada da célula.
