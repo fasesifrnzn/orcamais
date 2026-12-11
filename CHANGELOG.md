@@ -1,7 +1,8 @@
 ## 0.5.141
-- Reforçado o bloco de ações de cada lançamento no modal “Lançamentos desta competência”: exibe “Editar”, “Pago” e “Consultar” quando a fatura possui cadastro próprio; após a baixa manual, “Pago” muda para “Desfazer pago” e “Consultar” muda para “Vincular”.
-- Destacado visualmente o botão “Pago” e mantidos os botões em uma única linha, com rótulos e acessibilidade explícitos.
-- Desabilitado o cache HTTP da página de faturas para evitar que o navegador/proxy continue servindo a versão anterior do modal.
+- Corrige o modal de lançamentos da competência para exibir explicitamente as ações **Editar**, **Pago/Desfazer pago** e **Vincular** em cada fatura cadastrada.
+- A ação **Vincular** abre diretamente a seleção de documentos do SIAFI, sem passar pela tela intermediária de consulta.
+- Ao fechar a seleção de pagamentos ou concluir a vinculação, retorna à lista de lançamentos da mesma competência.
+- Diferencia visualmente as ações de baixa manual e vinculação, com botões dimensionados para permanecer visíveis no modal.
 
 ## 0.5.140
 - Simplifica a baixa de faturas: botão **Pago** registra quitação integral manual sem exigir documento do SIAFI.
