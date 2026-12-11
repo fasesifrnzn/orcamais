@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from types import SimpleNamespace
 import calendar
 import re
-from flask import Blueprint, jsonify, render_template, request, current_app, session, redirect, url_for
+from flask import Blueprint, jsonify, render_template, request, current_app, session, redirect, url_for, make_response
 from sqlalchemy import func, or_
 from app import db
 from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, Categoria, ContratoGerencial, VinculoFornecedorContrato, FaturaCadastro, AlteracaoRubrica
@@ -2169,7 +2169,12 @@ def documentos_siafi_processos():
 @dashboard_bp.get("/faturas")
 def faturas():
     """Acompanhamento de faturas, pagamentos, deduções e processo administrativo."""
-    return render_template("dashboard/faturas.html", unidades=UNIDADES, ano_atual=date.today().year)
+    response = make_response(render_template("dashboard/faturas.html", unidades=UNIDADES, ano_atual=date.today().year))
+    # Evita que proxies/navegadores mantenham uma versão antiga do modal de ações.
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
 
 
 @dashboard_bp.get("/api/faturas")
