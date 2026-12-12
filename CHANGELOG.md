@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.160
+- A listagem de processos agora ajusta as larguras das colunas ao espaço disponível, sem impor largura mínima que provoque rolagem horizontal; em telas menores, oculta primeiro a descrição e depois a coluna do documento SIAFI para manter as ações visíveis.
+- Ações compactadas e reorganizadas em múltiplas linhas dentro da própria coluna, mantendo Editar, Excluir, Autorizar, Vincular SIAFI e Desfazer acessíveis.
+- Incluído o botão **Pago** diretamente na listagem para registrar baixa manual integral; quando a baixa for manual, a ação passa a permitir **Desfazer pago**.
+- Processos com baixa manual ou com pagamentos SIAFI vinculados que totalizem 100% do valor passam a ser identificados como pagos e destacados em verde.
+- API da listagem passa a retornar o total pago, percentual de quitação integral e dados de auditoria da baixa manual.
+
+
 ## 0.5.159
 - Adicionado catálogo de tipos de contrato configurável por campus/gestão.
 - Novos tipos podem ser cadastrados na tela Configuração de contratos.
