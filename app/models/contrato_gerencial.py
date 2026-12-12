@@ -55,3 +55,14 @@ class ContratoValorReferencia(db.Model):
     meses_considerados = db.Column(db.Integer, nullable=True)
     atualizado_em = db.Column(db.DateTime, nullable=False, server_default=db.func.current_timestamp(), onupdate=db.func.current_timestamp())
     __table_args__ = (db.UniqueConstraint('contrato_id', 'exercicio', name='uq_contrato_valor_exercicio'),)
+
+
+class TipoContrato(db.Model):
+    """Catálogo de tipos de contrato configurável por campus/gestão."""
+    __tablename__ = 'tipos_contrato'
+    id = db.Column(db.Integer, primary_key=True)
+    ug = db.Column(db.String(30), nullable=False, default='')
+    gestao = db.Column(db.String(30), nullable=False, default='')
+    nome = db.Column(db.String(80), nullable=False)
+    criado_em = db.Column(db.DateTime, nullable=False, server_default=db.func.current_timestamp())
+    __table_args__ = (db.UniqueConstraint('ug', 'gestao', 'nome', name='uq_tipo_contrato_campus_nome'),)

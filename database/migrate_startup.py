@@ -59,6 +59,21 @@ def main():
                 conn.execute(text("ALTER TABLE faturas ADD COLUMN empenho_codigo VARCHAR(150) NULL"))
                 print("[MIGRAÇÃO] faturas.empenho_codigo: criada.", flush=True)
 
+        # 0.5.159: catálogo de tipos de contrato configuráveis por campus/gestão.
+        with engine.begin() as conn:
+            if not inspect(conn).has_table("tipos_contrato"):
+                conn.execute(text("""CREATE TABLE tipos_contrato (
+                    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    ug VARCHAR(30) NOT NULL DEFAULT '',
+                    gestao VARCHAR(30) NOT NULL DEFAULT '',
+                    nome VARCHAR(80) NOT NULL,
+                    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    CONSTRAINT uq_tipo_contrato_campus_nome UNIQUE (ug, gestao, nome)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""))
+                print("[MIGRAÇÃO 0.5.159] tabela tipos_contrato criada.", flush=True)
+            else:
+                print("[MIGRAÇÃO 0.5.159] tabela tipos_contrato já existe.", flush=True)
+
         # Verificação final independente do cache do inspector anterior.
         insp_final = inspect(engine)
         colunas_finais_faturas = {c["name"] for c in insp_final.get_columns("faturas")}

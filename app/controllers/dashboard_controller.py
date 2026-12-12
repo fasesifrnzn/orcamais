@@ -9,7 +9,7 @@ import re
 from flask import Blueprint, jsonify, render_template, request, current_app, session, redirect, url_for
 from sqlalchemy import func, or_
 from app import db
-from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, Categoria, ContratoGerencial, VinculoFornecedorContrato, ContratoEmpenho, ContratoValorReferencia, FaturaCadastro, AlteracaoRubrica
+from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, Categoria, ContratoGerencial, VinculoFornecedorContrato, ContratoEmpenho, ContratoValorReferencia, FaturaCadastro, AlteracaoRubrica, TipoContrato
 from app.services.execucao_service import ExecucaoService
 
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -1059,40 +1059,64 @@ def _cores_contratos_com_padrao(contratos):
             for i, item in enumerate(contratos_ordenados)}
 
 def _sincronizar_empenhos_fornecedores_contrato(c, contrato_id=None, fornecedor_codigo=None):
-    """Vincula automaticamente ao contrato os empenhos já importados dos fornecedores associados.
+    """Vincula automaticamente os empenhos importados dos fornecedores associados.
 
-    Vínculos explícitos existentes com outro contrato são preservados para evitar
-    reclassificação silenciosa de empenhos que já foram tratados manualmente.
+    A comparação considera código do favorecido (com ou sem pontuação) e nome
+    normalizado, pois o Portal da Transparência pode devolver o identificador e
+    a razão social em formatos diferentes. Vínculos já atribuídos a outro
+    contrato são preservados; a restrição única impede duplicidade.
     """
     if not c:
         return 0
-    q = VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]))
+
+    q = VinculoFornecedorContrato.query.filter_by(
+        ug=str(c["ug"]), gestao=str(c["gestao"])
+    )
     if contrato_id:
         q = q.filter_by(contrato_id=int(contrato_id))
     if fornecedor_codigo:
         q = q.filter_by(fornecedor_codigo=str(fornecedor_codigo))
     fornecedores = q.all()
+    if not fornecedores:
+        return 0
+
+    documentos = Documento.query.filter_by(
+        ug=str(c["ug"]), gestao=str(c["gestao"]), fase=FASE_EMPENHO
+    ).all()
+    # Carrega uma vez os vínculos existentes para evitar consultas repetidas e
+    # para nunca transferir automaticamente um empenho já classificado.
+    existentes = {
+        str(v.empenho_codigo): v
+        for v in ContratoEmpenho.query.filter_by(
+            ug=str(c["ug"]), gestao=str(c["gestao"])
+        ).all()
+    }
     adicionados = 0
     for vinculo in fornecedores:
-        docs = Documento.query.filter(
-            Documento.ug == str(c["ug"]),
-            Documento.gestao == str(c["gestao"]),
-            Documento.fase == FASE_EMPENHO,
-            or_(Documento.favorecido == str(vinculo.fornecedor_codigo),
-                Documento.favorecido_nome == str(vinculo.fornecedor_codigo)),
-        ).all()
-        for doc in docs:
-            existente = ContratoEmpenho.query.filter_by(
-                ug=str(c["ug"]), gestao=str(c["gestao"]), empenho_codigo=str(doc.codigo)
-            ).first()
-            if existente:
+        for doc in documentos:
+            codigo_doc = str(doc.favorecido or "").strip()
+            nome_doc = str(doc.favorecido_nome or "").strip()
+            if not _fornecedor_compativel(
+                vinculo.fornecedor_nome, nome_doc,
+                vinculo.fornecedor_codigo, codigo_doc
+            ):
                 continue
-            db.session.add(ContratoEmpenho(
+
+            codigo_empenho = str(doc.codigo)
+            existente = existentes.get(codigo_empenho)
+            if existente:
+                # Não sobrescreve associações manuais nem duplica o mesmo NE.
+                continue
+            novo = ContratoEmpenho(
                 ug=str(c["ug"]), gestao=str(c["gestao"]),
-                contrato_id=vinculo.contrato_id, empenho_codigo=str(doc.codigo),
+                contrato_id=vinculo.contrato_id,
+                empenho_codigo=codigo_empenho,
                 fornecedor_codigo=str(vinculo.fornecedor_codigo),
-            ))
+            )
+            db.session.add(novo)
+            existentes[codigo_empenho] = novo
             adicionados += 1
+
     if adicionados:
         db.session.commit()
     return adicionados
@@ -1192,13 +1216,39 @@ def api_configuracoes_contratos():
             refs_json.append({"id": None, "contrato_id": contrato.id, "exercicio": exercicio_atual,
                 "criterio": criterio_padrao, "valor": money(valor_padrao),
                 "meses_considerados": meses_padrao, "automatico": True})
+    tipos_padrao = ["Continuado com mão de obra", "Continuado sem mão de obra", "Não continuado", "Assistência estudantil"]
+    tipos_cadastrados = TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()
+    tipos_usados = [str(x.tipo_contrato).strip() for x in contratos if x.tipo_contrato and str(x.tipo_contrato).strip()]
+    tipos = list(dict.fromkeys(tipos_padrao + [x.nome for x in tipos_cadastrados] + tipos_usados))
     return jsonify({
+        "tipos_contrato": tipos,
         "contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao,
                        "numero_contrato": x.numero_contrato, "tipo_contrato": x.tipo_contrato,
                        "mes_renovacao": x.mes_renovacao, "reajuste_percentual": float(x.reajuste_percentual or 5), "cor": cores_contratos.get(x.codigo, "#DCEAFE")} for x in contratos],
         "vinculos": vinculos_json, "fornecedores": sorted(fornecedores.values(), key=lambda x: x["nome"].casefold()),
         "empenhos": empenhos_json, "referencias": refs_json,
     })
+
+
+@dashboard_bp.post("/api/configuracoes/tipos-contrato")
+def api_criar_tipo_contrato():
+    c = campus_selecionado()
+    data = request.get_json(silent=True) or {}
+    nome = " ".join(str(data.get("nome") or "").strip().split())
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    if not nome:
+        return jsonify({"erro": "Informe o nome do novo tipo de contrato."}), 400
+    if len(nome) > 80:
+        return jsonify({"erro": "O tipo de contrato deve ter até 80 caracteres."}), 400
+    existente = TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), nome=nome).first()
+    if not existente:
+        existente = TipoContrato(ug=str(c["ug"]), gestao=str(c["gestao"]), nome=nome)
+        db.session.add(existente)
+        db.session.commit()
+    tipos_padrao = ["Continuado com mão de obra", "Continuado sem mão de obra", "Não continuado", "Assistência estudantil"]
+    tipos = list(dict.fromkeys(tipos_padrao + [x.nome for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]))
+    return jsonify({"ok": True, "nome": nome, "tipos_contrato": tipos}), 201
 
 
 @dashboard_bp.post("/api/configuracoes/contratos")
@@ -1211,9 +1261,8 @@ def api_criar_contrato_gerencial():
     try: mes_renovacao = int(mes_renovacao) if mes_renovacao not in (None, "") else None
     except (TypeError, ValueError): return jsonify({"erro": "Mês de renovação inválido."}), 400
     if mes_renovacao is not None and not 1 <= mes_renovacao <= 12: return jsonify({"erro": "Mês de renovação deve estar entre janeiro e dezembro."}), 400
-    tipos_validos = {"Continuado com mão de obra", "Continuado sem mão de obra", "Não continuado", "Assistência estudantil"}
-    if tipo_contrato and tipo_contrato not in tipos_validos:
-        return jsonify({"erro": "Tipo de contrato inválido."}), 400
+    if len(tipo_contrato) > 80:
+        return jsonify({"erro": "O tipo de contrato deve ter até 80 caracteres."}), 400
     if not c or not codigo: return jsonify({"erro": "Informe um código de contrato e um campus válido."}), 400
     existente = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=codigo).first()
     if existente: return jsonify({"erro": "Esse código de contrato já está cadastrado."}), 409
@@ -1257,9 +1306,8 @@ def api_atualizar_contrato_gerencial(contrato_id):
         item.reajuste_percentual = reajuste
     if "tipo_contrato" in data:
         tipo = str(data.get("tipo_contrato") or "").strip()
-        tipos_validos = {"Continuado com mão de obra", "Continuado sem mão de obra", "Não continuado", "Assistência estudantil"}
-        if tipo and tipo not in tipos_validos:
-            return jsonify({"erro": "Tipo de contrato inválido."}), 400
+        if len(tipo) > 80:
+            return jsonify({"erro": "O tipo de contrato deve ter até 80 caracteres."}), 400
         item.tipo_contrato = tipo or None
     db.session.commit()
     return jsonify({"ok": True, "id": item.id, "cor": item.cor,

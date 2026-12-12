@@ -63,10 +63,6 @@
 <section class="card faturas-matriz-card" style="padding:12px 1rem 1rem;margin-top:0">
   <div class="faturas-tipo-tabs" role="tablist" aria-label="Filtrar por tipo de contrato">
     <button type="button" class="faturas-tipo-tab active" data-tipo="" role="tab" aria-selected="true">Todos</button>
-    <button type="button" class="faturas-tipo-tab" data-tipo="Continuado com mão de obra" role="tab" aria-selected="false">Continuado com mão de obra</button>
-    <button type="button" class="faturas-tipo-tab" data-tipo="Continuado sem mão de obra" role="tab" aria-selected="false">Continuado sem mão de obra</button>
-    <button type="button" class="faturas-tipo-tab" data-tipo="Não continuado" role="tab" aria-selected="false">Não continuado</button>
-    <button type="button" class="faturas-tipo-tab" data-tipo="Assistência estudantil" role="tab" aria-selected="false">Assistência estudantil</button>
     <button type="button" class="faturas-tipo-tab" data-tipo="__sem_tipo__" role="tab" aria-selected="false">Não informado</button>
   </div>
   <div id="resumo-faturas" style="margin-bottom:.5rem;color:var(--muted,#666)">Carregando faturas...</div>
@@ -356,9 +352,15 @@
   tr.querySelectorAll('td[data-mes-col]').forEach((td,i)=>{td.innerHTML=`<span class="total-geral-valor" title="Real + estimado: ${esc(fmt(totais[i]))}">${esc(fmt(totais[i]))}</span>`;});
   const anual=tr.querySelector('td:last-child');if(anual)anual.innerHTML=`<span class="total-geral-valor" title="Realizado: ${esc(fmt(totalReal))}&#10;Projetado: ${esc(fmt(totalProjetado))}"><strong>${esc(fmt(totalReal))}</strong><small style="display:block;color:#718077;font-weight:500">Proj.: ${esc(fmt(totalProjetado))}</small></span>`;
  }
+ function renderizarAbasTipos(){
+  const box=document.querySelector('.faturas-tipo-tabs');if(!box)return;
+  const ativo=box.querySelector('.faturas-tipo-tab.active')?.dataset.tipo||'';
+  const tipos=configContratos.tipos_contrato||[];
+  box.innerHTML='<button type="button" class="faturas-tipo-tab '+(ativo===''?'active':'')+'" data-tipo="" role="tab" aria-selected="'+(ativo===''?'true':'false')+'">Todos</button>'+tipos.map(t=>`<button type="button" class="faturas-tipo-tab ${ativo===t?'active':''}" data-tipo="${esc(t)}" role="tab" aria-selected="${ativo===t?'true':'false'}">${esc(t)}</button>`).join('')+'<button type="button" class="faturas-tipo-tab '+(ativo==='__sem_tipo__'?'active':'')+'" data-tipo="__sem_tipo__" role="tab" aria-selected="'+(ativo==='__sem_tipo__'?'true':'false')+'">Não informado</button>';
+ }
  async function carregar(){ $('resumo-faturas').textContent='Carregando processos e faturas...'; $('linhas-faturas').innerHTML='';
   const params=new URLSearchParams({ano:$('ano-faturas').value,campus:campus(),fornecedor:$('fornecedor-faturas').value.trim()});
-  try{const [r,rc]=await Promise.all([fetch('/api/faturas?'+params),fetch('/api/configuracoes/contratos?campus='+campus())]);const d=await r.json();configContratos=rc.ok?await rc.json():{contratos:[],vinculos:[],fornecedores:[]};if(!r.ok)throw Error(d.erro||'Falha ao consultar');faturas=d.faturas||[];
+  try{const [r,rc]=await Promise.all([fetch('/api/faturas?'+params),fetch('/api/configuracoes/contratos?campus='+campus())]);const d=await r.json();configContratos=rc.ok?await rc.json():{contratos:[],vinculos:[],fornecedores:[],tipos_contrato:[]};renderizarAbasTipos();if(!r.ok)throw Error(d.erro||'Falha ao consultar');faturas=d.faturas||[];
    const mapa=new Map(); for(const c of (configContratos.contratos||[])){mapa.set(c.codigo,{contrato:c.codigo,descricao:c.descricao||'',tipo_contrato:c.tipo_contrato||'',meses:Array.from({length:12},()=>[])});} for(const f of faturas){const contrato=(f.contrato||'').trim()||'SEM CONTRATO';if(!mapa.has(contrato))mapa.set(contrato,{contrato,descricao:'',tipo_contrato:'',meses:Array.from({length:12},()=>[])});let m=Number(String(f.competencia||'').slice(0,2));if(!m||m>12)m=Number(f.mes)||0;if(m>=1&&m<=12)mapa.get(contrato).meses[m-1].push(f);}
    const rows=[...mapa.values()];
    const estimativas=construirEstimativas(rows,Number($('ano-faturas').value));
@@ -367,7 +369,7 @@
   }catch(e){$('resumo-faturas').textContent='Erro ao carregar: '+e.message;}
  }
  $('filtro-faturas').addEventListener('submit',e=>{e.preventDefault();carregar()});
- $('filtro-situacao-faturas').addEventListener('change',()=>{aplicarFiltrosMatriz();renderTotaisMatriz();});document.querySelectorAll('.faturas-tipo-tab').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.faturas-tipo-tab').forEach(x=>{x.classList.toggle('active',x===btn);x.setAttribute('aria-selected',String(x===btn));});aplicarFiltrosMatriz();renderTotaisMatriz();}));
+ $('filtro-situacao-faturas').addEventListener('change',()=>{aplicarFiltrosMatriz();renderTotaisMatriz();});document.querySelector('.faturas-tipo-tabs').addEventListener('click',e=>{const btn=e.target.closest('.faturas-tipo-tab');if(!btn)return;document.querySelectorAll('.faturas-tipo-tab').forEach(x=>{x.classList.toggle('active',x===btn);x.setAttribute('aria-selected',String(x===btn));});aplicarFiltrosMatriz();renderTotaisMatriz();});
  $('limpar-filtros-faturas').addEventListener('click',()=>{$('fornecedor-faturas').value='';document.querySelectorAll('.faturas-tipo-tab').forEach((x,i)=>{x.classList.toggle('active',i===0);x.setAttribute('aria-selected',String(i===0));});$('filtro-situacao-faturas').value='';carregar();});
 
  function fornecedoresDoContrato(codigo){
@@ -460,7 +462,7 @@
   contratoModalAtual=c.id;
   $('titulo-vinculos-contrato').textContent='Editar contrato — '+c.codigo;
   $('editar-codigo-contrato').value=c.codigo||'';$('editar-numero-contrato').value=c.numero_contrato||'';
-  $('editar-tipo-contrato').value=c.tipo_contrato||'';$('editar-mes-renovacao').value=c.mes_renovacao||'';$('editar-reajuste-percentual').value=c.reajuste_percentual??5;$('editar-cor-contrato').value=c.cor||'#DCEAFE';
+  $('editar-tipo-contrato').innerHTML='<option value="">Não informado</option>'+(configContratos.tipos_contrato||[]).map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');$('editar-tipo-contrato').value=c.tipo_contrato||'';$('editar-mes-renovacao').value=c.mes_renovacao||'';$('editar-reajuste-percentual').value=c.reajuste_percentual??5;$('editar-cor-contrato').value=c.cor||'#DCEAFE';
   $('editar-descricao-contrato').value=c.descricao||'';$('msg-vinculos-contrato').textContent='';
   $('referencia-exercicio').value=String(new Date().getFullYear());$('referencia-criterio').value='media_12_meses';$('referencia-valor-wrap').hidden=true;
   renderVinculosModalContrato();renderEmpenhosModalContrato();$('modal-vinculos-contrato').hidden=false;

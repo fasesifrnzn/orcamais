@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.159
+- Adicionado catálogo de tipos de contrato configurável por campus/gestão.
+- Novos tipos podem ser cadastrados na tela Configuração de contratos.
+- Os tipos cadastrados passam a alimentar automaticamente os campos de contrato e as abas de filtro da matriz de faturas.
+- Migração idempotente cria a tabela `tipos_contrato` no deploy, sem intervenção manual no banco.
+
+## 0.5.158 - Correção do vínculo automático de empenhos por fornecedor
+
+- Corrige a identificação de fornecedor na sincronização automática de empenhos, comparando código do favorecido e razão social normalizados (com tolerância a pontuação, acentuação e variações de formatação retornadas pelo Portal da Transparência).
+- Ao carregar a configuração de contratos ou associar um fornecedor, vincula os empenhos já importados correspondentes ao fornecedor.
+- Preserva empenhos que já estejam vinculados manualmente a outro contrato e evita duplicidades.
+- Mantém a sincronização idempotente: novas consultas não criam vínculos repetidos.
+
+# Changelog
+
 ## 0.5.156
 - Garante referência automática para contratos sem média calculável nos últimos 12 meses: usa a última fatura real disponível como fallback, evitando deixar contratos com histórico sem total projetado.
 - Mantém a média dos últimos 12 meses como critério padrão sempre que houver dados suficientes; a última fatura é usada somente quando a média não puder ser calculada.

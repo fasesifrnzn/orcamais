@@ -9,10 +9,15 @@
   <div class="cc-create-grid">
    <label>Código do contrato<input id="ccCodigo" maxlength="100" placeholder="Ex.: ALIMENTAÇÃO"></label>
    <label>Número do contrato<input id="ccNumero" maxlength="100" placeholder="Ex.: 12/2026"></label>
-   <label>Tipo de contrato<select id="ccTipo"><option value="">Selecione...</option><option>Continuado com mão de obra</option><option>Continuado sem mão de obra</option><option>Não continuado</option><option>Assistência estudantil</option></select></label>
+   <label>Tipo de contrato<select id="ccTipo"><option value="">Selecione...</option></select></label>
    <label>Mês de renovação<select id="ccMesRenovacao"><option value="">Não informado</option>${Array.from({length:12},(_,i)=>`<option value="${i+1}">${['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'][i]}</option>`).join('')}</select></label>
    <button class="button" onclick="ccSalvarContrato()">Cadastrar código</button>
   </div>
+ </div>
+ <div class="cc-create" style="padding-top:14px">
+  <div><h2>Tipos de contrato</h2><p>Cadastre novas classificações. Elas passam a aparecer automaticamente nos filtros da matriz de faturas e nos campos de contrato deste campus.</p></div>
+  <div class="cc-create-grid" style="grid-template-columns:minmax(220px,420px) auto;max-width:620px"><label>Novo tipo<input id="ccNovoTipo" maxlength="80" placeholder="Ex.: Contrato de fornecimento"></label><button class="button" type="button" onclick="ccCriarTipo()">＋ Criar tipo</button></div>
+  <div id="ccTiposCadastrados" class="cc-muted" style="margin-top:8px"></div>
  </div>
  <div class="cc-table-heading"><div><h2>Contratos cadastrados</h2><span id="ccTotal" class="cc-muted">Carregando...</span></div><span class="cc-muted">Os fornecedores podem ser incluídos ou removidos na própria linha do contrato.</span></div>
  <div class="table-wrapper cc-table-wrap"><table class="cc-table"><thead><tr><th>Contrato e fornecedores associados</th><th>Número do contrato</th><th>Tipo de contrato</th><th>Renovação</th><th>Cor</th><th class="cc-action-col">Ação</th></tr></thead><tbody id="ccContratos"><tr><td colspan="6">Carregando contratos...</td></tr></tbody></table></div>
@@ -53,13 +58,24 @@
 @media(max-width:760px){.cc-create-grid{grid-template-columns:1fr}.cc-inline-editor{grid-template-columns:1fr}.cc-table-heading{align-items:flex-start}}
 </style>
 <script>
-let ccDados={contratos:[],vinculos:[],fornecedores:[]};
+let ccDados={contratos:[],vinculos:[],fornecedores:[],tipos_contrato:[]};
 function ccEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function ccCampus(){return document.getElementById('ccCampus').value}
 function ccUrl(){return '?campus='+encodeURIComponent(ccCampus())}
 async function ccCarregar(){
- try{let r=await fetch('/api/configuracoes/contratos'+ccUrl()),d=await r.json();if(!r.ok)throw Error(d.erro||'Erro');ccDados=d;ccRender();document.getElementById('ccStatus').textContent='Configuração carregada.'}
+ try{let r=await fetch('/api/configuracoes/contratos'+ccUrl()),d=await r.json();if(!r.ok)throw Error(d.erro||'Erro');ccDados=d;ccRenderTipos();ccRender();document.getElementById('ccStatus').textContent='Configuração carregada.'}
  catch(e){document.getElementById('ccStatus').textContent='Erro: '+e.message}
+}
+function ccRenderTipos(){
+ const tipos=ccDados.tipos_contrato||[];
+ const selects=[document.getElementById('ccTipo')];
+ selects.forEach(sel=>{if(!sel)return;const atual=sel.value;sel.innerHTML='<option value="">Selecione...</option>'+tipos.map(t=>`<option value="${ccEsc(t)}">${ccEsc(t)}</option>`).join('');sel.value=atual;});
+ const resumo=document.getElementById('ccTiposCadastrados');if(resumo)resumo.textContent=tipos.length?`Tipos disponíveis: ${tipos.join(' · ')}`:'Nenhum tipo cadastrado.';
+}
+async function ccCriarTipo(){
+ const campo=document.getElementById('ccNovoTipo'),nome=campo.value.trim();if(!nome){alert('Informe o nome do tipo.');return;}
+ try{const r=await fetch('/api/configuracoes/tipos-contrato'+ccUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome})}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao criar tipo');ccDados.tipos_contrato=d.tipos_contrato||ccDados.tipos_contrato;ccRenderTipos();document.getElementById('ccTipo').value=d.nome;campo.value='';document.getElementById('ccStatus').textContent=`Tipo “${d.nome}” criado e disponibilizado nos filtros.`;}
+ catch(e){alert(e.message)}
 }
 function ccFornecedoresDoContrato(id){return ccDados.vinculos.filter(v=>Number(v.contrato_id)===Number(id))}
 function ccRender(){
@@ -73,7 +89,7 @@ function ccRender(){
   return `<tr class="cc-contract-row">
    <td><div class="cc-contract-code">${ccEsc(c.codigo)}</div><div class="cc-supplier-line">${chips}${extra}<button type="button" class="cc-manage-toggle" data-toggle="${c.id}">${vinculados.length?'Gerenciar fornecedores':'Adicionar fornecedor'} (${vinculados.length})</button></div></td>
    <td><input class="cc-inline-meta" type="text" maxlength="100" placeholder="Número do contrato" value="${ccEsc(c.numero_contrato||'')}" data-numero-id="${c.id}" aria-label="Número do contrato ${ccEsc(c.codigo)}"></td>
-   <td><select class="cc-inline-meta" data-tipo-id="${c.id}" aria-label="Tipo do contrato ${ccEsc(c.codigo)}"><option value="">Selecione...</option>${['Continuado com mão de obra','Continuado sem mão de obra','Não continuado','Assistência estudantil'].map(t=>`<option value="${ccEsc(t)}" ${c.tipo_contrato===t?'selected':''}>${ccEsc(t)}</option>`).join('')}</select></td>
+   <td><select class="cc-inline-meta" data-tipo-id="${c.id}" aria-label="Tipo do contrato ${ccEsc(c.codigo)}"><option value="">Selecione...</option>${(ccDados.tipos_contrato||[]).map(t=>`<option value="${ccEsc(t)}" ${c.tipo_contrato===t?'selected':''}>${ccEsc(t)}</option>`).join('')}</select></td>
    <td><select class="cc-inline-meta" data-mes-renovacao-id="${c.id}" aria-label="Mês de renovação ${ccEsc(c.codigo)}"><option value="">Não informado</option>${['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'].map((m,i)=>`<option value="${i+1}" ${Number(c.mes_renovacao)===i+1?'selected':''}>${m}</option>`).join('')}</select></td>
    <td><label class="cc-color-control" title="Cor usada para identificar este contrato"><input type="color" value="${ccEsc(c.cor||'#e4eee8')}" data-cor-id="${c.id}"><small>${ccEsc(c.cor||'#e4eee8')}</small></label></td>
    <td><div class="cc-row-actions"><button type="button" class="button danger small cc-delete" data-excluir-contrato="${c.id}">Excluir</button></div></td>
