@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.161 - Correção do campo mês de renovação do contrato
+- Corrige os campos de mês de renovação no cadastro e na edição de contratos: as opções de janeiro a dezembro passam a ser renderizadas corretamente no HTML, em vez de exibir o código JavaScript literal no menu.
+- Mantém a opção “Não informado” e os valores numéricos de 1 a 12 esperados pela API.
+
 ## 0.5.160
 - A listagem de processos agora ajusta as larguras das colunas ao espaço disponível, sem impor largura mínima que provoque rolagem horizontal; em telas menores, oculta primeiro a descrição e depois a coluna do documento SIAFI para manter as ações visíveis.
 - Ações compactadas e reorganizadas em múltiplas linhas dentro da própria coluna, mantendo Editar, Excluir, Autorizar, Vincular SIAFI e Desfazer acessíveis.

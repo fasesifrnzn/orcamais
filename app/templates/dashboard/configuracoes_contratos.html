@@ -10,7 +10,7 @@
    <label>Código do contrato<input id="ccCodigo" maxlength="100" placeholder="Ex.: ALIMENTAÇÃO"></label>
    <label>Número do contrato<input id="ccNumero" maxlength="100" placeholder="Ex.: 12/2026"></label>
    <label>Tipo de contrato<select id="ccTipo"><option value="">Selecione...</option></select></label>
-   <label>Mês de renovação<select id="ccMesRenovacao"><option value="">Não informado</option>${Array.from({length:12},(_,i)=>`<option value="${i+1}">${['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'][i]}</option>`).join('')}</select></label>
+   <label>Mês de renovação<select id="ccMesRenovacao"><option value="">Não informado</option><option value="1">Janeiro</option><option value="2">Fevereiro</option><option value="3">Março</option><option value="4">Abril</option><option value="5">Maio</option><option value="6">Junho</option><option value="7">Julho</option><option value="8">Agosto</option><option value="9">Setembro</option><option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option></select></label>
    <button class="button" onclick="ccSalvarContrato()">Cadastrar código</button>
   </div>
  </div>
