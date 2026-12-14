@@ -14,13 +14,20 @@
    <button class="button" onclick="ccSalvarContrato()">Cadastrar código</button>
   </div>
  </div>
- <div class="cc-create" style="padding-top:14px">
-  <div><h2>Tipos de contrato</h2><p>Cadastre novas classificações. Elas passam a aparecer automaticamente nos filtros da matriz de faturas e nos campos de contrato deste campus.</p></div>
-  <div class="cc-create-grid" style="grid-template-columns:minmax(220px,420px) auto;max-width:620px"><label>Novo tipo<input id="ccNovoTipo" maxlength="80" placeholder="Ex.: Contrato de fornecimento"></label><button class="button" type="button" onclick="ccCriarTipo()">＋ Criar tipo</button></div>
-  <div id="ccTiposCadastrados" class="cc-muted" style="margin-top:8px"></div>
+ <div class="cc-type-manager-bar">
+  <div><h2>Tipos de contratos</h2><p class="cc-muted">Gerencie as classificações disponíveis nos filtros e cadastros deste campus.</p></div>
+  <button class="button" type="button" onclick="ccAbrirTipos()">Gerenciar tipos de contratos</button>
  </div>
  <div class="cc-table-heading"><div><h2>Contratos cadastrados</h2><span id="ccTotal" class="cc-muted">Carregando...</span></div><span class="cc-muted">Os fornecedores podem ser incluídos ou removidos na própria linha do contrato.</span></div>
  <div class="table-wrapper cc-table-wrap"><table class="cc-table"><thead><tr><th>Contrato e fornecedores associados</th><th>Número do contrato</th><th>Tipo de contrato</th><th>Renovação</th><th>Cor</th><th class="cc-action-col">Ação</th></tr></thead><tbody id="ccContratos"><tr><td colspan="6">Carregando contratos...</td></tr></tbody></table></div>
+ <div id="ccTiposModal" class="cc-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="ccTiposModalTitle">
+  <section class="cc-modal">
+   <header><div><h2 id="ccTiposModalTitle">Gerenciar tipos de contratos</h2><p>Adicione, edite ou exclua classificações. Alterações de nome também atualizam os contratos associados.</p></div><button type="button" class="cc-modal-close" onclick="ccFecharTipos()" aria-label="Fechar">×</button></header>
+   <div class="cc-type-create"><label>Novo tipo de contrato<input id="ccNovoTipo" maxlength="80" placeholder="Ex.: Contrato de fornecimento"></label><button type="button" class="button" onclick="ccCriarTipo()">＋ Adicionar tipo</button></div>
+   <div class="cc-type-list-wrap"><table class="cc-type-list"><thead><tr><th>Tipo de contrato</th><th class="cc-type-actions-head">Ações</th></tr></thead><tbody id="ccTiposLista"></tbody></table></div>
+   <footer><span id="ccTiposStatus" class="cc-muted" role="status"></span><button type="button" class="button" onclick="ccFecharTipos()">Concluir</button></footer>
+  </section>
+ </div>
  <div id="ccStatus" class="status-line" role="status"></div>
 </section>
 {% endblock %}
@@ -55,7 +62,11 @@
 .cc-linked-item button{border:0;background:transparent;color:#b42318;padding:0 2px;min-height:0;font-size:15px;line-height:1}
 .cc-details-title{font-size:12px;font-weight:750;margin:0 0 8px;color:#344b3b}
 .cc-delete{background:#fff!important;color:#a33!important;border:1px solid #ead2d2!important}
-@media(max-width:760px){.cc-create-grid{grid-template-columns:1fr}.cc-inline-editor{grid-template-columns:1fr}.cc-table-heading{align-items:flex-start}}
+
+.cc-type-manager-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #e6ece8;flex-wrap:wrap}.cc-type-manager-bar h2{font-size:16px;margin:0 0 4px;color:#253a2e}.cc-type-manager-bar p{margin:0}
+.cc-modal-backdrop{position:fixed;inset:0;z-index:10000;background:rgba(20,32,25,.55);display:flex;align-items:center;justify-content:center;padding:18px}.cc-modal-backdrop[hidden]{display:none}.cc-modal{width:min(680px,100%);max-height:min(82vh,760px);overflow:hidden;display:flex;flex-direction:column;background:#fff;border-radius:16px;box-shadow:0 22px 70px rgba(0,0,0,.25)}.cc-modal header,.cc-modal footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 20px;border-bottom:1px solid #e7eee9}.cc-modal header h2{margin:0 0 5px;font-size:19px;color:#253a2e}.cc-modal header p{margin:0;font-size:12px;color:#718078}.cc-modal-close{width:36px;height:36px;border:1px solid #d9e4dc;border-radius:9px;background:#fff;font-size:24px;line-height:1;color:#40564a;cursor:pointer}.cc-type-create{display:grid;grid-template-columns:1fr auto;align-items:end;gap:12px;padding:16px 20px;border-bottom:1px solid #edf1ee}.cc-type-create label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700;color:#52645a}.cc-type-create input{height:39px;padding:0 11px;border:1px solid #d5e0d8;border-radius:8px}.cc-type-list-wrap{overflow:auto;padding:0 20px;min-height:120px}.cc-type-list{width:100%;border-collapse:collapse;font-size:13px}.cc-type-list th{text-align:left;padding:11px 8px;color:#68786f;background:#f7faf8;position:sticky;top:0}.cc-type-list td{padding:9px 8px;border-bottom:1px solid #edf1ee}.cc-type-list input{width:100%;height:35px;padding:0 9px;border:1px solid #d5e0d8;border-radius:7px}.cc-type-actions{display:flex;justify-content:flex-end;gap:7px;white-space:nowrap}.cc-type-actions button{min-height:32px;padding:5px 10px;border:1px solid #d5e0d8;border-radius:7px;background:#fff;color:#315440;font-weight:650;cursor:pointer}.cc-type-actions .cc-delete{color:#a33!important}.cc-modal footer{border-top:1px solid #e7eee9;border-bottom:0}.cc-modal footer .cc-muted{flex:1}
+@media(max-width:760px){.cc-create-grid{grid-template-columns:1fr}.cc-inline-editor{grid-template-columns:1fr}.cc-table-heading{align-items:flex-start}.cc-type-create{grid-template-columns:1fr}.cc-modal-backdrop{padding:8px}.cc-modal header,.cc-modal footer{padding:14px}.cc-type-list-wrap{padding:0 12px}}
+
 </style>
 <script>
 let ccDados={contratos:[],vinculos:[],fornecedores:[],tipos_contrato:[]};
@@ -70,11 +81,33 @@ function ccRenderTipos(){
  const tipos=ccDados.tipos_contrato||[];
  const selects=[document.getElementById('ccTipo')];
  selects.forEach(sel=>{if(!sel)return;const atual=sel.value;sel.innerHTML='<option value="">Selecione...</option>'+tipos.map(t=>`<option value="${ccEsc(t)}">${ccEsc(t)}</option>`).join('');sel.value=atual;});
- const resumo=document.getElementById('ccTiposCadastrados');if(resumo)resumo.textContent=tipos.length?`Tipos disponíveis: ${tipos.join(' · ')}`:'Nenhum tipo cadastrado.';
+ if(!document.getElementById('ccTiposModal').hidden)ccRenderTiposModal();
+}
+function ccAbrirTipos(){ccRenderTiposModal();document.getElementById('ccTiposModal').hidden=false;document.getElementById('ccNovoTipo').focus();}
+function ccFecharTipos(){document.getElementById('ccTiposModal').hidden=true;}
+function ccRenderTiposModal(){
+ const itens=ccDados.tipos_contrato_detalhes||[];
+ const tbody=document.getElementById('ccTiposLista');
+ tbody.innerHTML=itens.map(t=>`<tr><td><input maxlength="80" value="${ccEsc(t.nome)}" data-tipo-nome="${t.id}" aria-label="Nome do tipo ${ccEsc(t.nome)}"></td><td><div class="cc-type-actions"><button type="button" data-salvar-tipo="${t.id}">Salvar</button><button type="button" class="cc-delete" data-excluir-tipo="${t.id}">Excluir</button></div></td></tr>`).join('')||'<tr><td colspan="2" class="cc-muted">Nenhum tipo cadastrado.</td></tr>';
+}
+async function ccAtualizarCatalogoTipos(d){
+ if(d.tipos_contrato)ccDados.tipos_contrato=d.tipos_contrato;
+ if(d.tipos_contrato_detalhes)ccDados.tipos_contrato_detalhes=d.tipos_contrato_detalhes;
+ await ccCarregar();ccRenderTiposModal();
 }
 async function ccCriarTipo(){
  const campo=document.getElementById('ccNovoTipo'),nome=campo.value.trim();if(!nome){alert('Informe o nome do tipo.');return;}
- try{const r=await fetch('/api/configuracoes/tipos-contrato'+ccUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome})}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao criar tipo');ccDados.tipos_contrato=d.tipos_contrato||ccDados.tipos_contrato;ccRenderTipos();document.getElementById('ccTipo').value=d.nome;campo.value='';document.getElementById('ccStatus').textContent=`Tipo “${d.nome}” criado e disponibilizado nos filtros.`;}
+ try{const r=await fetch('/api/configuracoes/tipos-contrato'+ccUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome})}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao criar tipo');campo.value='';await ccAtualizarCatalogoTipos(d);document.getElementById('ccTiposStatus').textContent=`Tipo “${d.nome}” adicionado.`;document.getElementById('ccStatus').textContent=`Tipo “${d.nome}” criado e disponibilizado nos filtros.`;}
+ catch(e){alert(e.message)}
+}
+async function ccSalvarTipo(id){
+ const campo=document.querySelector(`[data-tipo-nome="${id}"]`),nome=campo?.value.trim();if(!nome){alert('Informe o nome do tipo.');return;}
+ try{const r=await fetch(`/api/configuracoes/tipos-contrato/${id}`+ccUrl(),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome})}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao editar tipo');await ccAtualizarCatalogoTipos(d);document.getElementById('ccTiposStatus').textContent=`Tipo atualizado para “${d.nome}”.`;}
+ catch(e){alert(e.message)}
+}
+async function ccExcluirTipo(id){
+ const tipo=(ccDados.tipos_contrato_detalhes||[]).find(t=>Number(t.id)===Number(id));if(!tipo)return;if(!confirm(`Excluir o tipo “${tipo.nome}”?`))return;
+ try{const r=await fetch(`/api/configuracoes/tipos-contrato/${id}`+ccUrl(),{method:'DELETE'}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao excluir tipo');await ccAtualizarCatalogoTipos(d);document.getElementById('ccTiposStatus').textContent=`Tipo “${tipo.nome}” excluído.`;}
  catch(e){alert(e.message)}
 }
 function ccFornecedoresDoContrato(id){return ccDados.vinculos.filter(v=>Number(v.contrato_id)===Number(id))}
@@ -155,6 +188,9 @@ document.getElementById('ccContratos').addEventListener('change',e=>{
  const mes=e.target.closest('[data-mes-renovacao-id]');if(mes)ccSalvarMetadado(Number(mes.dataset.mesRenovacaoId),{mes_renovacao:mes.value});
 });
 document.getElementById('ccCampus').addEventListener('change',ccCarregar);
+document.getElementById('ccTiposLista').addEventListener('click',e=>{const salvar=e.target.closest('[data-salvar-tipo]');if(salvar){ccSalvarTipo(Number(salvar.dataset.salvarTipo));return;}const excluir=e.target.closest('[data-excluir-tipo]');if(excluir)ccExcluirTipo(Number(excluir.dataset.excluirTipo));});
+document.getElementById('ccTiposModal').addEventListener('click',e=>{if(e.target.id==='ccTiposModal')ccFecharTipos();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('ccTiposModal').hidden)ccFecharTipos();});
 ccCarregar();
 </script>
 {% endblock %}

@@ -1216,12 +1216,20 @@ def api_configuracoes_contratos():
             refs_json.append({"id": None, "contrato_id": contrato.id, "exercicio": exercicio_atual,
                 "criterio": criterio_padrao, "valor": money(valor_padrao),
                 "meses_considerados": meses_padrao, "automatico": True})
+    # Mantém os tipos tradicionais e os tipos legados já usados em contratos
+    # dentro do catálogo gerenciável deste campus/gestão.
     tipos_padrao = ["Continuado com mão de obra", "Continuado sem mão de obra", "Não continuado", "Assistência estudantil"]
+    tipos_existentes = {x.nome for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()}
+    tipos_legados = [str(x.tipo_contrato).strip() for x in contratos if x.tipo_contrato and str(x.tipo_contrato).strip()]
+    for nome_tipo in dict.fromkeys(tipos_padrao + tipos_legados):
+        if nome_tipo not in tipos_existentes:
+            db.session.add(TipoContrato(ug=str(c["ug"]), gestao=str(c["gestao"]), nome=nome_tipo))
+    db.session.commit()
     tipos_cadastrados = TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()
-    tipos_usados = [str(x.tipo_contrato).strip() for x in contratos if x.tipo_contrato and str(x.tipo_contrato).strip()]
-    tipos = list(dict.fromkeys(tipos_padrao + [x.nome for x in tipos_cadastrados] + tipos_usados))
+    tipos = [x.nome for x in tipos_cadastrados]
     return jsonify({
         "tipos_contrato": tipos,
+        "tipos_contrato_detalhes": [{"id": x.id, "nome": x.nome} for x in tipos_cadastrados],
         "contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao,
                        "numero_contrato": x.numero_contrato, "tipo_contrato": x.tipo_contrato,
                        "mes_renovacao": x.mes_renovacao, "reajuste_percentual": float(x.reajuste_percentual or 5), "cor": cores_contratos.get(x.codigo, "#DCEAFE")} for x in contratos],
@@ -1242,13 +1250,57 @@ def api_criar_tipo_contrato():
     if len(nome) > 80:
         return jsonify({"erro": "O tipo de contrato deve ter até 80 caracteres."}), 400
     existente = TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), nome=nome).first()
-    if not existente:
-        existente = TipoContrato(ug=str(c["ug"]), gestao=str(c["gestao"]), nome=nome)
-        db.session.add(existente)
-        db.session.commit()
-    tipos_padrao = ["Continuado com mão de obra", "Continuado sem mão de obra", "Não continuado", "Assistência estudantil"]
-    tipos = list(dict.fromkeys(tipos_padrao + [x.nome for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]))
-    return jsonify({"ok": True, "nome": nome, "tipos_contrato": tipos}), 201
+    if existente:
+        return jsonify({"erro": "Já existe um tipo de contrato com esse nome."}), 409
+    existente = TipoContrato(ug=str(c["ug"]), gestao=str(c["gestao"]), nome=nome)
+    db.session.add(existente)
+    db.session.commit()
+    tipos = [x.nome for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]
+    detalhes = [{"id": x.id, "nome": x.nome} for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]
+    return jsonify({"ok": True, "nome": nome, "tipos_contrato": tipos, "tipos_contrato_detalhes": detalhes}), 201
+
+
+@dashboard_bp.put("/api/configuracoes/tipos-contrato/<int:tipo_id>")
+def api_atualizar_tipo_contrato(tipo_id):
+    c = campus_selecionado()
+    data = request.get_json(silent=True) or {}
+    nome = " ".join(str(data.get("nome") or "").strip().split())
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    if not nome or len(nome) > 80:
+        return jsonify({"erro": "Informe um nome com até 80 caracteres."}), 400
+    tipo = TipoContrato.query.filter_by(id=tipo_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+    if not tipo:
+        return jsonify({"erro": "Tipo de contrato não encontrado para este campus."}), 404
+    duplicado = TipoContrato.query.filter(TipoContrato.ug == str(c["ug"]), TipoContrato.gestao == str(c["gestao"]), TipoContrato.nome == nome, TipoContrato.id != tipo_id).first()
+    if duplicado:
+        return jsonify({"erro": "Já existe outro tipo com esse nome."}), 409
+    nome_anterior = tipo.nome
+    tipo.nome = nome
+    # Atualiza os contratos que já utilizavam a classificação renomeada.
+    ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), tipo_contrato=nome_anterior).update({"tipo_contrato": nome}, synchronize_session=False)
+    db.session.commit()
+    tipos = [x.nome for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]
+    detalhes = [{"id": x.id, "nome": x.nome} for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]
+    return jsonify({"ok": True, "nome": nome, "tipos_contrato": tipos, "tipos_contrato_detalhes": detalhes})
+
+
+@dashboard_bp.delete("/api/configuracoes/tipos-contrato/<int:tipo_id>")
+def api_excluir_tipo_contrato(tipo_id):
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    tipo = TipoContrato.query.filter_by(id=tipo_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+    if not tipo:
+        return jsonify({"erro": "Tipo de contrato não encontrado para este campus."}), 404
+    em_uso = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), tipo_contrato=tipo.nome).count()
+    if em_uso:
+        return jsonify({"erro": f'Não é possível excluir: este tipo está associado a {em_uso} contrato(s). Altere o tipo desses contratos antes de excluir.'}), 409
+    db.session.delete(tipo)
+    db.session.commit()
+    tipos = [x.nome for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]
+    detalhes = [{"id": x.id, "nome": x.nome} for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]
+    return jsonify({"ok": True, "tipos_contrato": tipos, "tipos_contrato_detalhes": detalhes})
 
 
 @dashboard_bp.post("/api/configuracoes/contratos")

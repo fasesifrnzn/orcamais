@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.162 - Gerenciamento completo de tipos de contratos
+- Substitui o cadastro avulso de tipos por um botão **Gerenciar tipos de contratos**, que abre um modal.
+- Modal permite adicionar, renomear e excluir tipos de contrato.
+- Renomear um tipo atualiza automaticamente os contratos do mesmo campus/gestão que utilizavam a classificação anterior.
+- A exclusão é bloqueada quando o tipo ainda está associado a contratos, evitando classificações órfãs.
+- Tipos padrão e classificações legadas já utilizadas passam a integrar o catálogo gerenciável do campus.
+- Os tipos continuam alimentando automaticamente os filtros da matriz de faturas e os campos de cadastro/edição de contratos.
+
 ## 0.5.161 - Correção do campo mês de renovação do contrato
 - Corrige os campos de mês de renovação no cadastro e na edição de contratos: as opções de janeiro a dezembro passam a ser renderizadas corretamente no HTML, em vez de exibir o código JavaScript literal no menu.
 - Mantém a opção “Não informado” e os valores numéricos de 1 a 12 esperados pela API.
