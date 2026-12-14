@@ -185,3 +185,7 @@ O Nginx Proxy Manager precisa estar conectado à mesma rede Docker `proxy_networ
 O serviço abre o SUAP no Chromium e mantém o perfil persistente para autenticação interativa. A API interna oferece `/health`, `/session/status`, `/session/pages` e `/session/navigate`, protegidas pelo cabeçalho `X-Orca-Token`. O ORÇA+ disponibiliza a verificação autenticada em `/api/suap/browser/status`. A navegação automatizada é limitada aos domínios `suap.ifrn.edu.br` e `portal.ifrn.edu.br`.
 
 A descoberta dos elementos reais da interface de Processos Eletrônicos e o download automatizado dos anexos ainda precisam ser validados com acesso autorizado no SUAP. Portanto, esta versão não afirma que a captura de PDF/XML já está concluída; ela entrega a infraestrutura segura para realizar essa validação. A importação assistida por upload permanece disponível como contingência.
+
+
+### Imagem do serviço de navegador SUAP (0.5.165)
+A imagem `ghcr.io/fasesifrnn/orcamais-suap-browser:0.5.165` é publicada pelo workflow do GitHub Actions em `.github/workflows/publish-suap-browser.yml`. Antes do primeiro deploy, aguarde o workflow concluir e configure o pacote GHCR como público para permitir o pull pelo Portainer sem credenciais adicionais.

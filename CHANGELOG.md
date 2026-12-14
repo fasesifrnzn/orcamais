@@ -1,3 +1,6 @@
+## 0.5.165
+- Publicação da imagem do navegador SUAP no GitHub Container Registry (GHCR), evitando pull de imagem inexistente durante o deploy da Stack.
+
 ## 0.5.164 — Infraestrutura de navegador SUAP
 
 - Adiciona serviço isolado `suap-browser` com Chromium persistente, Playwright, Xvfb e noVNC para autenticação interativa pelo usuário.
