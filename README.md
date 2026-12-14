@@ -126,3 +126,28 @@ O `docker-entrypoint.sh` executa automaticamente, nesta ordem, `python -m databa
 ### Versão 0.5.159
 
 A projeção de despesas passa a ser calculada por contrato, iniciando na competência posterior à última fatura real cadastrada. Meses anteriores ao primeiro lançamento real permanecem sem estimativa.
+
+
+## Importação assistida de documentos de processos SUAP (0.5.163)
+
+A tela de Faturas e Processos ganhou a opção **Importar do SUAP**. O módulo reutiliza a autenticação OAuth existente, guarda o access token criptografado no MySQL (não no cookie de sessão) e permite consultar documentos e analisar PDFs/XML após a configuração dos caminhos oficiais da API.
+
+### Configuração obrigatória
+
+No Portainer, mantenha `SECRET_KEY` como uma chave forte e estável (mínimo recomendado de 32 caracteres). O token OAuth é cifrado com uma chave derivada dela. Não altere `SECRET_KEY` depois de armazenar tokens; se alterar, os usuários deverão entrar novamente no SUAP.
+
+Confirme os endpoints disponíveis em `https://suap.ifrn.edu.br/api/docs` com um usuário autorizado e configure no ambiente: `SUAP_API_BASE_URL`, `SUAP_PROCESS_LOOKUP_PATH`, `SUAP_PROCESS_DOCUMENTS_PATH` e `SUAP_DOCUMENT_DOWNLOAD_PATH`. Os caminhos aceitam `{numero}` e `{id}`. Não foram fixados endpoints presumidos porque a disponibilidade e os nomes dos recursos de processos/documentos precisam ser confirmados no Swagger autenticado do IFRN.
+
+`SUAP_PROCESS_LOOKUP_PATH` deve retornar os metadados do processo; `SUAP_PROCESS_DOCUMENTS_PATH` deve retornar uma lista JSON de documentos; `SUAP_DOCUMENT_DOWNLOAD_PATH` deve retornar o conteúdo binário do documento. A resposta da listagem pode ser uma lista direta ou um objeto com `results`/`documentos`. Os itens devem expor um identificador em `id`, `pk`, `identificador` ou `documento_id`, e um nome em `nome`, `nome_arquivo`, `arquivo` ou `titulo`.
+
+### Limitações desta primeira entrega
+
+- O módulo consulta e analisa documentos, mas ainda não cadastra automaticamente faturas.
+- PDF com texto pesquisável e XML têm extração inicial; OCR de PDF digitalizado e normalização de diferentes padrões NFS-e ficam para a etapa seguinte.
+- A análise é uma prévia, não substitui a conferência humana.
+- O usuário só consegue acessar processos e documentos que o SUAP autorizar para o token OAuth.
+- O deploy executa a migração idempotente que cria `suap_tokens`.
+
+### Teste inicial
+
+Na tela de Faturas, clique em **Importar do SUAP**. O número de referência já vem preenchido com `23058.000123.2026-10`. Consulte e analise os documentos disponíveis. Se os endpoints ainda não estiverem configurados, a tela informará quais variáveis precisam ser preenchidas.

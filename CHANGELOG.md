@@ -583,3 +583,12 @@
 - Após salvar o valor de referência anual de um contrato, a matriz de faturas é recarregada via API sem atualizar a página inteira.
 - Recalcula valores estimados por competência, total real/projetado do contrato e totais gerais imediatamente.
 - Preserva a posição de rolagem da matriz e mantém filtros/ano selecionados.
+
+
+## 0.5.163 — Importação assistida de documentos SUAP
+- Adiciona conector HTTP autenticado para consulta de processos, listagem e download de documentos, com caminhos configuráveis após validação no Swagger institucional.
+- Persiste access token OAuth cifrado no MySQL, sem incluí-lo no cookie Flask.
+- Adiciona modal Importar do SUAP na página de faturas e prévia de análise de PDF/XML.
+- Adiciona extração inicial de campos fiscais em XML e PDFs com texto pesquisável.
+- Adiciona migração automática idempotente da tabela suap_tokens no deploy.
+- Mantém a confirmação manual; esta versão não cria faturas automaticamente nem executa OCR.

@@ -1,4 +1,5 @@
 import json
+import os
 import hashlib
 from decimal import Decimal
 from datetime import date, datetime
@@ -2138,11 +2139,99 @@ def suap_client_login():
     username = str(perfil.get("username") or perfil.get("login") or matricula).strip()
     if not nome and not username:
         return jsonify({"erro": "O SUAP não retornou uma identificação válida para o usuário."}), 401
+    # O token OAuth não vai para o cookie Flask: é criptografado e guardado no MySQL.
+    expires_in = data.get("expiresIn")
+    try:
+        expires_in = max(60, min(int(expires_in or 3600), 86400))
+    except (TypeError, ValueError):
+        expires_in = 3600
+    from datetime import timedelta
+    from sqlalchemy import text
+    from app.integrations.suap.security import encrypt_token
+    identidade = {"nome": nome or username, "matricula": matricula, "username": username}
+    try:
+        token_cifrado = encrypt_token(token)
+    except RuntimeError as exc:
+        return jsonify({"erro": str(exc)}), 503
+    db.session.execute(text("""INSERT INTO suap_tokens (username, token_cifrado, expira_em, atualizado_em)
+        VALUES (:username, :token, DATE_ADD(UTC_TIMESTAMP(), INTERVAL :ttl SECOND), UTC_TIMESTAMP())
+        ON DUPLICATE KEY UPDATE token_cifrado=VALUES(token_cifrado), expira_em=VALUES(expira_em), atualizado_em=VALUES(atualizado_em)"""),
+        {"username": username, "token": token_cifrado, "ttl": expires_in})
+    db.session.commit()
     session.clear()
     session["authenticated"] = True
-    session["suap_user"] = {"nome": nome or username, "matricula": matricula, "username": username}
+    session["suap_user"] = identidade
     session.permanent = True
-    return jsonify({"ok": True, "usuario": session["suap_user"]})
+    return jsonify({"ok": True, "usuario": identidade})
+
+
+def _suap_api_client():
+    """Recupera o token OAuth criptografado no banco para o usuário da sessão."""
+    from sqlalchemy import text
+    from app.integrations.suap.security import decrypt_token
+    from app.integrations.suap.client import SuapClient
+    username = str((session.get("suap_user") or {}).get("username") or "").strip()
+    if not username:
+        return None, (jsonify({"erro": "Usuário SUAP não identificado na sessão."}), 401)
+    row = db.session.execute(text("SELECT token_cifrado, expira_em FROM suap_tokens WHERE username=:u"), {"u": username}).mappings().first()
+    if not row:
+        return None, (jsonify({"erro": "Token de acesso à API não está disponível. Saia e entre novamente pelo SUAP."}), 401)
+    if row["expira_em"] and row["expira_em"].replace(tzinfo=None) <= datetime.utcnow():
+        return None, (jsonify({"erro": "Token SUAP expirado. Entre novamente para renovar a autorização."}), 401)
+    try:
+        return SuapClient(decrypt_token(row["token_cifrado"])), None
+    except RuntimeError as exc:
+        return None, (jsonify({"erro": str(exc)}), 401)
+
+
+@dashboard_bp.get("/api/suap/importacao/status")
+def suap_importacao_status():
+    cfg = _suap_config()
+    return jsonify({"oauth_configurado": bool(cfg["client_id"] and cfg["redirect_uri"]),
+        "token_servidor": bool((session.get("suap_user") or {}).get("username")),
+        "endpoints_configurados": bool(os.getenv("SUAP_PROCESS_LOOKUP_PATH") and os.getenv("SUAP_PROCESS_DOCUMENTS_PATH") and os.getenv("SUAP_DOCUMENT_DOWNLOAD_PATH")),
+        "processo_teste": "23058.000123.2026-10"})
+
+
+@dashboard_bp.get("/api/suap/processos/<path:numero>/documentos")
+def suap_listar_documentos():
+    from urllib.parse import quote
+    from app.integrations.suap.client import SuapAPIError
+    client, error = _suap_api_client()
+    if error: return error
+    lookup = os.getenv("SUAP_PROCESS_LOOKUP_PATH", "").replace("{numero}", quote(numero, safe=""))
+    docs_path = os.getenv("SUAP_PROCESS_DOCUMENTS_PATH", "").replace("{numero}", quote(numero, safe=""))
+    try:
+        processo = client.request("GET", lookup).json() if lookup else None
+        documentos = client.request("GET", docs_path).json() if docs_path else None
+        if isinstance(documentos, dict): documentos = documentos.get("results", documentos.get("documentos", []))
+        if not isinstance(documentos, list): raise SuapAPIError("A resposta de documentos do SUAP não está no formato de lista.", 502)
+        return jsonify({"processo": processo, "numero_processo": numero, "documentos": documentos})
+    except SuapAPIError as exc: return jsonify({"erro": str(exc)}), exc.status_code
+    except Exception:
+        current_app.logger.exception("Falha ao consultar documentos do processo SUAP")
+        return jsonify({"erro": "Resposta inesperada da API do SUAP. Consulte os logs técnicos."}), 502
+
+
+@dashboard_bp.post("/api/suap/documentos/analisar")
+def suap_analisar_documento():
+    from urllib.parse import quote
+    from app.integrations.suap.client import SuapAPIError
+    from app.integrations.suap.extraction import analyze
+    client, error = _suap_api_client()
+    if error: return error
+    data = request.get_json(silent=True) or {}
+    identificador = str(data.get("id") or "").strip()
+    nome = str(data.get("nome") or "documento").strip()[:255]
+    if not identificador: return jsonify({"erro": "Identificador do documento não informado."}), 400
+    path = os.getenv("SUAP_DOCUMENT_DOWNLOAD_PATH", "").replace("{id}", quote(identificador, safe=""))
+    try:
+        response = client.request("GET", path)
+        resultado = analyze(response.content, nome, response.headers.get("Content-Type", ""))
+        resultado["nome"] = nome
+        resultado["tamanho_bytes"] = len(response.content)
+        return jsonify(resultado)
+    except SuapAPIError as exc: return jsonify({"erro": str(exc)}), exc.status_code
 
 
 @dashboard_bp.get("/api/session")

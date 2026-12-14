@@ -74,6 +74,16 @@ def main():
             else:
                 print("[MIGRAÇÃO 0.5.159] tabela tipos_contrato já existe.", flush=True)
 
+        # 0.5.163: armazenamento server-side do token OAuth, sempre cifrado.
+        with engine.begin() as conn:
+            conn.execute(text("""CREATE TABLE IF NOT EXISTS suap_tokens (
+                username VARCHAR(150) NOT NULL PRIMARY KEY,
+                token_cifrado TEXT NOT NULL,
+                expira_em DATETIME NULL,
+                atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""))
+            print("[MIGRAÇÃO 0.5.163] armazenamento seguro de token SUAP verificado.", flush=True)
+
         # Verificação final independente do cache do inspector anterior.
         insp_final = inspect(engine)
         colunas_finais_faturas = {c["name"] for c in insp_final.get_columns("faturas")}
