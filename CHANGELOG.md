@@ -1,3 +1,12 @@
+## 0.5.164 — Infraestrutura de navegador SUAP
+
+- Adiciona serviço isolado `suap-browser` com Chromium persistente, Playwright, Xvfb e noVNC para autenticação interativa pelo usuário.
+- Mantém o navegador sem publicação direta de portas; o acesso visual deve ser encaminhado pelo Nginx Proxy Manager na rede externa `proxy_network`, protegido por Access List e HTTPS.
+- Adiciona API interna protegida por token para verificar a sessão do navegador, listar abas e navegar somente em domínios oficiais do IFRN.
+- Persiste o perfil do navegador em volume Docker para preservar a sessão enquanto válida.
+- Corrige a assinatura da rota de listagem de documentos SUAP para receber o número do processo.
+- A captura de documentos do processo ainda depende de mapear e validar a navegação/seletores reais do SUAP com uma sessão autorizada; esta versão prepara o navegador, não declara concluída a extração automática.
+
 # Changelog
 
 ## 0.5.162 - Gerenciamento completo de tipos de contratos
