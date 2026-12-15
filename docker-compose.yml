@@ -28,7 +28,7 @@ services:
       - proxy_network
 
   suap-browser:
-    image: ghcr.io/fasesifrnn/orcamais-suap-browser:0.5.167
+    image: ghcr.io/${GHCR_OWNER:-fasesifrnn}/orcamais-suap-browser:0.5.168
     container_name: orcamais-suap-browser
     restart: unless-stopped
     environment:

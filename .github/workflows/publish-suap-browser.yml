@@ -34,4 +34,4 @@ jobs:
         with:
           context: ./suap-browser
           push: true
-          tags: ghcr.io/fasesifrnn/orcamais-suap-browser:0.5.167
+          tags: ghcr.io/${{ github.repository_owner }}/orcamais-suap-browser:0.5.168
