@@ -102,6 +102,15 @@
 <datalist id="proc-contratos"></datalist>
 <div class="proc-modal" id="proc-modal"><div class="proc-modal-box"><h2 id="proc-modal-titulo">Novo processo</h2><form id="proc-form" class="proc-form">
  <input type="hidden" id="proc-id">
+ <div class="wide" style="padding:12px;border:1px solid #dce8e0;border-radius:10px;background:#f7fbf8">
+  <strong style="display:block;margin-bottom:6px">Importar dados do SUAP pelo HTML</strong>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+   <label style="flex:1;min-width:260px">Link do processo no SUAP<input id="proc-suap-url" type="url" placeholder="https://suap.ifrn.edu.br/processo_eletronico/processo/500613/"></label>
+   <button type="button" id="proc-suap-ler" class="btn btn-primary">Ler processo</button>
+  </div>
+  <div id="proc-suap-status" class="proc-hint" style="margin-top:7px">Requer a extensão ORÇA+ SUAP instalada no navegador e sessão ativa no SUAP.</div>
+  <div id="proc-suap-preview" style="display:none;margin-top:9px;padding:9px;background:#fff;border:1px solid #e3e9e5;border-radius:8px;max-height:220px;overflow:auto;white-space:pre-wrap;font-size:11px"></div>
+ </div>
  <label class="wide">Número do processo<input id="proc-processo" required maxlength="200"></label>
  <label class="wide">Descrição<input id="proc-descricao" maxlength="1000"></label>
  <label>Mês<select id="proc-mes">{% for m in range(1,13) %}<option value="{{m}}" {% if m==1 %}selected{% endif %}>{{"%02d"|format(m)}} - {{["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"][m-1]}}</option>{% endfor %}</select></label>
@@ -203,6 +212,29 @@
   if(editingRow?.classList.contains('proc-row-new')){cancelInlineRow(editingRow);return}
   addInlineRow();
  };$('proc-cancelar').onclick=()=>fechar('proc-modal');$('proc-siafi-cancelar').onclick=()=>fechar('proc-siafi-modal');$('proc-siafi-modal').addEventListener('click',e=>{if(e.target.id==='proc-siafi-modal')fechar('proc-siafi-modal')});
+
+ // Integração com a extensão do navegador: a extensão lê o DOM do SUAP e devolve os dados via postMessage.
+ let suapImportTimeout=null;
+ window.addEventListener('message',e=>{
+  if(e.source!==window||e.data?.type!=='ORCA_SUAP_IMPORT_RESULT')return;
+  clearTimeout(suapImportTimeout);
+  const d=e.data.payload||{};
+  if(!d.ok){$('proc-suap-status').textContent='Falha na leitura: '+(d.error||'não foi possível ler a página do SUAP');return}
+  const p=d.processo||{};
+  if(p.numero)$('proc-processo').value=p.numero;
+  if(p.assunto&&!$('proc-descricao').value)$('proc-descricao').value=p.assunto;
+  $('proc-suap-status').textContent=`Leitura concluída: ${p.numero||'número não identificado'} · ${d.documentos?.length||0} documento(s) identificado(s). Confira os dados antes de salvar.`;
+  $('proc-suap-preview').style.display='block';
+  $('proc-suap-preview').textContent=JSON.stringify({processo:p,documentos:d.documentos||[],metadados:d.metadados||{},url:d.url},null,2);
+ });
+ $('proc-suap-ler').onclick=()=>{
+  const raw=$('proc-suap-url').value.trim();
+  let parsed;try{parsed=new URL(raw)}catch(_){$('proc-suap-status').textContent='Informe um link válido do SUAP.';return}
+  if(parsed.hostname!=='suap.ifrn.edu.br'||!/^\/processo_eletronico\/processo\/\d+\/?$/.test(parsed.pathname)){$('proc-suap-status').textContent='Use o link direto de um processo do SUAP (ex.: /processo_eletronico/processo/500613/).';return}
+  $('proc-suap-status').textContent='Solicitando leitura ao navegador. Uma aba do SUAP será aberta; aguarde...';$('proc-suap-preview').style.display='none';
+  window.postMessage({type:'ORCA_SUAP_IMPORT_REQUEST',url:parsed.href},location.origin);
+  clearTimeout(suapImportTimeout);suapImportTimeout=setTimeout(()=>$('proc-suap-status').textContent='Tempo esgotado. Confira se a extensão está instalada/ativada e se você está autenticado no SUAP.',35000);
+ };
  $('proc-form').onsubmit=async e=>{e.preventDefault();const id=$('proc-id').value,body={processo:$('proc-processo').value,descricao:$('proc-descricao').value,mes:$('proc-mes').value,ano:$('proc-ano-form').value,contrato:$('proc-contrato').value,fornecedor:$('proc-fornecedor').value,valor:$('proc-valor').value};try{await req(id?`/api/processos-pagamento/${id}`:'/api/processos-pagamento',{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});fechar('proc-modal');await carregar()}catch(e){alert(e.message)}};
  $('proc-linhas').ondblclick=e=>{const tr=e.target.closest('tr[data-id]');if(tr&&!e.target.closest('button,input,select'))beginInlineEdit(tr,processos.find(x=>x.id===Number(tr.dataset.id)),false)};
  $('proc-linhas').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const row=b.closest('tr');if(b.classList.contains('proc-row-save')){await saveInlineRow(row);return}if(b.classList.contains('proc-row-cancel')){cancelInlineRow(row);return}const x=processos.find(y=>y.id===Number(b.dataset.id));if(b.classList.contains('proc-editar'))abrirForm(x);if(b.classList.contains('proc-pago')){try{await req(`/api/faturas/${x.id}/pagamento-manual`,{method:'POST'});await carregar()}catch(err){alert(err.message)}}if(b.classList.contains('proc-desfazer-pago')){if(!confirm(`Desfazer a baixa manual do processo ${x.processo}?`))return;try{await req(`/api/faturas/${x.id}/pagamento-manual`,{method:'DELETE'});await carregar()}catch(err){alert(err.message)}}if(b.classList.contains('proc-excluir')){if(!confirm(`Excluir o processo ${x.processo}? Esta operação não poderá ser desfeita.`))return;try{await req(`/api/processos-pagamento/${x.id}`,{method:'DELETE'});await carregar()}catch(e){alert(e.message)}}if(b.classList.contains('proc-autorizar'))await registrarAutorizacao([x.id]);if(b.classList.contains('proc-desfazer')){if(!confirm(`Desfazer a autorização do processo ${x.processo}?`))return;try{await req('/api/processos-pagamento/desfazer-autorizacao-lote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:[x.id]})});await carregar()}catch(err){alert(err.message)}}if(b.classList.contains('proc-vincular')){siafiId=x.id;$('proc-siafi-resumo').textContent=`Processo ${x.processo} · ${x.fornecedor||'Fornecedor não informado'} · ${String(x.mes).padStart(2,'0')}/${x.ano} · ${fmt(x.valor)}`;$('proc-siafi-modal').classList.add('open');try{await carregarDocsSiafi(x)}catch(e){$('proc-siafi-linhas').innerHTML=`<tr><td colspan="6">${esc(e.message)}</td></tr>`;$('proc-siafi-contagem').textContent='Falha na consulta';}}};

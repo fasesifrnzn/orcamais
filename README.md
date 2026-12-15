@@ -164,3 +164,7 @@ Os caminhos não são presumidos pelo sistema. Devem ser conferidos no Swagger a
 O módulo analisa inicialmente PDFs com texto pesquisável e arquivos XML. PDFs digitalizados podem exigir OCR, e diferentes padrões de documentos fiscais precisam de validação. A análise é uma prévia para conferência humana; não cadastra faturas automaticamente.
 
 **Alternativa operacional:** quando um processo ou documento não estiver disponível pela API, o usuário pode utilizar o fluxo de envio manual de documentos já disponível no ORÇA+. A retirada do serviço de navegador não altera o login OAuth nem os dados existentes no MySQL.
+
+
+## Leitura experimental de processos SUAP (0.5.175)
+A pasta `extensao_suap` contém uma extensão Manifest V3 para Edge/Chrome. Consulte `extensao_suap/INSTALACAO.md`. A leitura é feita no navegador autenticado e apresenta uma prévia; não grava dados automaticamente.

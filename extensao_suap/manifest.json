@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "ORÇA+ – Leitor SUAP",
+  "version": "0.1.0",
+  "description": "Lê os dados visíveis de processos do SUAP e envia uma prévia ao ORÇA+.",
+  "permissions": [
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://suap.ifrn.edu.br/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://orcamais.fases.site/*"
+      ],
+      "js": [
+        "orcamais-bridge.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://suap.ifrn.edu.br/processo_eletronico/processo/*"
+      ],
+      "js": [
+        "suap-reader.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

@@ -1,3 +1,6 @@
+## 0.5.175
+- Adiciona integração experimental com extensão Edge/Chrome para leitura do HTML de processos SUAP autenticados e pré-visualização no formulário de processos.
+
 ## 0.5.174\n- Torna clicáveis os números dos processos nos lançamentos da competência, abrindo a pesquisa correspondente no SUAP em nova aba.\n\n## 0.5.173 — abrir processo SUAP em nova aba
 - Retorna à infraestrutura Docker simples da versão anterior: somente o container Flask principal, sem Playwright, Chromium, navegador remoto ou dependências extras.
 - Na tela de importação assistida de faturas, o botão de consulta abre o SUAP em uma nova aba e mantém o ORÇA+ aberto.
