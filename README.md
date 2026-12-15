@@ -136,9 +136,7 @@ A tela de Faturas e Processos ganhou a opção **Importar do SUAP**. O módulo r
 
 No Portainer, mantenha `SECRET_KEY` como uma chave forte e estável (mínimo recomendado de 32 caracteres). O token OAuth é cifrado com uma chave derivada dela. Não altere `SECRET_KEY` depois de armazenar tokens; se alterar, os usuários deverão entrar novamente no SUAP.
 
-Confirme os endpoints disponíveis em `https://suap.ifrn.edu.br/api/docs` com um usuário autorizado e configure no ambiente: `SUAP_API_BASE_URL`, `SUAP_PROCESS_LOOKUP_PATH`, `SUAP_PROCESS_DOCUMENTS_PATH` e `SUAP_DOCUMENT_DOWNLOAD_PATH`. Os caminhos aceitam `{numero}` e `{id}`. Não foram fixados endpoints presumidos porque a disponibilidade e os nomes dos recursos de processos/documentos precisam ser confirmados no Swagger autenticado do IFRN.
-
-`SUAP_PROCESS_LOOKUP_PATH` deve retornar os metadados do processo; `SUAP_PROCESS_DOCUMENTS_PATH` deve retornar uma lista JSON de documentos; `SUAP_DOCUMENT_DOWNLOAD_PATH` deve retornar o conteúdo binário do documento. A resposta da listagem pode ser uma lista direta ou um objeto com `results`/`documentos`. Os itens devem expor um identificador em `id`, `pk`, `identificador` ou `documento_id`, e um nome em `nome`, `nome_arquivo`, `arquivo` ou `titulo`.
+A API do SUAP do IFRN não disponibiliza endpoints para pesquisar processos administrativos e seus documentos. Por isso, a consulta é assistida: o ORÇA+ abre o SUAP em uma nova aba, copia o número informado e mantém a tela original aberta. A pesquisa do processo e a consulta dos documentos são realizadas manualmente na interface oficial do SUAP. Não configure endpoints fictícios de processos/documentos.
 
 ### Limitações desta primeira entrega
 
@@ -152,16 +150,13 @@ Confirme os endpoints disponíveis em `https://suap.ifrn.edu.br/api/docs` com um
 
 Na tela de Faturas, clique em **Importar do SUAP**. O número de referência já vem preenchido com `23058.000123.2026-10`. Consulte e analise os documentos disponíveis. Se os endpoints ainda não estiverem configurados, a tela informará quais variáveis precisam ser preenchidas.
 
-## Integração direta com a API do SUAP (0.5.170)
+## Integração direta com a API do SUAP (0.5.173)
 
 O ORÇA+ mantém o login institucional via OAuth2 e utiliza o token de acesso do usuário para consultar os recursos da API oficial do SUAP, sem executar um navegador Chromium separado.
 
 A integração de processos e documentos depende da confirmação dos endpoints disponíveis no Swagger autenticado do IFRN. Configure no ambiente da Stack:
 
 - `SUAP_API_BASE_URL`: base da API (padrão `https://suap.ifrn.edu.br`);
-- `SUAP_PROCESS_LOOKUP_PATH`: caminho para consultar os metadados do processo; aceita `{numero}`;
-- `SUAP_PROCESS_DOCUMENTS_PATH`: caminho para listar documentos do processo; aceita `{numero}`;
-- `SUAP_DOCUMENT_DOWNLOAD_PATH`: caminho para baixar o documento; aceita `{id}`;
 - `SUAP_API_TIMEOUT`: tempo limite das requisições, em segundos.
 
 Os caminhos não são presumidos pelo sistema. Devem ser conferidos no Swagger autenticado do SUAP/IFRN e preenchidos com os recursos aos quais o usuário possui permissão.
@@ -169,14 +164,3 @@ Os caminhos não são presumidos pelo sistema. Devem ser conferidos no Swagger a
 O módulo analisa inicialmente PDFs com texto pesquisável e arquivos XML. PDFs digitalizados podem exigir OCR, e diferentes padrões de documentos fiscais precisam de validação. A análise é uma prévia para conferência humana; não cadastra faturas automaticamente.
 
 **Alternativa operacional:** quando um processo ou documento não estiver disponível pela API, o usuário pode utilizar o fluxo de envio manual de documentos já disponível no ORÇA+. A retirada do serviço de navegador não altera o login OAuth nem os dados existentes no MySQL.
-
-
-## Navegador SUAP integrado ao ORÇA+ (0.5.172 — versão de teste)
-
-Esta versão incorpora Playwright e Chromium à mesma imagem/container Flask do ORÇA+, sem segundo serviço Docker, GHCR, Docker Hub ou VNC separado. A imagem-base oficial do Playwright já traz o Chromium e as bibliotecas de sistema necessárias; o build instala apenas as dependências Python do projeto.
-
-Após o deploy, entre no ORÇA+ e abra `/suap/navegador`. Clique em **Iniciar / abrir SUAP**. A tela do Chromium é exibida no próprio ORÇA+; o usuário pode clicar na imagem e digitar nos campos para concluir manualmente o login institucional. O sistema não solicita nem armazena a senha SUAP.
-
-O perfil do navegador é persistido no volume Docker `suap_browser_profile`, montado em `/app/data/suap-profile`. O navegador roda em modo headless e sua tela é apresentada por capturas de tela autenticadas. A navegação automatizada está restrita no serviço aos domínios `suap.ifrn.edu.br` e `portal.ifrn.edu.br`.
-
-**Escopo desta versão de teste:** fornece uma sessão persistente e controlável para validar login e navegação manual assistida. Ainda não implementa a identificação automática dos controles da tela de processos, a pesquisa automática por número nem o download automático dos documentos. Essas etapas dependem de observar e validar o fluxo real do SUAP após a autenticação.

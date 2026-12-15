@@ -1,18 +1,9 @@
-## 0.5.172 — corrigir dependências do Chromium no build Docker
-- Usa a imagem oficial `mcr.microsoft.com/playwright/python:v1.51.0-noble`, que já inclui Chromium e suas dependências de sistema.
-- Remove `playwright install --with-deps chromium` do build da aplicação, evitando a instalação de pacotes do sistema nessa etapa.
-- Mantém Playwright `1.51.0`, navegador no container principal e volume persistente do perfil SUAP.
+## 0.5.173 — abrir processo SUAP em nova aba
+- Retorna à infraestrutura Docker simples da versão anterior: somente o container Flask principal, sem Playwright, Chromium, navegador remoto ou dependências extras.
+- Na tela de importação assistida de faturas, o botão de consulta abre o SUAP em uma nova aba e mantém o ORÇA+ aberto.
+- O número informado é copiado para a área de transferência para ser colado na pesquisa do SUAP. A busca e a navegação do processo são realizadas pelo próprio usuário no SUAP.
+- Remove da interface a tentativa de consultar processos/documentos por endpoints de API que não estão disponíveis no SUAP do IFRN.
 
-## 0.5.171 — navegador SUAP integrado em um único container (teste)
-- Incorpora Playwright e Chromium à imagem do serviço `app`; não cria um segundo container nem utiliza GHCR.
-- Adiciona interface autenticada `/suap/navegador` para iniciar o navegador, visualizar capturas de tela, clicar, digitar e enviar teclas.
-- Persiste o perfil Chromium no volume Docker `suap_browser_profile`.
-- Restringe navegação a `suap.ifrn.edu.br` e `portal.ifrn.edu.br`.
-- Esta entrega valida login e navegação assistida; automação de busca e download de documentos ainda não está implementada.
-
-## 0.5.170 — disponibilizar configuração dos endpoints SUAP no container
-- Expõe `SUAP_API_BASE_URL`, `SUAP_PROCESS_LOOKUP_PATH`, `SUAP_PROCESS_DOCUMENTS_PATH`, `SUAP_DOCUMENT_DOWNLOAD_PATH` e `SUAP_API_TIMEOUT` no ambiente do serviço `app` pelo Docker Compose.
-- Permite configurar os caminhos da API do SUAP nas variáveis da Stack do Portainer, sem editar o container manualmente.
 
 ## 0.5.169 — simplificação da integração SUAP
 - Remove o serviço separado `suap-browser` (Chromium, Playwright, Xvfb e noVNC), sua imagem GHCR, workflow de publicação e endpoint de status do navegador.

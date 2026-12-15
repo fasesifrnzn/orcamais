@@ -1,11 +1,7 @@
-# Imagem oficial do Playwright: já contém Chromium e dependências de sistema.
-# Evita instalar dependências do navegador durante o build da aplicação.
-FROM mcr.microsoft.com/playwright/python:v1.51.0-noble
+FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
-    SUAP_BROWSER_PROFILE_DIR=/app/data/suap-profile
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
@@ -15,8 +11,7 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 COPY . .
 
-RUN mkdir -p /app/data/suap-profile \
-    && chmod +x docker-entrypoint.sh
+RUN chmod +x docker-entrypoint.sh
 
 EXPOSE 5000
 
