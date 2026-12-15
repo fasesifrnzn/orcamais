@@ -2184,6 +2184,104 @@ def _suap_api_client():
         return None, (jsonify({"erro": str(exc)}), 401)
 
 
+
+@dashboard_bp.get("/suap/navegador")
+def suap_navegador():
+    if not session.get("authenticated"):
+        return redirect(url_for("dashboard.login"))
+    return render_template("dashboard/suap_navegador.html")
+
+
+def _suap_browser_authorized():
+    return bool(session.get("authenticated"))
+
+
+@dashboard_bp.post("/api/suap/browser/start")
+def suap_browser_start():
+    if not _suap_browser_authorized():
+        return jsonify({"error": "Autenticação necessária."}), 401
+    try:
+        from app.services.suap_browser_service import start_browser, navigate
+        page = start_browser()
+        if not page.url or page.url == "about:blank":
+            navigate("https://suap.ifrn.edu.br/")
+        return jsonify({"running": True, "url": page.url, "title": page.title()})
+    except Exception as exc:
+        current_app.logger.exception("Falha ao iniciar navegador assistido SUAP")
+        return jsonify({"error": str(exc)}), 500
+
+
+@dashboard_bp.get("/api/suap/browser/status")
+def suap_browser_status():
+    if not _suap_browser_authorized():
+        return jsonify({"error": "Autenticação necessária."}), 401
+    try:
+        from app.services.suap_browser_service import status
+        return jsonify(status())
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@dashboard_bp.get("/api/suap/browser/screenshot")
+def suap_browser_screenshot():
+    if not _suap_browser_authorized():
+        return jsonify({"error": "Autenticação necessária."}), 401
+    try:
+        import base64
+        from app.services.suap_browser_service import screenshot
+        return jsonify({"image": base64.b64encode(screenshot()).decode("ascii")})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 503
+
+
+@dashboard_bp.post("/api/suap/browser/click")
+def suap_browser_click():
+    if not _suap_browser_authorized():
+        return jsonify({"error": "Autenticação necessária."}), 401
+    try:
+        from app.services.suap_browser_service import click
+        data = request.get_json(silent=True) or {}
+        return jsonify(click(data.get("x", 0), data.get("y", 0)))
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@dashboard_bp.post("/api/suap/browser/type")
+def suap_browser_type():
+    if not _suap_browser_authorized():
+        return jsonify({"error": "Autenticação necessária."}), 401
+    try:
+        from app.services.suap_browser_service import type_text
+        data = request.get_json(silent=True) or {}
+        return jsonify(type_text(str(data.get("text") or "")))
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@dashboard_bp.post("/api/suap/browser/key")
+def suap_browser_key():
+    if not _suap_browser_authorized():
+        return jsonify({"error": "Autenticação necessária."}), 401
+    try:
+        from app.services.suap_browser_service import press_key
+        data = request.get_json(silent=True) or {}
+        return jsonify(press_key(str(data.get("key") or "")))
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@dashboard_bp.post("/api/suap/browser/stop")
+def suap_browser_stop():
+    if not _suap_browser_authorized():
+        return jsonify({"error": "Autenticação necessária."}), 401
+    try:
+        from app.services.suap_browser_service import stop_browser
+        stop_browser()
+        return jsonify({"running": False})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
 @dashboard_bp.get("/api/suap/importacao/status")
 def suap_importacao_status():
     cfg = _suap_config()

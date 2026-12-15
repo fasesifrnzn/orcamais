@@ -1,3 +1,10 @@
+## 0.5.171 — navegador SUAP integrado em um único container (teste)
+- Incorpora Playwright e Chromium à imagem do serviço `app`; não cria um segundo container nem utiliza GHCR.
+- Adiciona interface autenticada `/suap/navegador` para iniciar o navegador, visualizar capturas de tela, clicar, digitar e enviar teclas.
+- Persiste o perfil Chromium no volume Docker `suap_browser_profile`.
+- Restringe navegação a `suap.ifrn.edu.br` e `portal.ifrn.edu.br`.
+- Esta entrega valida login e navegação assistida; automação de busca e download de documentos ainda não está implementada.
+
 ## 0.5.170 — disponibilizar configuração dos endpoints SUAP no container
 - Expõe `SUAP_API_BASE_URL`, `SUAP_PROCESS_LOOKUP_PATH`, `SUAP_PROCESS_DOCUMENTS_PATH`, `SUAP_DOCUMENT_DOWNLOAD_PATH` e `SUAP_API_TIMEOUT` no ambiente do serviço `app` pelo Docker Compose.
 - Permite configurar os caminhos da API do SUAP nas variáveis da Stack do Portainer, sem editar o container manualmente.

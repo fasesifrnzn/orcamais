@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h3 class="mb-1">Navegador SUAP</h3>
+      <div class="text-muted small">Sessão isolada e persistente para autenticação e navegação assistida.</div>
+    </div>
+    <div class="d-flex gap-2">
+      <button class="btn btn-primary" id="start">Iniciar / abrir SUAP</button>
+      <button class="btn btn-outline-secondary" id="refresh">Atualizar tela</button>
+      <button class="btn btn-outline-danger" id="stop">Encerrar navegador</button>
+    </div>
+  </div>
+  <div class="alert alert-info small">
+    Faça o login diretamente no SUAP nesta janela. O ORÇA+ não solicita nem armazena sua senha institucional.
+    A sessão fica no volume persistente do servidor. Nesta versão, a navegação é assistida; a extração automática de processos será implementada após validarmos o fluxo real da tela do SUAP.
+  </div>
+  <div class="card">
+    <div class="card-header d-flex flex-wrap justify-content-between gap-2">
+      <span id="browser-status">Navegador não iniciado</span>
+      <span class="small text-muted" id="browser-url"></span>
+    </div>
+    <div class="card-body text-center">
+      <img id="browser-screen" alt="Tela do navegador SUAP" style="width:100%;max-width:1365px;height:auto;border:1px solid #ddd;cursor:crosshair;display:none">
+      <div id="empty" class="text-muted py-5">Clique em “Iniciar / abrir SUAP” para abrir a sessão.</div>
+    </div>
+  </div>
+  <div class="card mt-3">
+    <div class="card-body">
+      <label for="browser-text" class="form-label">Digitar na página do SUAP</label>
+      <div class="input-group">
+        <input id="browser-text" class="form-control" placeholder="Clique em um campo na tela acima e digite aqui">
+        <button id="send-text" class="btn btn-outline-primary">Digitar</button>
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        {% for key in ["ENTER","TAB","ESC","BACKSPACE","ARROWDOWN","ARROWUP"] %}
+        <button class="btn btn-sm btn-outline-secondary key-btn" data-key="{{key}}">{{key}}</button>
+        {% endfor %}
+      </div>
+      <div class="form-text">Para clicar, clique diretamente na imagem da tela. A atualização ocorre automaticamente a cada 2 segundos.</div>
+    </div>
+  </div>
+  <div id="browser-error" class="alert alert-danger mt-3 d-none"></div>
+</div>
+<script>
+(() => {
+  const screen = document.getElementById('browser-screen');
+  const status = document.getElementById('browser-status');
+  const url = document.getElementById('browser-url');
+  const empty = document.getElementById('empty');
+  const error = document.getElementById('browser-error');
+  let busy = false;
+  async function api(path, body) {
+    const r = await fetch(path, {method: body ? 'POST' : 'GET', headers: body ? {'Content-Type':'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || data.erro || `HTTP ${r.status}`);
+    return data;
+  }
+  function showError(e) { error.textContent = e.message || String(e); error.classList.remove('d-none'); }
+  async function update() {
+    if (busy) return;
+    busy = true;
+    try {
+      const d = await api('/api/suap/browser/status');
+      status.textContent = d.running ? `Navegador ativo — ${d.title || ''}` : 'Navegador não iniciado';
+      url.textContent = d.url || '';
+      if (d.running) {
+        const shot = await api('/api/suap/browser/screenshot');
+        screen.src = 'data:image/jpeg;base64,' + shot.image;
+        screen.style.display = 'inline-block'; empty.style.display = 'none';
+      } else {
+        screen.style.display = 'none'; empty.style.display = 'block';
+      }
+    } catch(e) { showError(e); }
+    finally { busy = false; }
+  }
+  document.getElementById('start').onclick = async () => {
+    try { error.classList.add('d-none'); await api('/api/suap/browser/start', {}); await update(); } catch(e) { showError(e); }
+  };
+  document.getElementById('refresh').onclick = update;
+  document.getElementById('stop').onclick = async () => {
+    try { await api('/api/suap/browser/stop', {}); await update(); } catch(e) { showError(e); }
+  };
+  screen.onclick = async ev => {
+    try {
+      const rect = screen.getBoundingClientRect();
+      const x = (ev.clientX - rect.left) * (screen.naturalWidth / rect.width);
+      const y = (ev.clientY - rect.top) * (screen.naturalHeight / rect.height);
+      await api('/api/suap/browser/click', {x,y}); await update();
+    } catch(e) { showError(e); }
+  };
+  document.getElementById('send-text').onclick = async () => {
+    try {
+      const input = document.getElementById('browser-text');
+      await api('/api/suap/browser/type', {text:input.value}); input.value=''; await update();
+    } catch(e) { showError(e); }
+  };
+  document.querySelectorAll('.key-btn').forEach(b => b.onclick = async () => {
+    try { await api('/api/suap/browser/key', {key:b.dataset.key}); await update(); } catch(e) { showError(e); }
+  });
+  update();
+  setInterval(update, 2000);
+})();
+</script>
+{% endblock %}

@@ -169,3 +169,14 @@ Os caminhos não são presumidos pelo sistema. Devem ser conferidos no Swagger a
 O módulo analisa inicialmente PDFs com texto pesquisável e arquivos XML. PDFs digitalizados podem exigir OCR, e diferentes padrões de documentos fiscais precisam de validação. A análise é uma prévia para conferência humana; não cadastra faturas automaticamente.
 
 **Alternativa operacional:** quando um processo ou documento não estiver disponível pela API, o usuário pode utilizar o fluxo de envio manual de documentos já disponível no ORÇA+. A retirada do serviço de navegador não altera o login OAuth nem os dados existentes no MySQL.
+
+
+## Navegador SUAP integrado ao ORÇA+ (0.5.171 — versão de teste)
+
+Esta versão incorpora Playwright e Chromium à mesma imagem/container Flask do ORÇA+, sem segundo serviço Docker, GHCR, Docker Hub ou VNC separado.
+
+Após o deploy, entre no ORÇA+ e abra `/suap/navegador`. Clique em **Iniciar / abrir SUAP**. A tela do Chromium é exibida no próprio ORÇA+; o usuário pode clicar na imagem e digitar nos campos para concluir manualmente o login institucional. O sistema não solicita nem armazena a senha SUAP.
+
+O perfil do navegador é persistido no volume Docker `suap_browser_profile`, montado em `/app/data/suap-profile`. O navegador roda em modo headless e sua tela é apresentada por capturas de tela autenticadas. A navegação automatizada está restrita no serviço aos domínios `suap.ifrn.edu.br` e `portal.ifrn.edu.br`.
+
+**Escopo desta versão de teste:** fornece uma sessão persistente e controlável para validar login e navegação manual assistida. Ainda não implementa a identificação automática dos controles da tela de processos, a pesquisa automática por número nem o download automático dos documentos. Essas etapas dependem de observar e validar o fluxo real do SUAP após a autenticação.
