@@ -1,3 +1,8 @@
+## 0.5.176
+- Integra o leitor HTML do SUAP diretamente ao modal "Importar documentos do SUAP" em Controle de faturas.
+- O modal aceita link direto ou ID do processo e apresenta prévia de metadados, links e texto extraído.
+- Corrige a comunicação entre a página do ORÇA+ e a extensão.
+
 ## 0.5.175
 - Adiciona integração experimental com extensão Edge/Chrome para leitura do HTML de processos SUAP autenticados e pré-visualização no formulário de processos.
 
