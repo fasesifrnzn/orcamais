@@ -1,4 +1,4 @@
-## 0.5.173 — abrir processo SUAP em nova aba
+## 0.5.174\n- Torna clicáveis os números dos processos nos lançamentos da competência, abrindo a pesquisa correspondente no SUAP em nova aba.\n\n## 0.5.173 — abrir processo SUAP em nova aba
 - Retorna à infraestrutura Docker simples da versão anterior: somente o container Flask principal, sem Playwright, Chromium, navegador remoto ou dependências extras.
 - Na tela de importação assistida de faturas, o botão de consulta abre o SUAP em uma nova aba e mantém o ORÇA+ aberto.
 - O número informado é copiado para a área de transferência para ser colado na pesquisa do SUAP. A busca e a navegação do processo são realizadas pelo próprio usuário no SUAP.
