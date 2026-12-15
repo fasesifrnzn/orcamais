@@ -1,3 +1,7 @@
+## 0.5.168 — correção do proprietário GHCR no deploy
+- Fixa a imagem do serviço `suap-browser` em `ghcr.io/fasesifrzn/orcamais-suap-browser:0.5.168`, alinhando o Compose ao proprietário usado na publicação pelo GitHub Actions.
+- Remove a dependência da variável opcional `GHCR_OWNER` para evitar divergência de proprietário durante o deploy pelo Portainer.
+
 ## 0.5.168
 - Corrige o owner do GHCR: workflow usa github.repository_owner; Compose permite configurar GHCR_OWNER.
 
