@@ -171,9 +171,9 @@ O módulo analisa inicialmente PDFs com texto pesquisável e arquivos XML. PDFs 
 **Alternativa operacional:** quando um processo ou documento não estiver disponível pela API, o usuário pode utilizar o fluxo de envio manual de documentos já disponível no ORÇA+. A retirada do serviço de navegador não altera o login OAuth nem os dados existentes no MySQL.
 
 
-## Navegador SUAP integrado ao ORÇA+ (0.5.171 — versão de teste)
+## Navegador SUAP integrado ao ORÇA+ (0.5.172 — versão de teste)
 
-Esta versão incorpora Playwright e Chromium à mesma imagem/container Flask do ORÇA+, sem segundo serviço Docker, GHCR, Docker Hub ou VNC separado.
+Esta versão incorpora Playwright e Chromium à mesma imagem/container Flask do ORÇA+, sem segundo serviço Docker, GHCR, Docker Hub ou VNC separado. A imagem-base oficial do Playwright já traz o Chromium e as bibliotecas de sistema necessárias; o build instala apenas as dependências Python do projeto.
 
 Após o deploy, entre no ORÇA+ e abra `/suap/navegador`. Clique em **Iniciar / abrir SUAP**. A tela do Chromium é exibida no próprio ORÇA+; o usuário pode clicar na imagem e digitar nos campos para concluir manualmente o login institucional. O sistema não solicita nem armazena a senha SUAP.
 

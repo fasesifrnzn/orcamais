@@ -1,3 +1,8 @@
+## 0.5.172 — corrigir dependências do Chromium no build Docker
+- Usa a imagem oficial `mcr.microsoft.com/playwright/python:v1.51.0-noble`, que já inclui Chromium e suas dependências de sistema.
+- Remove `playwright install --with-deps chromium` do build da aplicação, evitando a instalação de pacotes do sistema nessa etapa.
+- Mantém Playwright `1.51.0`, navegador no container principal e volume persistente do perfil SUAP.
+
 ## 0.5.171 — navegador SUAP integrado em um único container (teste)
 - Incorpora Playwright e Chromium à imagem do serviço `app`; não cria um segundo container nem utiliza GHCR.
 - Adiciona interface autenticada `/suap/navegador` para iniciar o navegador, visualizar capturas de tela, clicar, digitar e enviar teclas.

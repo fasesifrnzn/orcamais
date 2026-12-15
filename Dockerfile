@@ -1,4 +1,6 @@
-FROM python:3.12-slim
+# Imagem oficial do Playwright: já contém Chromium e dependências de sistema.
+# Evita instalar dependências do navegador durante o build da aplicação.
+FROM mcr.microsoft.com/playwright/python:v1.51.0-noble
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -9,8 +11,7 @@ WORKDIR /app
 
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt \
-    && python -m playwright install --with-deps chromium
+    && pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
