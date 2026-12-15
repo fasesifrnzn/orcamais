@@ -1,3 +1,7 @@
+## 0.5.170 — disponibilizar configuração dos endpoints SUAP no container
+- Expõe `SUAP_API_BASE_URL`, `SUAP_PROCESS_LOOKUP_PATH`, `SUAP_PROCESS_DOCUMENTS_PATH`, `SUAP_DOCUMENT_DOWNLOAD_PATH` e `SUAP_API_TIMEOUT` no ambiente do serviço `app` pelo Docker Compose.
+- Permite configurar os caminhos da API do SUAP nas variáveis da Stack do Portainer, sem editar o container manualmente.
+
 ## 0.5.169 — simplificação da integração SUAP
 - Remove o serviço separado `suap-browser` (Chromium, Playwright, Xvfb e noVNC), sua imagem GHCR, workflow de publicação e endpoint de status do navegador.
 - Remove as variáveis `SUAP_BROWSER_API_URL`, `SUAP_BROWSER_API_TOKEN` e `SUAP_BROWSER_VNC_PASSWORD` do Compose e do `.env.example`.

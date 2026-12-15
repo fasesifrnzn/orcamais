@@ -152,7 +152,7 @@ Confirme os endpoints disponíveis em `https://suap.ifrn.edu.br/api/docs` com um
 
 Na tela de Faturas, clique em **Importar do SUAP**. O número de referência já vem preenchido com `23058.000123.2026-10`. Consulte e analise os documentos disponíveis. Se os endpoints ainda não estiverem configurados, a tela informará quais variáveis precisam ser preenchidas.
 
-## Integração direta com a API do SUAP (0.5.169)
+## Integração direta com a API do SUAP (0.5.170)
 
 O ORÇA+ mantém o login institucional via OAuth2 e utiliza o token de acesso do usuário para consultar os recursos da API oficial do SUAP, sem executar um navegador Chromium separado.
 

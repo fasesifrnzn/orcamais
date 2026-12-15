@@ -19,6 +19,11 @@ services:
       SUAP_REDIRECT_URI: ${SUAP_REDIRECT_URI:-}
       SUAP_BASE_URL: ${SUAP_BASE_URL:-https://suap.ifrn.edu.br}
       SUAP_SCOPE: ${SUAP_SCOPE:-identificacao email documentos_pessoais}
+      SUAP_API_BASE_URL: ${SUAP_API_BASE_URL:-https://suap.ifrn.edu.br}
+      SUAP_PROCESS_LOOKUP_PATH: ${SUAP_PROCESS_LOOKUP_PATH:-}
+      SUAP_PROCESS_DOCUMENTS_PATH: ${SUAP_PROCESS_DOCUMENTS_PATH:-}
+      SUAP_DOCUMENT_DOWNLOAD_PATH: ${SUAP_DOCUMENT_DOWNLOAD_PATH:-}
+      SUAP_API_TIMEOUT: ${SUAP_API_TIMEOUT:-30}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-1}
       FLASK_ENV: ${FLASK_ENV:-production}
     networks:
