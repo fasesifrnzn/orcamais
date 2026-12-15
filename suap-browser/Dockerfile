@@ -5,7 +5,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    xvfb x11vnc novnc websockify fluxbox \
+    xvfb x11vnc novnc websockify fluxbox python3.12-venv \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/suap-browser

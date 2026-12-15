@@ -1,4 +1,7 @@
-## 0.5.166
+## 0.5.167
+- Corrige a criação do ambiente virtual do serviço SUAP Browser instalando python3.12-venv na imagem.
+
+## 0.5.167
 - Corrige build do serviço SUAP Browser: instala dependências Python em virtualenv isolado para evitar conflito com pacotes Debian da imagem-base Playwright.
 
 ## 0.5.165
