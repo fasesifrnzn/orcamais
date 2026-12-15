@@ -1,3 +1,6 @@
+## 0.5.166
+- Corrige build do serviço SUAP Browser: instala dependências Python em virtualenv isolado para evitar conflito com pacotes Debian da imagem-base Playwright.
+
 ## 0.5.165
 - Publicação da imagem do navegador SUAP no GitHub Container Registry (GHCR), evitando pull de imagem inexistente durante o deploy da Stack.
 
