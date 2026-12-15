@@ -1,3 +1,8 @@
+## 0.5.168 — build local sem referência de imagem remota
+- Remove `image:` do serviço `suap-browser`; o Compose gera o nome local da imagem durante o build.
+- Mantém `build.context: ./suap-browser` e `dockerfile: Dockerfile`, evitando que o Portainer tente executar pull de `orcamais-suap-browser:0.5.168` em um registry inexistente.
+- Preserva o container, volume persistente, redes e variáveis do serviço.
+
 ## 0.5.168 — build local do serviço SUAP Browser
 - O serviço `suap-browser` passa a ser construído localmente pelo Docker Compose a partir de `./suap-browser`, evitando o pull da imagem no GHCR durante o deploy.
 - Mantém o nome/tag local `orcamais-suap-browser:0.5.168`; preserva o volume persistente `suap_browser_profile` e as variáveis de ambiente existentes.

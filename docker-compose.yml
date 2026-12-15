@@ -28,7 +28,6 @@ services:
       - proxy_network
 
   suap-browser:
-    image: orcamais-suap-browser:0.5.168
     build:
       context: ./suap-browser
       dockerfile: Dockerfile
