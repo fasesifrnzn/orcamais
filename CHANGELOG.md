@@ -1,3 +1,7 @@
+## 0.5.168 — build local do serviço SUAP Browser
+- O serviço `suap-browser` passa a ser construído localmente pelo Docker Compose a partir de `./suap-browser`, evitando o pull da imagem no GHCR durante o deploy.
+- Mantém o nome/tag local `orcamais-suap-browser:0.5.168`; preserva o volume persistente `suap_browser_profile` e as variáveis de ambiente existentes.
+
 ## 0.5.168 — correção do proprietário GHCR no deploy
 - Fixa a imagem do serviço `suap-browser` em `ghcr.io/fasesifrzn/orcamais-suap-browser:0.5.168`, alinhando o Compose ao proprietário usado na publicação pelo GitHub Actions.
 - Remove a dependência da variável opcional `GHCR_OWNER` para evitar divergência de proprietário durante o deploy pelo Portainer.
