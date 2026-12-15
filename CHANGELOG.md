@@ -1,15 +1,8 @@
-## 0.5.168 — build local sem referência de imagem remota
-- Remove `image:` do serviço `suap-browser`; o Compose gera o nome local da imagem durante o build.
-- Mantém `build.context: ./suap-browser` e `dockerfile: Dockerfile`, evitando que o Portainer tente executar pull de `orcamais-suap-browser:0.5.168` em um registry inexistente.
-- Preserva o container, volume persistente, redes e variáveis do serviço.
-
-## 0.5.168 — build local do serviço SUAP Browser
-- O serviço `suap-browser` passa a ser construído localmente pelo Docker Compose a partir de `./suap-browser`, evitando o pull da imagem no GHCR durante o deploy.
-- Mantém o nome/tag local `orcamais-suap-browser:0.5.168`; preserva o volume persistente `suap_browser_profile` e as variáveis de ambiente existentes.
-
-## 0.5.168 — correção do proprietário GHCR no deploy
-- Fixa a imagem do serviço `suap-browser` em `ghcr.io/fasesifrzn/orcamais-suap-browser:0.5.168`, alinhando o Compose ao proprietário usado na publicação pelo GitHub Actions.
-- Remove a dependência da variável opcional `GHCR_OWNER` para evitar divergência de proprietário durante o deploy pelo Portainer.
+## 0.5.169 — simplificação da integração SUAP
+- Remove o serviço separado `suap-browser` (Chromium, Playwright, Xvfb e noVNC), sua imagem GHCR, workflow de publicação e endpoint de status do navegador.
+- Remove as variáveis `SUAP_BROWSER_API_URL`, `SUAP_BROWSER_API_TOKEN` e `SUAP_BROWSER_VNC_PASSWORD` do Compose e do `.env.example`.
+- Preserva a autenticação OAuth2 do SUAP, o armazenamento criptografado do token, o cliente HTTP da API, a análise inicial de PDF/XML e o fluxo de envio manual de documentos.
+- A consulta de processos/documentos permanece condicionada à configuração dos endpoints oficiais confirmados no Swagger autenticado do IFRN.
 
 ## 0.5.168
 - Corrige o owner do GHCR: workflow usa github.repository_owner; Compose permite configurar GHCR_OWNER.

@@ -2184,27 +2184,6 @@ def _suap_api_client():
         return None, (jsonify({"erro": str(exc)}), 401)
 
 
-@dashboard_bp.get("/api/suap/browser/status")
-def suap_browser_status():
-    if not session.get("authenticated"):
-        return jsonify({"erro": "Autenticação necessária."}), 401
-    browser_url = os.getenv("SUAP_BROWSER_API_URL", "").rstrip("/")
-    browser_token = os.getenv("SUAP_BROWSER_API_TOKEN", "")
-    if not browser_url or not browser_token:
-        return jsonify({"configurado": False, "conectado": False,
-                        "mensagem": "Serviço de navegador SUAP ainda não configurado."}), 503
-    try:
-        import requests
-        response = requests.get(browser_url + "/session/status",
-            headers={"X-Orca-Token": browser_token}, timeout=8)
-        response.raise_for_status()
-        return jsonify({"configurado": True, "conectado": True, **response.json()})
-    except Exception:
-        current_app.logger.exception("Falha ao consultar serviço de navegador SUAP")
-        return jsonify({"configurado": True, "conectado": False,
-                        "mensagem": "Serviço de navegador indisponível. Consulte os logs do container."}), 503
-
-
 @dashboard_bp.get("/api/suap/importacao/status")
 def suap_importacao_status():
     cfg = _suap_config()

@@ -21,29 +21,9 @@ services:
       SUAP_SCOPE: ${SUAP_SCOPE:-identificacao email documentos_pessoais}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-1}
       FLASK_ENV: ${FLASK_ENV:-production}
-      SUAP_BROWSER_API_URL: http://orcamais-suap-browser:8000
-      SUAP_BROWSER_API_TOKEN: ${SUAP_BROWSER_API_TOKEN:?Defina SUAP_BROWSER_API_TOKEN nas variáveis da Stack}
     networks:
       - database_network
       - proxy_network
-
-  suap-browser:
-    build:
-      context: ./suap-browser
-      dockerfile: Dockerfile
-    container_name: orcamais-suap-browser
-    restart: unless-stopped
-    environment:
-      SUAP_BROWSER_API_TOKEN: ${SUAP_BROWSER_API_TOKEN:?Defina SUAP_BROWSER_API_TOKEN nas variáveis da Stack}
-      SUAP_BROWSER_VNC_PASSWORD: ${SUAP_BROWSER_VNC_PASSWORD:?Defina SUAP_BROWSER_VNC_PASSWORD nas variáveis da Stack}
-    volumes:
-      - suap_browser_profile:/data
-    shm_size: "1gb"
-    networks:
-      - proxy_network
-
-volumes:
-  suap_browser_profile:
 
 networks:
   database_network:

@@ -152,40 +152,20 @@ Confirme os endpoints disponíveis em `https://suap.ifrn.edu.br/api/docs` com um
 
 Na tela de Faturas, clique em **Importar do SUAP**. O número de referência já vem preenchido com `23058.000123.2026-10`. Consulte e analise os documentos disponíveis. Se os endpoints ainda não estiverem configurados, a tela informará quais variáveis precisam ser preenchidas.
 
+## Integração direta com a API do SUAP (0.5.169)
 
-## Navegador assistido para SUAP (0.5.164)
+O ORÇA+ mantém o login institucional via OAuth2 e utiliza o token de acesso do usuário para consultar os recursos da API oficial do SUAP, sem executar um navegador Chromium separado.
 
-Esta versão acrescenta o serviço Docker `suap-browser`, separado da aplicação Flask. Ele executa Chromium com perfil persistente, Playwright e uma interface noVNC para que o próprio usuário autentique no SUAP. O serviço participa somente da rede externa `proxy_network` e não publica portas diretamente no host.
+A integração de processos e documentos depende da confirmação dos endpoints disponíveis no Swagger autenticado do IFRN. Configure no ambiente da Stack:
 
-### Variáveis obrigatórias na Stack do Portainer
+- `SUAP_API_BASE_URL`: base da API (padrão `https://suap.ifrn.edu.br`);
+- `SUAP_PROCESS_LOOKUP_PATH`: caminho para consultar os metadados do processo; aceita `{numero}`;
+- `SUAP_PROCESS_DOCUMENTS_PATH`: caminho para listar documentos do processo; aceita `{numero}`;
+- `SUAP_DOCUMENT_DOWNLOAD_PATH`: caminho para baixar o documento; aceita `{id}`;
+- `SUAP_API_TIMEOUT`: tempo limite das requisições, em segundos.
 
-Configure duas variáveis novas em **Environment variables** da Stack `orcamais` antes de atualizar:
+Os caminhos não são presumidos pelo sistema. Devem ser conferidos no Swagger autenticado do SUAP/IFRN e preenchidos com os recursos aos quais o usuário possui permissão.
 
-- `SUAP_BROWSER_API_TOKEN`: segredo aleatório longo (mínimo 40 caracteres), usado na comunicação interna entre ORÇA+ e o serviço de navegador.
-- `SUAP_BROWSER_VNC_PASSWORD`: senha exclusiva para a sessão visual do Chromium (considere que o protocolo VNC tradicional utiliza somente os oito primeiros caracteres).
+O módulo analisa inicialmente PDFs com texto pesquisável e arquivos XML. PDFs digitalizados podem exigir OCR, e diferentes padrões de documentos fiscais precisam de validação. A análise é uma prévia para conferência humana; não cadastra faturas automaticamente.
 
-Não reutilize senha institucional, `SECRET_KEY` ou token OAuth. Não publique esses valores no Git.
-
-### Publicação do navegador pelo Nginx Proxy Manager
-
-Depois que o serviço estiver `running`, crie um Proxy Host:
-
-- Domain: `suap.orcamais.fases.site`
-- Scheme: `http`
-- Forward Hostname/IP: `orcamais-suap-browser`
-- Forward Port: `6080`
-- Websockets Support: ligado
-- Access List: lista privada com autenticação; não use Publicly Accessible.
-- SSL: certificado válido e Force SSL.
-
-O Nginx Proxy Manager precisa estar conectado à mesma rede Docker `proxy_network`, como já confirmado na instalação. O noVNC também solicita a senha VNC configurada na Stack. Não exponha a porta 6080 diretamente no host.
-
-### Limites desta entrega
-
-O serviço abre o SUAP no Chromium e mantém o perfil persistente para autenticação interativa. A API interna oferece `/health`, `/session/status`, `/session/pages` e `/session/navigate`, protegidas pelo cabeçalho `X-Orca-Token`. O ORÇA+ disponibiliza a verificação autenticada em `/api/suap/browser/status`. A navegação automatizada é limitada aos domínios `suap.ifrn.edu.br` e `portal.ifrn.edu.br`.
-
-A descoberta dos elementos reais da interface de Processos Eletrônicos e o download automatizado dos anexos ainda precisam ser validados com acesso autorizado no SUAP. Portanto, esta versão não afirma que a captura de PDF/XML já está concluída; ela entrega a infraestrutura segura para realizar essa validação. A importação assistida por upload permanece disponível como contingência.
-
-
-### Imagem do serviço de navegador SUAP (0.5.165)
-A imagem `ghcr.io/fasesifrnn/orcamais-suap-browser:0.5.165` é publicada pelo workflow do GitHub Actions em `.github/workflows/publish-suap-browser.yml`. Antes do primeiro deploy, aguarde o workflow concluir e configure o pacote GHCR como público para permitir o pull pelo Portainer sem credenciais adicionais.
+**Alternativa operacional:** quando um processo ou documento não estiver disponível pela API, o usuário pode utilizar o fluxo de envio manual de documentos já disponível no ORÇA+. A retirada do serviço de navegador não altera o login OAuth nem os dados existentes no MySQL.
