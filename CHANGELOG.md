@@ -1,3 +1,8 @@
+## 0.5.184
+- Corrige a atualização de lançamentos: grava explicitamente a categoria_id e trata conflitos de chave de importação com resposta JSON 409.
+- Adiciona rollback e log de exceção na rota de edição para evitar resposta HTML opaca em erros internos.
+- O formulário interpreta respostas não JSON e apresenta o status HTTP e um trecho da resposta para facilitar diagnóstico.
+
 ## 0.5.183
 - Após excluir lançamento, remove o registro do estado local e atualiza imediatamente o modal, sem manter a linha excluída.
 - Atualiza somente a célula mensal e o total do contrato afetado, sem recarregar ou reordenar a tabela inteira.

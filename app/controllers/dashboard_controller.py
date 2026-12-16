@@ -9,6 +9,7 @@ import calendar
 import re
 from flask import Blueprint, jsonify, render_template, request, current_app, session, redirect, url_for
 from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from app import db
 from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, Categoria, ContratoGerencial, VinculoFornecedorContrato, ContratoEmpenho, ContratoValorReferencia, FaturaCadastro, AlteracaoRubrica, TipoContrato
 from app.services.execucao_service import ExecucaoService
@@ -2721,7 +2722,9 @@ def atualizar_fatura_cadastrada(fatura_id):
     c = campus_selecionado()
     if not c:
         return jsonify({"erro": "Campus inválido."}), 400
-    reg = FaturaCadastro.query.filter_by(id=fatura_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
+    reg = FaturaCadastro.query.filter_by(
+        id=fatura_id, ug=str(c["ug"]), gestao=str(c["gestao"])
+    ).first()
     if not reg:
         return jsonify({"erro": "Lançamento cadastrado não encontrado."}), 404
     d = request.get_json(silent=True) or {}
@@ -2744,17 +2747,34 @@ def atualizar_fatura_cadastrada(fatura_id):
     empenho_codigo = str(d.get("empenho_codigo", reg.empenho_codigo or "")).strip() or None
     if empenho_codigo and not _validar_empenho_da_fatura(c, categoria, empenho_codigo, fornecedor):
         return jsonify({"erro": "O empenho selecionado não está vinculado ao contrato e ao fornecedor desta fatura."}), 409
-    reg.categoria = categoria
-    reg.empenho_codigo = empenho_codigo
-    reg.fornecedor = fornecedor
-    reg.mes, reg.ano, reg.valor = mes, ano, valor
-    reg.processo = processo
-    reg.descricao = str(d.get("descricao", reg.descricao or "")).strip()
-    reg.chave_importacao = hashlib.sha256(
-        f'{c["ug"]}|{c["gestao"]}|{ano}|{mes}|{processo}|{reg.contrato}|{reg.fornecedor}|{empenho_codigo or ""}|{float(valor):.2f}'.encode()
-    ).hexdigest()
-    db.session.commit()
-    return jsonify({"ok": True, "id": reg.id, "contrato": reg.contrato, "fornecedor": reg.fornecedor, "mes": reg.mes, "ano": reg.ano, "empenho_codigo": reg.empenho_codigo or ""})
+
+    try:
+        reg.categoria_id = categoria.id if categoria else None
+        reg.empenho_codigo = empenho_codigo
+        reg.fornecedor = fornecedor
+        reg.mes, reg.ano, reg.valor = mes, ano, valor
+        reg.processo = processo
+        reg.descricao = str(d.get("descricao", reg.descricao or "")).strip()
+        reg.chave_importacao = hashlib.sha256(
+            f'{c["ug"]}|{c["gestao"]}|{ano}|{mes}|{processo}|{contrato}|{fornecedor}|{empenho_codigo or ""}|{float(valor):.2f}'.encode()
+        ).hexdigest()
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({
+            "erro": "Já existe outro lançamento com os mesmos dados de identificação. Verifique processo, contrato, competência, fornecedor e valor."
+        }), 409
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Erro ao atualizar lançamento de fatura %s", fatura_id)
+        return jsonify({"erro": "O servidor encontrou um erro ao atualizar o lançamento. Consulte o log da aplicação para identificar a causa."}), 500
+
+    return jsonify({
+        "ok": True, "id": reg.id, "contrato": reg.contrato,
+        "fornecedor": reg.fornecedor, "mes": reg.mes, "ano": reg.ano,
+        "empenho_codigo": reg.empenho_codigo or ""
+    })
+
 
 @dashboard_bp.delete("/api/faturas/<int:fatura_id>")
 def excluir_fatura_cadastrada(fatura_id):
