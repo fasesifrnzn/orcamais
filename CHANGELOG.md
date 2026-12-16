@@ -1,3 +1,7 @@
+## 0.5.180
+- Troca o controle de recolhimento por um sinal de menos discreto, que muda para mais ao recolher a linha, sem caixa, borda ou aumento da altura.
+- Reforça a regra de peso normal para a quantidade de faturas nas células azuis.
+
 ## 0.5.179\n- Substitui o botão quadrado de recolhimento por um chevron pequeno, discreto e sem contorno.
 - Restaura o rótulo compacto "1 fatura" / "2 faturas" e remove o negrito desnecessário nas células azuis pendentes.
 - Exibe cada fornecedor em uma etiqueta individual com borda suave abaixo do contrato.
