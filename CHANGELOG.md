@@ -1,3 +1,7 @@
+## 0.5.179\n- Substitui o botão quadrado de recolhimento por um chevron pequeno, discreto e sem contorno.
+- Restaura o rótulo compacto "1 fatura" / "2 faturas" e remove o negrito desnecessário nas células azuis pendentes.
+- Exibe cada fornecedor em uma etiqueta individual com borda suave abaixo do contrato.
+
 ## 0.5.178
 - Reforça a diferenciação visual entre faturas reais cadastradas e estimativas na matriz mensal.
 - Faturas reais não pagas passam a ter destaque azul, valor e identificação em maior contraste, mantendo a barra de pagamento em 0% quando ainda não há pagamento registrado.
