@@ -651,6 +651,20 @@
  $('opcoes-escolher-fatura').addEventListener('click',async e=>{
   // currentTarget deixa de estar disponível após await; capture a lista/célula antes da requisição.
   const container=e.currentTarget,lista=container._faturas||[],celula=container._cell;
+  const excluir=e.target.closest('[data-excluir-indice]');
+  if(excluir){
+    const f=lista[Number(excluir.dataset.excluirIndice)];if(!f?.cadastro_id)return;
+    const detalhe=(f.pagamentos||[]).length?' Este lançamento possui pagamentos vinculados ao SIAFI.':(f.pagamento_manual?' Este lançamento possui baixa manual registrada.':'');
+    if(!confirm(`Confirma excluir o lançamento ${f.processo||'(sem processo)'} no valor de ${fmt(f.valor_fatura)}?${detalhe}\\n\\nA exclusão não poderá ser desfeita.`))return;
+    excluir.disabled=true;
+    try{
+      const r=await fetch(`/api/faturas/${f.cadastro_id}?campus=${campus()}`,{method:'DELETE'});
+      const d=await r.json();if(!r.ok)throw Error(d.erro||'Não foi possível excluir o lançamento.');
+      const contexto=retornoEscolha||{codigo:(f.contrato||'SEM CONTRATO').trim(),mes:Number(String(f.competencia||'').slice(0,2))||1,ano:Number(String(f.competencia||'').slice(-4))||Number($('ano-faturas').value)};
+      await carregar();abrirEscolhaAtualizada(contexto);
+    }catch(err){alert(err.message);excluir.disabled=false;}
+    return;
+  }
   const toggle=e.target.closest('[data-toggle-pago-indice]');
   if(toggle){const idx=Number(toggle.dataset.togglePagoIndice),f=lista[idx];if(!f?.cadastro_id)return;const desfazer=!!f.pagamento_manual;if(desfazer&&!confirm('Desfazer a baixa manual? Os documentos já vinculados ao SIAFI serão preservados.'))return;toggle.disabled=true;try{const r=await fetch(`/api/faturas/${f.cadastro_id}/pagamento-manual?campus=${campus()}`,{method:desfazer?'DELETE':'POST'}),d=await r.json();if(!r.ok)throw Error(d.erro||'Não foi possível atualizar a baixa');f.pagamento_manual=!!d.pagamento_manual;f.pagamento_manual_em=d.pagamento_manual_em||'';f.pagamento_manual_por=d.pagamento_manual_por||'';const comp=String(f.competencia||'');atualizarCelulaMatriz({codigo:(f.contrato||'SEM CONTRATO').trim(),mes:Number(comp.slice(0,2))||1,ano:Number(comp.slice(-4))||Number($('ano-faturas').value)});abrirEscolhaFatura(lista,celula);}catch(err){alert(err.message);toggle.disabled=false;}return;}
   const vincular=e.target.closest('[data-vincular-indice]');if(vincular){const f=lista[Number(vincular.dataset.vincularIndice)];if(!f?.cadastro_id)return;faturaAtual=f;const comp=String(f.competencia||'');retornoEscolha=contextoCompetencia((f.contrato||'SEM CONTRATO').trim(),Number(comp.slice(0,2))||1,Number(comp.slice(-4))||Number($('ano-faturas').value));$('modal-escolher-fatura').hidden=true;await abrirSeletorPagamentos();return;}

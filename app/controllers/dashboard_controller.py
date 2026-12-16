@@ -1217,15 +1217,9 @@ def api_configuracoes_contratos():
             refs_json.append({"id": None, "contrato_id": contrato.id, "exercicio": exercicio_atual,
                 "criterio": criterio_padrao, "valor": money(valor_padrao),
                 "meses_considerados": meses_padrao, "automatico": True})
-    # Mantém os tipos tradicionais e os tipos legados já usados em contratos
-    # dentro do catálogo gerenciável deste campus/gestão.
-    tipos_padrao = ["Continuado com mão de obra", "Continuado sem mão de obra", "Não continuado", "Assistência estudantil"]
-    tipos_existentes = {x.nome for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()}
-    tipos_legados = [str(x.tipo_contrato).strip() for x in contratos if x.tipo_contrato and str(x.tipo_contrato).strip()]
-    for nome_tipo in dict.fromkeys(tipos_padrao + tipos_legados):
-        if nome_tipo not in tipos_existentes:
-            db.session.add(TipoContrato(ug=str(c["ug"]), gestao=str(c["gestao"]), nome=nome_tipo))
-    db.session.commit()
+    # O catálogo de tipos é persistente e gerenciado explicitamente pelo usuário.
+    # Não recriar automaticamente tipos excluídos: isso fazia o item reaparecer
+    # sempre que a tela fosse recarregada ou o modal fosse reaberto.
     tipos_cadastrados = TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()
     tipos = [x.nome for x in tipos_cadastrados]
     return jsonify({

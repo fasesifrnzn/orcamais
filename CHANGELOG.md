@@ -1,4 +1,4 @@
-## 0.5.181
+## 0.5.182\n- Corrige o evento de clique do botão Excluir no modal de lançamentos da competência.\n- Impede que o catálogo de tipos de contrato recrie automaticamente tipos removidos ao recarregar a tela.\n- Mantém a exclusão de tipo condicionada à ausência de contratos associados.\n\n## 0.5.181
 - Adiciona opção Excluir no modal "Lançamentos desta competência".
 - A exclusão é permitida somente para lançamentos sem pagamentos vinculados ao SIAFI e sem baixa manual registrada.
 - Atualiza a lista e a matriz após a exclusão.
