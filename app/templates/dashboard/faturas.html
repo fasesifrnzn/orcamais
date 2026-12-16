@@ -38,6 +38,100 @@
 .tabela-faturas-sticky tr.linha-total-geral th{left:0;z-index:5;text-align:left}
 .tabela-faturas-sticky tr.linha-total-geral td{text-align:center;font-variant-numeric:tabular-nums}
 .tabela-faturas-sticky tr.linha-total-geral .total-geral-valor{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;font-weight:700}
+
+/* 0.5.177 — correção de dimensionamento do modal de lançamento */
+#modal-cadastro-fatura .fatura-modal-card{
+  width:min(760px,calc(100vw - 32px));
+  max-width:760px;
+  max-height:calc(100vh - 32px);
+  overflow-y:auto;
+  overflow-x:hidden;
+  box-sizing:border-box;
+}
+#modal-cadastro-fatura .fatura-modal-card *,
+#modal-cadastro-fatura .fatura-modal-card *::before,
+#modal-cadastro-fatura .fatura-modal-card *::after{box-sizing:border-box}
+#modal-cadastro-fatura .fatura-context-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  min-width:0;
+}
+#modal-cadastro-fatura .fatura-context-grid>div{min-width:0;overflow-wrap:anywhere}
+#modal-cadastro-fatura #form-cadastro-fatura{width:100%;min-width:0}
+#modal-cadastro-fatura .fatura-form-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  width:100%;
+  min-width:0;
+}
+#modal-cadastro-fatura .fatura-form-grid>label{
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  width:100%;
+}
+#modal-cadastro-fatura .fatura-form-grid input,
+#modal-cadastro-fatura .fatura-form-grid select{
+  display:block;
+  width:100%!important;
+  max-width:100%;
+  min-width:0;
+  box-sizing:border-box;
+}
+#modal-cadastro-fatura .fatura-form-grid .fatura-description-field{grid-column:1/-1}
+#modal-cadastro-fatura .fatura-modal-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+@media(max-width:620px){
+  #modal-cadastro-fatura .fatura-context-grid{grid-template-columns:1fr}
+  #modal-cadastro-fatura .fatura-form-grid{grid-template-columns:1fr}
+  #modal-cadastro-fatura .fatura-form-grid .fatura-description-field{grid-column:auto}
+}
+
+/* Recolhimento individual das linhas da matriz por contrato */
+.fatura-row-toggle{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:22px;height:22px;min-width:22px;margin-right:5px;padding:0;
+  border:1px solid #cbd9d0;border-radius:5px;background:#fff;color:#246443;
+  font-size:13px;line-height:1;vertical-align:middle;cursor:pointer;
+}
+.fatura-row-toggle:hover{background:#eaf4ed;border-color:#8db49a}
+.fatura-row-toggle[aria-expanded="false"]{transform:rotate(-90deg)}
+#tabela-matriz-faturas tr.fatura-linha-recolhida td{display:none!important}
+#tabela-matriz-faturas tr.fatura-linha-recolhida th{height:42px}
+#tabela-matriz-faturas tr.fatura-linha-recolhida .fornecedores-contrato-matriz{display:none}
+
+
+/* 0.5.178 — diferenciar fatura real cadastrada de estimativa */
+.tabela-faturas-sticky tbody td[data-mes-col].fatura-cadastrada:not(.fatura-paga-matriz){
+  background:#eaf4ff!important;
+  background-image:linear-gradient(#eaf4ff,#eaf4ff)!important;
+  box-shadow:inset 0 0 0 1px #c5dcf4!important;
+}
+.tabela-faturas-sticky tbody td[data-mes-col].fatura-cadastrada:not(.fatura-paga-matriz) .fatura-valor-matriz{
+  color:#174f83!important;font-weight:750!important;
+}
+.tabela-faturas-sticky tbody td[data-mes-col].fatura-cadastrada:not(.fatura-paga-matriz) .fatura-qtd{
+  color:#315f86!important;font-weight:650!important;
+}
+.tabela-faturas-sticky tbody td[data-mes-col].fatura-cadastrada:not(.fatura-paga-matriz) .progresso-fatura{
+  background:#d5e3f0!important;
+}
+.tabela-faturas-sticky tbody td[data-mes-col].fatura-cadastrada:not(.fatura-paga-matriz) .progresso-fatura>div{
+  background:#2878bd!important;
+}
+.tabela-faturas-sticky tbody td[data-mes-col].fatura-cadastrada:not(.fatura-paga-matriz) .fatura-percentual{
+  color:#315f86!important;
+}
+.tabela-faturas-sticky tbody td[data-mes-col].fatura-estimada-matriz{
+  background:#f6f9f7!important;color:#9aa9a0!important;
+  box-shadow:none!important;
+}
+.tabela-faturas-sticky tbody td[data-mes-col].fatura-estimada-matriz .fatura-valor-estimado,
+.tabela-faturas-sticky tbody td[data-mes-col].fatura-estimada-matriz .fatura-qtd{
+  color:#8b9a91!important;font-weight:400!important;
+}
+
 </style>
 
 <div class="page-faturas">
@@ -369,10 +463,19 @@
    const mapa=new Map(); for(const c of (configContratos.contratos||[])){mapa.set(c.codigo,{contrato:c.codigo,descricao:c.descricao||'',tipo_contrato:c.tipo_contrato||'',meses:Array.from({length:12},()=>[])});} for(const f of faturas){const contrato=(f.contrato||'').trim()||'SEM CONTRATO';if(!mapa.has(contrato))mapa.set(contrato,{contrato,descricao:'',tipo_contrato:'',meses:Array.from({length:12},()=>[])});let m=Number(String(f.competencia||'').slice(0,2));if(!m||m>12)m=Number(f.mes)||0;if(m>=1&&m<=12)mapa.get(contrato).meses[m-1].push(f);}
    const rows=[...mapa.values()];
    const estimativas=construirEstimativas(rows,Number($('ano-faturas').value));
-   $('linhas-faturas').innerHTML=rows.map((g,gi)=>{const total=g.meses.flat().reduce((s,f)=>s+Number(f.valor_fatura||0),0);const estimadoAno=g.meses.reduce((s,arr,mi)=>s+(!arr.length?(estimativas.get(`${g.contrato}|${mi+1}`)||0):0),0);const fornecedores=(configContratos.vinculos||[]).filter(v=>v.contrato_codigo===g.contrato).map(v=>v.fornecedor_nome||v.fornecedor_codigo).filter(Boolean);const nomes=[...new Set(fornecedores)];return `<tr data-tipo-contrato="${esc(g.tipo_contrato||'')}" data-sort-contrato="${esc(g.contrato)}" data-sort-total="${total+estimadoAno}"><th><button type="button" class="link-contrato-faturas" data-contrato="${esc(g.contrato)}" title="Ver/gerenciar fornecedores">${esc(g.contrato)}</button><small class="fornecedores-contrato-matriz">${nomes.length?esc(nomes.join(' · ')):'Nenhum fornecedor vinculado'}</small></th>${g.meses.map((arr,mi)=>{const v=arr.reduce((s,f)=>s+Number(f.valor_fatura||0),0);const estimado=!arr.length?(estimativas.get(`${g.contrato}|${mi+1}`)||0):0;const pago=arr.reduce((s,f)=>s+pagoConsiderado(f),0);const temVinculoSiafi=arr.some(f=>(f.pagamentos||[]).length>0);const pct=v>0?Math.min(100,pago/v*100):0;const falta=Math.max(0,v-pago);const completo=v>0&&pago>=v-0.009;const dica=completo?`Fatura(s) completa(s): ${fmt(pago)} de ${fmt(v)}.`:`Pago/alocado: ${fmt(pago)} de ${fmt(v)}. Falta pagar: ${fmt(falta)}.`;const valorCelula=arr.length?v:estimado;return `<td class="${arr.length?'fatura-cadastrada':''} ${completo?'fatura-paga-matriz':''} ${estimado?'fatura-estimada-matriz':''}" data-sort-valor="${valorCelula}" data-mes-col="${mi+1}" data-contrato="${esc(g.contrato)}" data-mes="${mi+1}" title="${estimado?`Estimativa com base no valor de referência: ${fmt(estimado)}. Cadastre a fatura para substituir pelo valor real.`:'Duplo clique para cadastrar; clique para ver processos'}">${arr.length?`<span class="fatura-valor-matriz" title="${esc(fmt(v))}">${esc(fmtMatriz(v))}</span><small class="fatura-qtd">${arr.length} ${arr.length===1?'fatura':'faturas'}</small><div class="progresso-fatura" title="${esc(dica)}"><div style="width:${pct}%;background:${completo?'#16803c':'#2f75c9'}"></div></div><div class="fatura-percentual-linha"><small class="fatura-percentual" title="${esc(dica)}">${Math.round(pct)}%</small>${temVinculoSiafi?iconeVinculoSiafi:''}</div>`:estimado?`<span class="fatura-valor-matriz fatura-valor-estimado" title="Estimado: ${esc(fmt(estimado))}">${esc(fmtMatriz(estimado))}</span><small class="fatura-qtd">Estimado</small>`:'<span style="color:#888">＋ Cadastrar</span>'}</td>`}).join('')}<td><strong class="fatura-total-matriz" title="Total real das faturas cadastradas: ${esc(fmt(total))}">${esc(fmtMatriz(total))}</strong><small class="fatura-total-projetado"><span class="fatura-info-projecao" tabindex="0" role="img" aria-label="Informações sobre o valor projetado" title="Valor projetado: soma do total real das faturas cadastradas com as estimativas dos meses futuros ainda sem fatura. A estimativa usa a média dos últimos 12 meses; quando não há histórico suficiente, usa a última fatura real disponível.">i</span><span title="Real + estimado: ${esc(fmt(total+estimadoAno))}">${esc(fmt(total+estimadoAno))}</span></small></td></tr>`}).join('')||'<tr><td colspan="14">Nenhum processo/fatura encontrado. Importe a aba PAGAMENTOS na página Processos.</td></tr>';
+   $('linhas-faturas').innerHTML=rows.map((g,gi)=>{const total=g.meses.flat().reduce((s,f)=>s+Number(f.valor_fatura||0),0);const estimadoAno=g.meses.reduce((s,arr,mi)=>s+(!arr.length?(estimativas.get(`${g.contrato}|${mi+1}`)||0):0),0);const fornecedores=(configContratos.vinculos||[]).filter(v=>v.contrato_codigo===g.contrato).map(v=>v.fornecedor_nome||v.fornecedor_codigo).filter(Boolean);const nomes=[...new Set(fornecedores)];return `<tr data-tipo-contrato="${esc(g.tipo_contrato||'')}" data-sort-contrato="${esc(g.contrato)}" data-sort-total="${total+estimadoAno}"><th><button type="button" class="fatura-row-toggle" aria-expanded="true" aria-label="Recolher linha do contrato ${esc(g.contrato)}" title="Recolher/expandir linha do contrato">⌄</button><button type="button" class="link-contrato-faturas" data-contrato="${esc(g.contrato)}" title="Ver/gerenciar fornecedores">${esc(g.contrato)}</button><small class="fornecedores-contrato-matriz">${nomes.length?esc(nomes.join(' · ')):'Nenhum fornecedor vinculado'}</small></th>${g.meses.map((arr,mi)=>{const v=arr.reduce((s,f)=>s+Number(f.valor_fatura||0),0);const estimado=!arr.length?(estimativas.get(`${g.contrato}|${mi+1}`)||0):0;const pago=arr.reduce((s,f)=>s+pagoConsiderado(f),0);const temVinculoSiafi=arr.some(f=>(f.pagamentos||[]).length>0);const pct=v>0?Math.min(100,pago/v*100):0;const falta=Math.max(0,v-pago);const completo=v>0&&pago>=v-0.009;const dica=completo?`Fatura(s) completa(s): ${fmt(pago)} de ${fmt(v)}.`:`Pago/alocado: ${fmt(pago)} de ${fmt(v)}. Falta pagar: ${fmt(falta)}.`;const valorCelula=arr.length?v:estimado;return `<td class="${arr.length?'fatura-cadastrada':''} ${completo?'fatura-paga-matriz':''} ${estimado?'fatura-estimada-matriz':''}" data-sort-valor="${valorCelula}" data-mes-col="${mi+1}" data-contrato="${esc(g.contrato)}" data-mes="${mi+1}" title="${estimado?`Estimativa com base no valor de referência: ${fmt(estimado)}. Cadastre a fatura para substituir pelo valor real.`:'Duplo clique para cadastrar; clique para ver processos'}">${arr.length?`<span class="fatura-valor-matriz" title="${esc(fmt(v))}">${esc(fmtMatriz(v))}</span><small class="fatura-qtd">${arr.length} ${arr.length===1?'fatura cadastrada':'faturas cadastradas'}</small><div class="progresso-fatura" title="${esc(dica)}"><div style="width:${pct}%;background:${completo?'#16803c':'#2f75c9'}"></div></div><div class="fatura-percentual-linha"><small class="fatura-percentual" title="${esc(dica)}">${Math.round(pct)}%</small>${temVinculoSiafi?iconeVinculoSiafi:''}</div>`:estimado?`<span class="fatura-valor-matriz fatura-valor-estimado" title="Estimado: ${esc(fmt(estimado))}">${esc(fmtMatriz(estimado))}</span><small class="fatura-qtd">Estimado</small>`:'<span style="color:#888">＋ Cadastrar</span>'}</td>`}).join('')}<td><strong class="fatura-total-matriz" title="Total real das faturas cadastradas: ${esc(fmt(total))}">${esc(fmtMatriz(total))}</strong><small class="fatura-total-projetado"><span class="fatura-info-projecao" tabindex="0" role="img" aria-label="Informações sobre o valor projetado" title="Valor projetado: soma do total real das faturas cadastradas com as estimativas dos meses futuros ainda sem fatura. A estimativa usa a média dos últimos 12 meses; quando não há histórico suficiente, usa a última fatura real disponível.">i</span><span title="Real + estimado: ${esc(fmt(total+estimadoAno))}">${esc(fmt(total+estimadoAno))}</span></small></td></tr>`}).join('')||'<tr><td colspan="14">Nenhum processo/fatura encontrado. Importe a aba PAGAMENTOS na página Processos.</td></tr>';
    $('resumo-faturas').textContent=`${faturas.length} processo(s)/fatura(s) carregado(s) · ${rows.length} contrato(s).`; $('obs-faturas').textContent=d.observacao||'';ordenarLinhasMatriz(false);aplicarFiltrosMatriz();renderTotaisMatriz();
   }catch(e){$('resumo-faturas').textContent='Erro ao carregar: '+e.message;}
  }
+
+ $('linhas-faturas').addEventListener('click',e=>{
+   const btn=e.target.closest('.fatura-row-toggle');if(!btn)return;
+   e.preventDefault();e.stopPropagation();
+   const tr=btn.closest('tr');if(!tr)return;
+   const recolhida=tr.classList.toggle('fatura-linha-recolhida');
+   btn.setAttribute('aria-expanded',String(!recolhida));
+   btn.setAttribute('aria-label',(recolhida?'Expandir':'Recolher')+' linha do contrato '+(tr.dataset.sortContrato||''));
+ });
  $('filtro-faturas').addEventListener('submit',e=>{e.preventDefault();carregar()});
  $('filtro-situacao-faturas').addEventListener('change',()=>{aplicarFiltrosMatriz();renderTotaisMatriz();});document.querySelector('.faturas-tipo-tabs').addEventListener('click',e=>{const btn=e.target.closest('.faturas-tipo-tab');if(!btn)return;document.querySelectorAll('.faturas-tipo-tab').forEach(x=>{x.classList.toggle('active',x===btn);x.setAttribute('aria-selected',String(x===btn));});aplicarFiltrosMatriz();renderTotaisMatriz();});
  $('limpar-filtros-faturas').addEventListener('click',()=>{$('fornecedor-faturas').value='';document.querySelectorAll('.faturas-tipo-tab').forEach((x,i)=>{x.classList.toggle('active',i===0);x.setAttribute('aria-selected',String(i===0));});$('filtro-situacao-faturas').value='';carregar();});

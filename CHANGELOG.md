@@ -1,3 +1,12 @@
+## 0.5.178
+- Reforça a diferenciação visual entre faturas reais cadastradas e estimativas na matriz mensal.
+- Faturas reais não pagas passam a ter destaque azul, valor e identificação em maior contraste, mantendo a barra de pagamento em 0% quando ainda não há pagamento registrado.
+- Identifica explicitamente a quantidade de faturas cadastradas.
+
+## 0.5.177
+- Corrige o dimensionamento responsivo do modal de cadastro de lançamento, impedindo que campos ultrapassem os limites da janela.
+- Adiciona controle para recolher/expandir individualmente as linhas de contratos na matriz de faturas.
+
 ## 0.5.176
 - Integra o leitor HTML do SUAP diretamente ao modal "Importar documentos do SUAP" em Controle de faturas.
 - O modal aceita link direto ou ID do processo e apresenta prévia de metadados, links e texto extraído.
