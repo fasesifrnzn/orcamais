@@ -1,3 +1,8 @@
+## 0.5.181
+- Adiciona opção Excluir no modal "Lançamentos desta competência".
+- A exclusão é permitida somente para lançamentos sem pagamentos vinculados ao SIAFI e sem baixa manual registrada.
+- Atualiza a lista e a matriz após a exclusão.
+
 ## 0.5.180
 - Troca o controle de recolhimento por um sinal de menos discreto, que muda para mais ao recolher a linha, sem caixa, borda ou aumento da altura.
 - Reforça a regra de peso normal para a quantidade de faturas nas células azuis.

@@ -2762,6 +2762,30 @@ def atualizar_fatura_cadastrada(fatura_id):
     db.session.commit()
     return jsonify({"ok": True, "id": reg.id, "contrato": reg.contrato, "fornecedor": reg.fornecedor, "mes": reg.mes, "ano": reg.ano, "empenho_codigo": reg.empenho_codigo or ""})
 
+@dashboard_bp.delete("/api/faturas/<int:fatura_id>")
+def excluir_fatura_cadastrada(fatura_id):
+    """Exclui um lançamento somente quando não há pagamento ou baixa associados."""
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    reg = FaturaCadastro.query.filter_by(
+        id=fatura_id, ug=str(c["ug"]), gestao=str(c["gestao"])
+    ).first()
+    if not reg:
+        return jsonify({"erro": "Lançamento cadastrado não encontrado."}), 404
+    if reg.pagamentos:
+        return jsonify({
+            "erro": "Não é possível excluir este lançamento porque existem pagamentos vinculados ao SIAFI. Desvincule os pagamentos antes de excluir."
+        }), 409
+    if reg.pagamento_manual:
+        return jsonify({
+            "erro": "Não é possível excluir este lançamento enquanto houver baixa manual registrada. Desfaça a baixa manual antes de excluir."
+        }), 409
+    db.session.delete(reg)
+    db.session.commit()
+    return jsonify({"ok": True, "id": fatura_id})
+
+
 @dashboard_bp.post("/api/faturas/<int:fatura_id>/pagamento-manual")
 def marcar_fatura_paga_manual(fatura_id):
     """Registra baixa manual integral sem simular vínculo a documento do SIAFI."""
