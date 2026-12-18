@@ -49,7 +49,7 @@ body{background:#f6f8f7;color:#1f2d26}
   <div class="nav-group">Orçamento e execução</div>
   <a href="/">Dashboard</a><a href="/orcamento">Orçamento</a><a href="/execucao-orcamento">Execução</a><a href="/empenhos">Empenhos</a><a href="/rp">Restos a pagar</a>
   <div class="nav-group">Gestão de pagamentos</div>
-  <a href="/faturas" class="{% if request.path in ['/faturas','/processos'] %}active{% endif %}">Faturas e processos</a><a href="/pagamentos-documentos">Pagamentos SIAFI</a><a href="/fornecedores">Fornecedores</a><a href="/configuracoes/contratos">Configurar contratos</a>
+  <a href="/faturas" class="{% if request.path in ['/faturas','/processos'] %}active{% endif %}">Faturas e processos</a><a href="/painel-pagamentos" class="{% if request.path == '/painel-pagamentos' %}active{% endif %}">Dashboard de pagamentos</a><a href="/pagamentos-documentos">Pagamentos SIAFI</a><a href="/fornecedores">Fornecedores</a><a href="/configuracoes/contratos">Configurar contratos</a>
   <div class="nav-group">Sistema</div>
   <a href="/importacao">Importação</a><a href="/logout">Sair</a>
  </nav>

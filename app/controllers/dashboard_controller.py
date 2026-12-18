@@ -1500,6 +1500,12 @@ def api_salvar_valor_referencia_contrato(contrato_id):
     return jsonify({"ok": True, "exercicio": exercicio, "criterio": criterio, "valor": money(valor), "meses_considerados": meses_considerados})
 
 
+@dashboard_bp.get("/painel-pagamentos")
+def painel_pagamentos():
+    """Dashboard analítico de pagamentos, independente da tabela operacional."""
+    return render_template("dashboard/painel_pagamentos.html", unidades=UNIDADES, ano_atual=date.today().year)
+
+
 @dashboard_bp.get("/pagamentos")
 def pagamentos_contratos():
     """Painel de pagamentos por contrato e competência, com detalhamento clicável."""

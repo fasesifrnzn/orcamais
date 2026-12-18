@@ -1,3 +1,8 @@
+## 0.5.185
+- Adiciona dashboard dinâmico de pagamentos com filtros por campus/exercício e busca por fornecedor/contrato.
+- Inclui indicadores, tendência mensal, composição Exercício x RP, ranking de contratos, distribuição mensal, detalhamento e pagamentos recentes.
+- Consome dados reais do endpoint SIAFI de pagamentos impactados e permite exportação CSV.
+
 ## 0.5.184
 - Corrige a atualização de lançamentos: grava explicitamente a categoria_id e trata conflitos de chave de importação com resposta JSON 409.
 - Adiciona rollback e log de exceção na rota de edição para evitar resposta HTML opaca em erros internos.
