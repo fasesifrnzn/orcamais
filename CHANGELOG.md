@@ -1,3 +1,11 @@
+## 0.5.187
+- Reformula o dashboard de pagamentos: remove o quadro de distribuição mensal redundante e corrige responsividade/overflow dos cartões.
+- Substitui o seletor múltiplo nativo por busca e seleção múltipla customizada de contratos; a aba por contrato exibe linhas individuais e total geral pontilhado.
+- Adiciona aba de evolução agrupada por tipo de contrato, mantendo o total geral de faturas reais + estimadas.
+- Adiciona comparativo anual de orçamento, faturas reais, estimadas e projeção total, com filtros por natureza de despesa e fonte/destinação de recursos.
+- Expõe fonte/recurso dos empenhos na API de empenhos. Quando filtros dimensionais são aplicados, o orçamento consolidado não é comparado a subconjuntos de faturas: a barra de orçamento é ocultada porque a dotação cadastrada está estruturada por ação/rubrica, sem rateio confiável por fonte/natureza.
+- Mantém a regra de projeção de faturas da matriz: referência anual, reajuste e início das estimativas após a última competência real.
+
 ## 0.5.186
 - Corrige a edição de lançamentos: atualiza a relação da categoria e preserva a chave de origem do registro, evitando colisões de chave única ao editar.
 - Acrescenta ao dashboard de pagamentos gráfico mensal comparando pagamentos realizados com orçamento de referência dos contratos selecionados, permitindo seleção múltipla.

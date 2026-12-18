@@ -3413,6 +3413,7 @@ def empenhos():
             "contrato": d.contrato or "Sem contrato informado",
             "acao": str(d.acao or "Não informado").strip() or "Não informado",
             "natureza": d.natureza_despesa or d.elemento_despesa or "Não informado",
+            "recurso": _extrair_recurso(d.raw_json),
             "empenhado": round(valor, 2), "liquidado": round(liquidado, 2),
             "pago": round(pago, 2), "saldo": round(valor - pago, 2),
             "a_liquidar": round(valor - liquidado, 2),
