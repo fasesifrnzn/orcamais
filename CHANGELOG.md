@@ -1,3 +1,8 @@
+## 0.5.186
+- Corrige a edição de lançamentos: atualiza a relação da categoria e preserva a chave de origem do registro, evitando colisões de chave única ao editar.
+- Acrescenta ao dashboard de pagamentos gráfico mensal comparando pagamentos realizados com orçamento de referência dos contratos selecionados, permitindo seleção múltipla.
+- O orçamento mensal é calculado pela referência anual configurada dividida por 12; contratos sem referência são explicitamente sinalizados.
+
 ## 0.5.185
 - Adiciona dashboard dinâmico de pagamentos com filtros por campus/exercício e busca por fornecedor/contrato.
 - Inclui indicadores, tendência mensal, composição Exercício x RP, ranking de contratos, distribuição mensal, detalhamento e pagamentos recentes.

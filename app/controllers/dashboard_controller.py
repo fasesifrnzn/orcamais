@@ -2755,15 +2755,17 @@ def atualizar_fatura_cadastrada(fatura_id):
         return jsonify({"erro": "O empenho selecionado não está vinculado ao contrato e ao fornecedor desta fatura."}), 409
 
     try:
-        reg.categoria_id = categoria.id if categoria else None
+        # Atualiza a relação da categoria diretamente para manter categoria_id
+        # e o objeto relacionado sincronizados nesta mesma sessão ORM.
+        reg.categoria = categoria
         reg.empenho_codigo = empenho_codigo
         reg.fornecedor = fornecedor
         reg.mes, reg.ano, reg.valor = mes, ano, valor
         reg.processo = processo
         reg.descricao = str(d.get("descricao", reg.descricao or "")).strip()
-        reg.chave_importacao = hashlib.sha256(
-            f'{c["ug"]}|{c["gestao"]}|{ano}|{mes}|{processo}|{contrato}|{fornecedor}|{empenho_codigo or ""}|{float(valor):.2f}'.encode()
-        ).hexdigest()
+        # A chave_importacao identifica a origem do registro e deve permanecer
+        # estável durante edições. Recalculá-la podia colidir com outra chave
+        # única e impedir a gravação de uma alteração legítima.
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
