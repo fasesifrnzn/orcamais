@@ -1,3 +1,11 @@
+## 0.5.188
+- Dashboard passa a utilizar exclusivamente os registros da tabela `faturas` como base dos indicadores, gráficos, detalhamento e exportação.
+- A API `/api/faturas` aceita `somente_cadastros=1`, retornando os lançamentos cadastrados sem misturá-los com liquidações importadas diretamente do SIAFI.
+- KPIs agora mostram valor cadastrado, valor pago/alocado, saldo pendente, quantidade de faturas e contratos envolvidos.
+- Evolução mensal, composição por situação, comparação anual e tabela detalhada são calculadas a partir dos cadastros de faturas.
+- O orçamento continua sendo consultado separadamente para comparação; referências dos contratos alimentam apenas as estimativas.
+- Removida dependência do endpoint de pagamentos agregados e do endpoint de empenhos no carregamento do dashboard. O filtro dimensional foi substituído por filtro de tipo de contrato, pois fonte/natureza não são campos próprios do cadastro atual de faturas.
+
 ## 0.5.187
 - Reformula o dashboard de pagamentos: remove o quadro de distribuição mensal redundante e corrige responsividade/overflow dos cartões.
 - Substitui o seletor múltiplo nativo por busca e seleção múltipla customizada de contratos; a aba por contrato exibe linhas individuais e total geral pontilhado.

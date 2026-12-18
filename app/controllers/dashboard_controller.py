@@ -2551,6 +2551,7 @@ def api_faturas():
     except (TypeError, ValueError):
         return jsonify({"erro": "Ano inválido."}), 400
     fornecedor_filtro = (request.args.get("fornecedor") or "").strip()
+    somente_cadastros = request.args.get("somente_cadastros") == "1"
     query = Documento.query.filter(
         Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
         Documento.fase == FASE_LIQUIDACAO,
@@ -2559,7 +2560,7 @@ def api_faturas():
     if fornecedor_filtro:
         query = query.filter(or_(Documento.favorecido_nome.ilike(f"%{fornecedor_filtro}%"),
                                     Documento.descricao.ilike(f"%{fornecedor_filtro}%")))
-    liquidacoes = query.order_by(Documento.data_emissao.desc()).all()
+    liquidacoes = [] if somente_cadastros else query.order_by(Documento.data_emissao.desc()).all()
 
     # Indexa empenhos e documentos de pagamento para associar a fatura ao fluxo financeiro.
     pagamentos = Documento.query.filter(
