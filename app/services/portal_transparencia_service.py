@@ -18,6 +18,10 @@ class PortalTransparenciaService:
         self.max_retries = int(os.getenv("API_MAX_RETRIES", "5"))
         self.backoff_base = float(os.getenv("API_BACKOFF_BASE", "2.0"))
         self.chunk_commit = int(os.getenv("API_CHUNK_COMMIT", "10"))
+        # Callback opcional usado pelo job multicampi para manter o painel
+        # atualizado mesmo enquanto uma chamada HTTP está aguardando o Portal.
+        self.progress_callback = None
+        self.progress_context = {}
 
     def _headers(self):
         if not self.api_key:
@@ -33,6 +37,11 @@ class PortalTransparenciaService:
         """
         ultimo = None
         for tentativa in range(1, self.max_retries + 1):
+            contexto = dict(self.progress_context or {})
+            if self.progress_callback:
+                self.progress_callback(**contexto, mensagem=(
+                    f"Consultando Portal (tentativa {tentativa}/{self.max_retries})..."
+                ))
             if self.delay:
                 time.sleep(self.delay)
             try:
@@ -43,10 +52,18 @@ class PortalTransparenciaService:
                     timeout=(15, 90),
                 )
                 if response.status_code not in (429, 500, 502, 503, 504):
+                    if self.progress_callback:
+                        self.progress_callback(**contexto, mensagem=(
+                            f"Portal respondeu HTTP {response.status_code}."
+                        ))
                     return response
                 ultimo = RuntimeError(f"Portal retornou HTTP {response.status_code}")
             except (requests.ConnectionError, requests.Timeout) as exc:
                 ultimo = exc
+                if self.progress_callback:
+                    self.progress_callback(**contexto, mensagem=(
+                        f"Falha temporária de comunicação com o Portal: {type(exc).__name__}."
+                    ))
 
             if tentativa < self.max_retries:
                 espera = self.backoff_base * (2 ** (tentativa - 1))

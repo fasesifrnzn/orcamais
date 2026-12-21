@@ -1,3 +1,9 @@
+## 0.5.193
+- Corrige a importação multicampi: "Todas" executa diretamente as três fases documentais da API, sem baixar antes os pacotes mensais de Dados Abertos.
+- Exibe atividade durante as chamadas HTTP ao Portal e durante a gravação dos documentos, evitando a falsa impressão de travamento.
+- Considera dias consultados sem documentos como conferidos, evitando repetir consultas vazias em toda execução. O reprocessamento forçado continua disponível na importação individual.
+- Mantém importação incremental, commits em lotes e preservação dos registros existentes.
+
 ## 0.5.192
 - Substitui o seletor compacto de fase por opções de seleção visíveis: todas, empenho, liquidação e pagamento.
 - Lê a fase marcada e envia o valor correto ao endpoint multicampi.

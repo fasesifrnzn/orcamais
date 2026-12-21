@@ -459,9 +459,15 @@ class ExecucaoService:
 
         # Registros antigos podem não possuir as contagens novas. Sempre
         # confirma a existência real dos documentos no banco antes de pular.
-        tem_documentos = int(getattr(registro, "documentos", 0) or 0) > 0 or self._dia_tem_documentos_no_banco(fase, data)
+        quantidade_registrada = int(getattr(registro, "documentos", 0) or 0)
+        tem_documentos = quantidade_registrada > 0 or self._dia_tem_documentos_no_banco(fase, data)
+
+        # Uma consulta concluída sem resultados também é um resultado válido.
+        # Antes, dias vazios nunca eram considerados processados e eram
+        # consultados novamente em toda importação, multiplicando milhares
+        # de chamadas desnecessárias em uma carga multicampi.
         if not tem_documentos:
-            return False
+            return True
 
         # Na fase 1, cada empenho descoberto precisa ter seu histórico salvo.
         # Isso permite reprocessar bases antigas da 0.5.14, que só possuíam o
@@ -590,6 +596,7 @@ class ExecucaoService:
         etapas_concluidas = 0
         total_docs = 0
         total_impactos = 0
+        self.portal.progress_callback = progress_callback
 
         # "forcar" agora significa reconstruir somente a(s) fase(s) que serão
         # executadas. Isso evita acumular registros de versões anteriores e
@@ -623,7 +630,19 @@ class ExecucaoService:
 
                 documentos_dia = 0
                 impactos_dia = 0
+                self.portal.progress_context = {
+                    "progresso": min(99, int((etapas_concluidas / total_etapas) * 100)),
+                    "data_atual": atual.strftime("%d/%m/%Y"),
+                    "fase": fase,
+                    "documentos": total_docs,
+                    "impactos": total_impactos,
+                }
                 try:
+                    if progress_callback:
+                        progress_callback(
+                            **self.portal.progress_context,
+                            mensagem=f"Fase {fase} — consultando {atual.strftime('%d/%m/%Y')} no Portal"
+                        )
                     for row in self.portal.iterar_documentos(atual, atual, fase):
                         documento = self.construir_documento(row, fase)
                         if documento is None:
@@ -641,6 +660,14 @@ class ExecucaoService:
                         documento = self.salvar_documento(documento)
                         db.session.flush()
                         documentos_dia += 1
+                        if progress_callback:
+                            progress_callback(
+                                progresso=min(99, int((etapas_concluidas / total_etapas) * 100)),
+                                mensagem=f"Fase {fase} — {documentos_dia} documento(s) recebido(s) em {atual.strftime('%d/%m/%Y')}",
+                                data_atual=atual.strftime('%d/%m/%Y'), fase=fase,
+                                documentos=total_docs + documentos_dia,
+                                impactos=total_impactos + impactos_dia,
+                            )
                         if fase == FASE_EMPENHO:
                             impactos_dia += self.salvar_historico_empenho(documento)
                         elif fase in (FASE_LIQUIDACAO, FASE_PAGAMENTO):

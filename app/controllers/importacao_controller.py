@@ -198,29 +198,31 @@ def _executar_job_todos(app, job_id, campi, di, df, fase_somente):
                     progresso=int((indice-1)/max(total,1)*100))
                 service=ExecucaoService(campus["ug"],campus["gestao"])
                 try:
-                    if fase_somente in (1,2,3):
-                        resultado=service.importar_incremental(
-                            di,df,forcar=False,fase_somente=fase_somente,
-                            progress_callback=lambda **v: _callback_progresso_campus(job_id, indice, total, campus["nome"], **v))
-                        resumo={"campus":campus["nome"],"status":"concluida","documentos":sum(int(x.get("documentos",0) or 0) for x in resultado.values() if isinstance(x,dict)),"impactos":sum(int(x.get("impactos",0) or 0) for x in resultado.values() if isinstance(x,dict))}
-                    else:
-                        try:
-                            _atualizar_job(job_id,status="executando",fase="Consolidado do Portal",
-                                mensagem=f"{campus['nome']}: importando consolidação do Portal...")
-                            portal=service.importar_portal_aberto(di,df,forcar=False,
-                                progress_callback=lambda **v: _callback_progresso_campus(job_id, indice, total, campus["nome"], **v))
-                            _atualizar_job(job_id,status="executando",fase="Documentos da API",
-                                mensagem=f"{campus['nome']}: importando documentos individuais...")
-                            api=service.importar_incremental(di,df,forcar=False,
-                                progress_callback=lambda **v: _callback_progresso_campus(job_id, indice, total, campus["nome"], **v))
-                            resumo={"campus":campus["nome"],"status":"concluida","documentos":sum(int(x.get("documentos",0) or 0) for x in api.values() if isinstance(x,dict)),"impactos":sum(int(x.get("impactos",0) or 0) for x in api.values() if isinstance(x,dict)),"consolidado":portal.get("fonte","Portal")}
-                        except Exception as exc:
-                            txt=str(exc).lower()
-                            fallback=any(k in txt for k in ("403 client error","405 client error","connectionreseterror","connection aborted","10054","timed out","timeout","502 bad gateway","503 service unavailable","504 gateway timeout","429 too many requests"))
-                            if not fallback: raise
-                            db.session.rollback()
-                            api=service.importar_incremental(di,df,forcar=False)
-                            resumo={"campus":campus["nome"],"status":"concluida_com_alerta","documentos":sum(int(x.get("documentos",0) or 0) for x in api.values() if isinstance(x,dict)),"impactos":sum(int(x.get("impactos",0) or 0) for x in api.values() if isinstance(x,dict)),"aviso":"Dados Abertos indisponíveis; importação concluída pela API."}
+                    # A opção "Todas" percorre as três fases documentais da API
+                    # (empenho, liquidação e pagamento). Não baixa primeiro os
+                    # pacotes mensais de Dados Abertos: isso duplicava o trabalho,
+                    # podia parar em 403/502 e não importava as fases documentais.
+                    resultado = service.importar_incremental(
+                        di, df, forcar=False, fase_somente=fase_somente,
+                        progress_callback=lambda **v: _callback_progresso_campus(
+                            job_id, indice, total, campus["nome"], **v
+                        )
+                    )
+                    resumo = {
+                        "campus": campus["nome"],
+                        "status": "concluida",
+                        "documentos": sum(
+                            int(x.get("documentos", 0) or 0)
+                            for x in resultado.values() if isinstance(x, dict)
+                        ),
+                        "impactos": sum(
+                            int(x.get("impactos", 0) or 0)
+                            for x in resultado.values() if isinstance(x, dict)
+                        ),
+                        "fases": (
+                            [fase_somente] if fase_somente in (1, 2, 3) else [1, 2, 3]
+                        ),
+                    }
                     resultados.append(resumo)
                 except Exception as exc:
                     db.session.rollback()
