@@ -159,6 +159,7 @@ def _atualizar_job(job_id, **kwargs):
     with JOBS_LOCK:
         if job_id in JOBS:
             JOBS[job_id].update(kwargs)
+            JOBS[job_id]["atualizado_em"] = datetime.utcnow().isoformat()
 
 @importacao_bp.get("/importar")
 def importar():
@@ -200,26 +201,18 @@ def _executar_job_todos(app, job_id, campi, di, df, fase_somente):
                     if fase_somente in (1,2,3):
                         resultado=service.importar_incremental(
                             di,df,forcar=False,fase_somente=fase_somente,
-                            progress_callback=lambda **v: _atualizar_job(job_id,
-                                status="executando", mensagem=f"{campus['nome']}: {v.get('mensagem','Importando...')}",
-                                fase=v.get('fase') or "API",documentos=int(v.get('documentos',0) or 0),
-                                impactos=int(v.get('impactos',0) or 0)))
+                            progress_callback=lambda **v: _callback_progresso_campus(job_id, indice, total, campus["nome"], **v))
                         resumo={"campus":campus["nome"],"status":"concluida","documentos":sum(int(x.get("documentos",0) or 0) for x in resultado.values() if isinstance(x,dict)),"impactos":sum(int(x.get("impactos",0) or 0) for x in resultado.values() if isinstance(x,dict))}
                     else:
                         try:
                             _atualizar_job(job_id,status="executando",fase="Consolidado do Portal",
                                 mensagem=f"{campus['nome']}: importando consolidação do Portal...")
                             portal=service.importar_portal_aberto(di,df,forcar=False,
-                                progress_callback=lambda **v: _atualizar_job(job_id,status="executando",
-                                    fase="Consolidado do Portal",mensagem=f"{campus['nome']}: {v.get('mensagem','Atualizando Portal...')}"))
+                                progress_callback=lambda **v: _callback_progresso_campus(job_id, indice, total, campus["nome"], **v))
                             _atualizar_job(job_id,status="executando",fase="Documentos da API",
                                 mensagem=f"{campus['nome']}: importando documentos individuais...")
                             api=service.importar_incremental(di,df,forcar=False,
-                                progress_callback=lambda **v: _atualizar_job(job_id,status="executando",
-                                    fase=v.get('fase') or "Documentos da API",
-                                    mensagem=f"{campus['nome']}: {v.get('mensagem','Importando documentos...')}",
-                                    documentos=int(v.get('documentos',0) or 0),
-                                    impactos=int(v.get('impactos',0) or 0)))
+                                progress_callback=lambda **v: _callback_progresso_campus(job_id, indice, total, campus["nome"], **v))
                             resumo={"campus":campus["nome"],"status":"concluida","documentos":sum(int(x.get("documentos",0) or 0) for x in api.values() if isinstance(x,dict)),"impactos":sum(int(x.get("impactos",0) or 0) for x in api.values() if isinstance(x,dict)),"consolidado":portal.get("fonte","Portal")}
                         except Exception as exc:
                             txt=str(exc).lower()
@@ -245,6 +238,22 @@ def _executar_job_todos(app, job_id, campi, di, df, fase_somente):
             _atualizar_job(job_id,status="erro",mensagem=str(exc),erro=str(exc),resultados=resultados)
         finally:
             db.session.remove()
+
+def _callback_progresso_campus(job_id, indice, total, campus, **v):
+    percentual_mes = max(0, min(100, float(v.get("progresso", 0) or 0)))
+    progresso_geral = int((((indice - 1) + percentual_mes / 100) / max(total, 1)) * 100)
+    _atualizar_job(
+        job_id,
+        status="executando",
+        progresso=progresso_geral,
+        campus_atual=campus,
+        fase=v.get("fase") or "Importação",
+        mensagem=f"{campus}: {v.get('mensagem', 'Importando...')}",
+        documentos=int(v.get("documentos", 0) or 0),
+        impactos=int(v.get("impactos", 0) or 0),
+    )
+
+
 
 @importacao_bp.get("/importar-todos")
 def importar_todos_campi():

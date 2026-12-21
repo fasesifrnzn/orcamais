@@ -12,8 +12,13 @@
 <section class="card" style="margin:14px 0;border-left:4px solid #087b4b">
  <div class="section-head"><div><h2>Importar todos os campi</h2><small>Executa sequencialmente nos campi com UG própria cadastrada. Os registros já importados são preservados; não usa reprocessamento forçado.</small></div></div>
  <div class="toolbar">
-  <div class="field"><label>Fase</label><select id="impTodosFase"><option value="todas">Todas as fases</option><option value="empenho">Somente empenho</option><option value="liquidacao">Somente liquidação</option><option value="pagamento">Somente pagamento</option></select></div>
-  <div class="actions"><button class="button" id="btnImportarTodos" type="button" onclick="iniciarImportacaoTodos()">Importar todos os campi</button></div>
+  <div class="field"><label>Fase da importação</label><div class="phase-choice" role="group" aria-label="Escolha a fase">
+<label><input type="radio" name="impTodosFase" value="todas" checked> Todas</label>
+<label><input type="radio" name="impTodosFase" value="empenho"> Empenho</label>
+<label><input type="radio" name="impTodosFase" value="liquidacao"> Liquidação</label>
+<label><input type="radio" name="impTodosFase" value="pagamento"> Pagamento</label>
+</div></div>
+  <div class="actions"><button class="button" id="btnImportarTodos" type="button">Importar todos os campi</button></div>
  </div>
  <p class="note">Campi sem UG individual cadastrada serão ignorados. A importação é sequencial para reduzir concorrência e pressão sobre o Portal.</p>
  <div id="impTodosResultado"></div>
@@ -25,4 +30,4 @@
 <section class="card"><div class="section-head"><div><h2>Divergências a verificar</h2><small>Somente os apontamentos de conferência. O valor final salvo segue o Portal quando houver divergência.</small></div></div><div class="table-wrapper"><table class="audit-table"><thead><tr><th>Mês</th><th>Consulta</th><th>Emp.</th><th>Liq.</th><th>Pago</th><th>RP</th><th>Status</th><th>Ação</th></tr></thead><tbody id="audDivergencias"><tr><td colspan="8">Carregando...</td></tr></tbody></table></div></section>
 <div id="audModal" class="modal hidden"><div class="modal-box"><div class="section-head"><h2>Registrar verificação</h2><button class="close" onclick="fecharAudImp()">×</button></div><input type="hidden" id="audId"><div class="field"><label>Status</label><select id="audStatus"><option value="PENDENTE">Pendente</option><option value="VERIFICADA">Verificada</option></select></div><div class="field"><label>Observação</label><textarea id="audObs" rows="4"></textarea></div><div class="actions"><button class="button" onclick="salvarAudImp()">Salvar</button></div></div></div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static',filename='js/importacao.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='js/importacao.js') }}?v=0.5.192"></script>{% endblock %}

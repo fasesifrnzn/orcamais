@@ -1,3 +1,14 @@
+## 0.5.192
+- Substitui o seletor compacto de fase por opções de seleção visíveis: todas, empenho, liquidação e pagamento.
+- Lê a fase marcada e envia o valor correto ao endpoint multicampi.
+- Calcula o progresso global a partir do avanço mensal informado pelos serviços, não apenas ao concluir cada campus.
+- Registra o horário da última atualização do job e mostra há quanto tempo o servidor não atualiza a tarefa, diferenciando espera de progresso real.
+
+## 0.5.191
+- Corrige o carregamento do JavaScript da página de importação com versão explícita na URL, evitando cache antigo do navegador.
+- Liga o botão "Importar todos os campi" por addEventListener após o DOM carregar, sem depender de onclick inline.
+- Mantém a importação sequencial e o acompanhamento de progresso da versão 0.5.190.
+
 ## 0.5.190
 - Corrige a ativação do botão "Importar todos os campi" com chamada direta pelo controle da página.
 - Exibe progresso imediatamente, campus atual, fase em execução, contagem de documentos/impactos e resultado individual de cada campus.
