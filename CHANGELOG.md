@@ -1,3 +1,10 @@
+## 0.5.189
+- Importação sequencial de todos os campi com UG própria, por fase (empenho, liquidação, pagamento ou todas).
+- A importação multicampi não usa reprocessamento forçado: dias/meses já existentes são preservados e o serviço incremental evita duplicações.
+- Fases individuais usam a API oficial somente para a fase escolhida; "todas" executa o fluxo completo de Dados Abertos e documentos da API.
+- Novo ranking multicampi no dashboard de execução orçamentária, com empenhado, liquidado, pago e percentuais sobre a dotação cadastrada.
+- Ranking usa o mesmo cálculo do dashboard individual para manter critérios comparáveis.
+
 ## 0.5.188
 - Dashboard passa a utilizar exclusivamente os registros da tabela `faturas` como base dos indicadores, gráficos, detalhamento e exportação.
 - A API `/api/faturas` aceita `somente_cadastros=1`, retornando os lançamentos cadastrados sem misturá-los com liquidações importadas diretamente do SIAFI.

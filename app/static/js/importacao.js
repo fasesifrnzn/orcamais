@@ -17,3 +17,25 @@ function abrirAudImp(id,status,obs){document.getElementById('audId').value=id;do
 function fecharAudImp(){document.getElementById('audModal').classList.add('hidden')}
 async function salvarAudImp(){const id=document.getElementById('audId').value;const r=await fetch('/api/auditoria/divergencia/'+id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:document.getElementById('audStatus').value,observacao:document.getElementById('audObs').value})});const d=await r.json();if(!r.ok){alert(d.erro||'Erro');return}fecharAudImp();carregarAuditoriaImp()}
 document.addEventListener('DOMContentLoaded',()=>{mascaraImp('impInicio');mascaraImp('impFim');['impInicio','impFim'].forEach(id=>document.getElementById(id+'Picker').addEventListener('change',e=>{if(e.target.value)document.getElementById(id).value=isoBR(e.target.value)}));document.getElementById('impCampus').addEventListener('change',carregarAuditoriaImp);document.getElementById('audModal').addEventListener('click',e=>{if(e.target.id==='audModal')fecharAudImp()});carregarAuditoriaImp()})
+
+async function iniciarImportacaoTodos(){
+ const inicio=document.getElementById('impInicio').value,fim=document.getElementById('impFim').value,fase=document.getElementById('impTodosFase').value;
+ if(!dataBR(inicio)||!dataBR(fim)){impStatus('<strong class="error">Informe datas válidas.</strong>');return}
+ if(!confirm(`Importar ${fase==='todas'?'todas as fases':fase} de todos os campi, de ${inicio} a ${fim}? Os dados existentes serão preservados.`))return;
+ const b=document.getElementById('btnImportarTodos');b.disabled=true;
+ const box=document.getElementById('impTodosResultado');box.innerHTML='<p>Preparando importação sequencial...</p>';
+ try{
+  const u=`/importar-todos?inicio=${encodeURIComponent(inicio)}&fim=${encodeURIComponent(fim)}&fase=${encodeURIComponent(fase)}`;
+  const r=await fetch(u),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao iniciar');
+  while(true){
+   await new Promise(resolve=>setTimeout(resolve,1200));
+   const sr=await fetch('/api/importacao/status/'+d.job_id),st=await sr.json();if(!sr.ok)throw Error(st.erro||'Falha ao consultar andamento');
+   const resultados=st.resultados||[];
+   box.innerHTML=`<div class="progress-area"><div class="progress-head"><strong>${eImp(st.mensagem||'Importando...')}</strong><span>${st.progresso||0}%</span></div><div class="progress-track"><div class="progress-bar" style="width:${st.progresso||0}%"></div></div></div><p>Campus atual: ${eImp(st.campus_atual||'—')} · ${st.campus_indice||0}/${st.total_campi||0}</p>`+
+    (resultados.length?`<div class="table-wrapper"><table class="audit-table"><thead><tr><th>Campus</th><th>Status</th><th>Documentos</th><th>Impactos</th><th>Observação</th></tr></thead><tbody>${resultados.map(x=>`<tr><td>${eImp(x.campus)}</td><td>${eImp(x.status)}</td><td>${x.documentos||0}</td><td>${x.impactos||0}</td><td>${eImp(x.erro||x.aviso||'—')}</td></tr>`).join('')}</tbody></table></div>`:'');
+   if(['concluida','concluida_com_alerta','erro'].includes(st.status))break;
+  }
+ }catch(e){box.innerHTML=`<p class="error">${eImp(e.message)}</p>`}
+ finally{b.disabled=false;carregarAuditoriaImp()}
+}
+document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('btnImportarTodos');if(b)b.addEventListener('click',iniciarImportacaoTodos)});

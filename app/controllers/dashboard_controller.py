@@ -797,6 +797,35 @@ def api_execucao_orcamento():
         "documentos_liquidacao":len(identidades[FASE_LIQUIDACAO]),
         "documentos_pagamento":len(identidades[FASE_PAGAMENTO])}})
 
+
+@dashboard_bp.get("/api/execucao-orcamento/ranking")
+def api_execucao_orcamento_ranking():
+    """Ranking multicampi usando o mesmo cálculo oficial do endpoint individual."""
+    try:
+        ano=int(request.args.get("ano",date.today().year))
+        linhas=[]
+        for unidade in UNIDADES:
+            if not unidade.get("ug") or not unidade.get("ativo",True): continue
+            try:
+                with current_app.test_request_context(f"/api/execucao-orcamento?campus={unidade['slug']}&ano={ano}"):
+                    resposta=api_execucao_orcamento()
+                    dados=resposta[0].get_json() if isinstance(resposta,tuple) else resposta.get_json()
+                if not dados or "globais" not in dados: raise ValueError((dados or {}).get("erro","Sem dados"))
+                g=dados["globais"];orc=float(g.get("orcamento_conhecido") or 0)
+                emp=float(g.get("empenhado_total_identificado") or 0)
+                liq=float(g.get("liquidado_total_identificado") or 0)
+                pago=float(g.get("pago_total_identificado") or 0)
+                linhas.append({"campus":unidade["nome"],"slug":unidade["slug"],"orcamento":orc,
+                    "empenhado":emp,"liquidado":liq,"pago":pago,
+                    "perc_empenhado":emp/orc*100 if orc else None,
+                    "perc_liquidado":liq/orc*100 if orc else None,
+                    "perc_pago":pago/orc*100 if orc else None,"status":"ok"})
+            except Exception as exc:
+                linhas.append({"campus":unidade["nome"],"slug":unidade["slug"],"status":"sem_dados","erro":str(exc)})
+        return jsonify({"ano":ano,"campi":linhas,"observacao":"Percentuais calculados sobre a dotação cadastrada no módulo Orçamento. Valores de execução seguem a mesma regra de documentos únicos por fase do dashboard individual."})
+    except Exception as exc:
+        return jsonify({"erro":str(exc)}),400
+
 @dashboard_bp.get("/api/execucao-orcamento/documentos")
 def api_execucao_orcamento_documentos():
     """Lista os documentos que compõem o indicador selecionado na execução."""

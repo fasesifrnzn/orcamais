@@ -15,6 +15,12 @@
 <section class="cards-grid cards-grid-6" id="execGlobalCards"></section>
 
 <section class="card">
+ <div class="section-head"><div><h2>Ranking de execução dos campi</h2><small>Comparação multicampi por empenho, liquidação e pagamento em relação à dotação cadastrada.</small></div><button class="button secondary" id="execRankingAtualizar" type="button">Atualizar ranking</button></div>
+ <div class="table-wrapper"><table class="budget-table" id="execRankingTable"><thead><tr><th>Campus</th><th>Orçamento</th><th>Empenhado</th><th>% Emp.</th><th>Liquidado</th><th>% Liq.</th><th>Pago</th><th>% Pago</th></tr></thead><tbody><tr><td colspan="8">Carregando ranking...</td></tr></tbody></table></div>
+ <p class="note" id="execRankingObs">Os percentuais são calculados sobre o orçamento cadastrado para cada campus.</p>
+</section>
+
+<section class="card">
   <div class="section-head">
     <div><h2>Execução por ação orçamentária</h2><small>Clique na ação para consultar empenhos; clique nos valores de empenhado, liquidado ou pago para abrir os documentos que compõem cada total.</small></div>
   </div>
@@ -109,8 +115,22 @@ async function abrirDocumentosExec(fase,categoria=''){
 function fecharDocumentosExec(){document.getElementById('execDocumentosModal').classList.add('hidden')}
 function fecharEmpenhosAcao(){document.getElementById('execEmpenhosModal').classList.add('hidden')}
 
+
+async function carregarRankingCampi(){
+ const ano=document.getElementById('execAno').value,body=document.querySelector('#execRankingTable tbody');
+ body.innerHTML='<tr><td colspan="8">Consultando todos os campi...</td></tr>';
+ try{
+  const r=await fetch(`/api/execucao-orcamento/ranking?ano=${encodeURIComponent(ano)}`),d=await r.json();
+  if(!r.ok)throw Error(d.erro||'Falha ao consultar ranking');
+  const xs=(d.campi||[]).filter(x=>x.status==='ok').sort((a,b)=>(b.perc_pago??-1)-(a.perc_pago??-1));
+  body.innerHTML=xs.map(x=>`<tr><td><strong>${escExec(x.campus)}</strong></td><td>${moedaExec(x.orcamento)}</td><td>${moedaExec(x.empenhado)}</td><td>${pctExec(x.perc_empenhado)}</td><td>${moedaExec(x.liquidado)}</td><td>${pctExec(x.perc_liquidado)}</td><td><strong>${moedaExec(x.pago)}</strong></td><td><strong>${pctExec(x.perc_pago)}</strong></td></tr>`).join('')||'<tr><td colspan="8">Sem dados disponíveis.</td></tr>';
+  const falhas=(d.campi||[]).filter(x=>x.status!=='ok');
+  document.getElementById('execRankingObs').textContent=`${xs.length} campus(es) com dados · ${falhas.length} sem dados. ${d.observacao||''}`;
+ }catch(e){body.innerHTML=`<tr><td colspan="8" class="error">${escExec(e.message)}</td></tr>`}
+}
 document.addEventListener('DOMContentLoaded',()=>{
-  document.getElementById('btnAtualizar').addEventListener('click',carregarExecucao);
+  document.getElementById('btnAtualizar').addEventListener('click',()=>{carregarExecucao();carregarRankingCampi()});
+  document.getElementById('execRankingAtualizar').addEventListener('click',carregarRankingCampi);
   document.getElementById('execCampus').addEventListener('change',carregarExecucao);
   document.getElementById('execTable').addEventListener('click',e=>{
     const docBtn=e.target.closest('.doc-link');
@@ -124,7 +144,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
   document.getElementById('execDocumentosModal').addEventListener('click',e=>{if(e.target.id==='execDocumentosModal')fecharDocumentosExec()});
   document.getElementById('execEmpenhosModal').addEventListener('click',e=>{ if(e.target.id==='execEmpenhosModal') fecharEmpenhosAcao(); });
-  carregarExecucao();
+  carregarExecucao();carregarRankingCampi();
 });
 </script>
 {% endblock %}

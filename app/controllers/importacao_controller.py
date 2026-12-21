@@ -183,6 +183,78 @@ def importar():
     except Exception as exc:
         return jsonify({"erro": str(exc)}), 500
 
+
+
+def _executar_job_todos(app, job_id, campi, di, df, fase_somente):
+    """Executa importação sequencial por UG, sem forçar substituição dos dados existentes."""
+    with app.app_context():
+        resultados=[]
+        total=len(campi)
+        try:
+            for indice,campus in enumerate(campi,1):
+                _atualizar_job(job_id, campus_atual=campus["nome"], campus_indice=indice,
+                    mensagem=f"{indice}/{total} — iniciando {campus['nome']}",
+                    progresso=int((indice-1)/max(total,1)*100))
+                service=ExecucaoService(campus["ug"],campus["gestao"])
+                try:
+                    if fase_somente in (1,2,3):
+                        resultado=service.importar_incremental(
+                            di,df,forcar=False,fase_somente=fase_somente,
+                            progress_callback=lambda **v: _atualizar_job(job_id,
+                                mensagem=f"{campus['nome']}: {v.get('mensagem','Importando...')}",
+                                fase=v.get('fase'),documentos=int(v.get('documentos',0) or 0),
+                                impactos=int(v.get('impactos',0) or 0)))
+                        resumo={"campus":campus["nome"],"status":"concluida","documentos":sum(int(x.get("documentos",0) or 0) for x in resultado.values() if isinstance(x,dict)),"impactos":sum(int(x.get("impactos",0) or 0) for x in resultado.values() if isinstance(x,dict))}
+                    else:
+                        try:
+                            portal=service.importar_portal_aberto(di,df,forcar=False)
+                            api=service.importar_incremental(di,df,forcar=False)
+                            resumo={"campus":campus["nome"],"status":"concluida","documentos":sum(int(x.get("documentos",0) or 0) for x in api.values() if isinstance(x,dict)),"impactos":sum(int(x.get("impactos",0) or 0) for x in api.values() if isinstance(x,dict)),"consolidado":portal.get("fonte","Portal")}
+                        except Exception as exc:
+                            txt=str(exc).lower()
+                            fallback=any(k in txt for k in ("403 client error","405 client error","connectionreseterror","connection aborted","10054","timed out","timeout","502 bad gateway","503 service unavailable","504 gateway timeout","429 too many requests"))
+                            if not fallback: raise
+                            db.session.rollback()
+                            api=service.importar_incremental(di,df,forcar=False)
+                            resumo={"campus":campus["nome"],"status":"concluida_com_alerta","documentos":sum(int(x.get("documentos",0) or 0) for x in api.values() if isinstance(x,dict)),"impactos":sum(int(x.get("impactos",0) or 0) for x in api.values() if isinstance(x,dict)),"aviso":"Dados Abertos indisponíveis; importação concluída pela API."}
+                    resultados.append(resumo)
+                except Exception as exc:
+                    db.session.rollback()
+                    resultados.append({"campus":campus["nome"],"status":"erro","erro":str(exc),"documentos":0,"impactos":0})
+                finally:
+                    db.session.remove()
+                concluidas=len(resultados)
+                _atualizar_job(job_id,progresso=int(concluidas/max(total,1)*100),
+                    mensagem=f"{concluidas}/{total} campi processados",
+                    resultados=resultados, campus_atual=campus["nome"])
+            erros=sum(1 for x in resultados if x["status"]=="erro")
+            status="concluida_com_alerta" if erros or any(x["status"]=="concluida_com_alerta" for x in resultados) else "concluida"
+            _atualizar_job(job_id,status=status,progresso=100,mensagem=f"Importação finalizada: {total-erros}/{total} campi concluídos.",resultados=resultados)
+        except Exception as exc:
+            _atualizar_job(job_id,status="erro",mensagem=str(exc),erro=str(exc),resultados=resultados)
+        finally:
+            db.session.remove()
+
+@importacao_bp.get("/importar-todos")
+def importar_todos_campi():
+    try:
+        _,_,di,df=datas()
+        fase_param=request.args.get("fase","todas")
+        mapa={"empenho":1,"liquidacao":2,"liquidação":2,"pagamento":3,"todas":None}
+        if fase_param not in mapa: raise ValueError("Fase inválida. Escolha empenho, liquidação, pagamento ou todas.")
+        campi=[u for u in UNIDADES if u.get("ug") and u.get("ativo",True)]
+        if not campi: raise ValueError("Nenhum campus com UG própria está cadastrado.")
+        job_id=uuid.uuid4().hex
+        with JOBS_LOCK:
+            JOBS[job_id]={"status":"iniciando","progresso":0,"mensagem":"Preparando importação de todos os campi...",
+                "campus":"Todos os campi","total_campi":len(campi),"campus_indice":0,"inicio":di,
+                "fim":df,"fase_somente":mapa[fase_param],"documentos":0,"impactos":0,"resultados":[]}
+        app=current_app._get_current_object()
+        threading.Thread(target=_executar_job_todos,args=(app,job_id,campi,di,df,mapa[fase_param]),daemon=True).start()
+        return jsonify({"job_id":job_id,"status":"iniciando","campi":len(campi)}),202
+    except Exception as exc:
+        return jsonify({"erro":str(exc)}),400
+
 @importacao_bp.get("/api/importacao/status/<job_id>")
 def status_importacao(job_id):
     with JOBS_LOCK:
