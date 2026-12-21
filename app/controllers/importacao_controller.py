@@ -192,8 +192,8 @@ def _executar_job_todos(app, job_id, campi, di, df, fase_somente):
         total=len(campi)
         try:
             for indice,campus in enumerate(campi,1):
-                _atualizar_job(job_id, campus_atual=campus["nome"], campus_indice=indice,
-                    mensagem=f"{indice}/{total} — iniciando {campus['nome']}",
+                _atualizar_job(job_id, status="executando", campus_atual=campus["nome"], campus_indice=indice,
+                    fase="Preparando", mensagem=f"{indice}/{total} — iniciando {campus['nome']}",
                     progresso=int((indice-1)/max(total,1)*100))
                 service=ExecucaoService(campus["ug"],campus["gestao"])
                 try:
@@ -201,14 +201,25 @@ def _executar_job_todos(app, job_id, campi, di, df, fase_somente):
                         resultado=service.importar_incremental(
                             di,df,forcar=False,fase_somente=fase_somente,
                             progress_callback=lambda **v: _atualizar_job(job_id,
-                                mensagem=f"{campus['nome']}: {v.get('mensagem','Importando...')}",
-                                fase=v.get('fase'),documentos=int(v.get('documentos',0) or 0),
+                                status="executando", mensagem=f"{campus['nome']}: {v.get('mensagem','Importando...')}",
+                                fase=v.get('fase') or "API",documentos=int(v.get('documentos',0) or 0),
                                 impactos=int(v.get('impactos',0) or 0)))
                         resumo={"campus":campus["nome"],"status":"concluida","documentos":sum(int(x.get("documentos",0) or 0) for x in resultado.values() if isinstance(x,dict)),"impactos":sum(int(x.get("impactos",0) or 0) for x in resultado.values() if isinstance(x,dict))}
                     else:
                         try:
-                            portal=service.importar_portal_aberto(di,df,forcar=False)
-                            api=service.importar_incremental(di,df,forcar=False)
+                            _atualizar_job(job_id,status="executando",fase="Consolidado do Portal",
+                                mensagem=f"{campus['nome']}: importando consolidação do Portal...")
+                            portal=service.importar_portal_aberto(di,df,forcar=False,
+                                progress_callback=lambda **v: _atualizar_job(job_id,status="executando",
+                                    fase="Consolidado do Portal",mensagem=f"{campus['nome']}: {v.get('mensagem','Atualizando Portal...')}"))
+                            _atualizar_job(job_id,status="executando",fase="Documentos da API",
+                                mensagem=f"{campus['nome']}: importando documentos individuais...")
+                            api=service.importar_incremental(di,df,forcar=False,
+                                progress_callback=lambda **v: _atualizar_job(job_id,status="executando",
+                                    fase=v.get('fase') or "Documentos da API",
+                                    mensagem=f"{campus['nome']}: {v.get('mensagem','Importando documentos...')}",
+                                    documentos=int(v.get('documentos',0) or 0),
+                                    impactos=int(v.get('impactos',0) or 0)))
                             resumo={"campus":campus["nome"],"status":"concluida","documentos":sum(int(x.get("documentos",0) or 0) for x in api.values() if isinstance(x,dict)),"impactos":sum(int(x.get("impactos",0) or 0) for x in api.values() if isinstance(x,dict)),"consolidado":portal.get("fonte","Portal")}
                         except Exception as exc:
                             txt=str(exc).lower()

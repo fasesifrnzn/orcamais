@@ -13,7 +13,7 @@
  <div class="section-head"><div><h2>Importar todos os campi</h2><small>Executa sequencialmente nos campi com UG própria cadastrada. Os registros já importados são preservados; não usa reprocessamento forçado.</small></div></div>
  <div class="toolbar">
   <div class="field"><label>Fase</label><select id="impTodosFase"><option value="todas">Todas as fases</option><option value="empenho">Somente empenho</option><option value="liquidacao">Somente liquidação</option><option value="pagamento">Somente pagamento</option></select></div>
-  <div class="actions"><button class="button" id="btnImportarTodos" type="button">Importar todos os campi</button></div>
+  <div class="actions"><button class="button" id="btnImportarTodos" type="button" onclick="iniciarImportacaoTodos()">Importar todos os campi</button></div>
  </div>
  <p class="note">Campi sem UG individual cadastrada serão ignorados. A importação é sequencial para reduzir concorrência e pressão sobre o Portal.</p>
  <div id="impTodosResultado"></div>

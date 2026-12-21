@@ -18,24 +18,52 @@ function fecharAudImp(){document.getElementById('audModal').classList.add('hidde
 async function salvarAudImp(){const id=document.getElementById('audId').value;const r=await fetch('/api/auditoria/divergencia/'+id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:document.getElementById('audStatus').value,observacao:document.getElementById('audObs').value})});const d=await r.json();if(!r.ok){alert(d.erro||'Erro');return}fecharAudImp();carregarAuditoriaImp()}
 document.addEventListener('DOMContentLoaded',()=>{mascaraImp('impInicio');mascaraImp('impFim');['impInicio','impFim'].forEach(id=>document.getElementById(id+'Picker').addEventListener('change',e=>{if(e.target.value)document.getElementById(id).value=isoBR(e.target.value)}));document.getElementById('impCampus').addEventListener('change',carregarAuditoriaImp);document.getElementById('audModal').addEventListener('click',e=>{if(e.target.id==='audModal')fecharAudImp()});carregarAuditoriaImp()})
 
-async function iniciarImportacaoTodos(){
- const inicio=document.getElementById('impInicio').value,fim=document.getElementById('impFim').value,fase=document.getElementById('impTodosFase').value;
- if(!dataBR(inicio)||!dataBR(fim)){impStatus('<strong class="error">Informe datas válidas.</strong>');return}
+
+window.iniciarImportacaoTodos = async function(){
+ const inicio=document.getElementById('impInicio')?.value;
+ const fim=document.getElementById('impFim')?.value;
+ const fase=document.getElementById('impTodosFase')?.value || 'todas';
+ const box=document.getElementById('impTodosResultado');
+ const b=document.getElementById('btnImportarTodos');
+ if(!box||!b){alert('Não foi possível localizar o painel de importação. Atualize a página.');return}
+ if(!dataBR(inicio)||!dataBR(fim)){box.innerHTML='<p class="error">Informe datas válidas nos campos Data inicial e Data final.</p>';return}
  if(!confirm(`Importar ${fase==='todas'?'todas as fases':fase} de todos os campi, de ${inicio} a ${fim}? Os dados existentes serão preservados.`))return;
- const b=document.getElementById('btnImportarTodos');b.disabled=true;
- const box=document.getElementById('impTodosResultado');box.innerHTML='<p>Preparando importação sequencial...</p>';
+ b.disabled=true;
+ box.innerHTML=`<div class="progress-area"><div class="progress-head"><strong>Solicitando início da importação...</strong><span>0%</span></div><div class="progress-track"><div class="progress-bar" style="width:0%"></div></div></div><p>Conectando ao servidor...</p>`;
  try{
   const u=`/importar-todos?inicio=${encodeURIComponent(inicio)}&fim=${encodeURIComponent(fim)}&fase=${encodeURIComponent(fase)}`;
-  const r=await fetch(u),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao iniciar');
+  const r=await fetch(u,{method:'GET',headers:{'Accept':'application/json'},cache:'no-store'});
+  const raw=await r.text(); let d; try{d=JSON.parse(raw)}catch(_){throw Error(`Servidor respondeu HTTP ${r.status} sem JSON. Verifique se a sessão expirou ou consulte o log do ORÇA+.`)}
+  if(!r.ok)throw Error(d.erro||`Falha ao iniciar (HTTP ${r.status})`);
+  if(!d.job_id)throw Error('O servidor não retornou o identificador da importação.');
+  box.innerHTML=`<div class="progress-area"><div class="progress-head"><strong>Importação iniciada</strong><span>0%</span></div><div class="progress-track"><div class="progress-bar" style="width:0%"></div></div></div><p>${d.campi||0} campi na fila. Acompanhe abaixo o andamento por campus.</p><div id="impTodosDetalhe"></div>`;
+  let falhasStatus=0;
   while(true){
-   await new Promise(resolve=>setTimeout(resolve,1200));
-   const sr=await fetch('/api/importacao/status/'+d.job_id),st=await sr.json();if(!sr.ok)throw Error(st.erro||'Falha ao consultar andamento');
+   await new Promise(resolve=>setTimeout(resolve,1000));
+   const sr=await fetch(`/api/importacao/status/${encodeURIComponent(d.job_id)}`,{headers:{'Accept':'application/json'},cache:'no-store'});
+   const stRaw=await sr.text();let st;try{st=JSON.parse(stRaw)}catch(_){throw Error(`Não foi possível ler o andamento (HTTP ${sr.status}). ${stRaw.slice(0,160)}`)}
+   if(!sr.ok)throw Error(st.erro||`Falha ao consultar andamento (HTTP ${sr.status})`);
+   falhasStatus=0;
+   const pct=Math.max(0,Math.min(100,Number(st.progresso)||0));
    const resultados=st.resultados||[];
-   box.innerHTML=`<div class="progress-area"><div class="progress-head"><strong>${eImp(st.mensagem||'Importando...')}</strong><span>${st.progresso||0}%</span></div><div class="progress-track"><div class="progress-bar" style="width:${st.progresso||0}%"></div></div></div><p>Campus atual: ${eImp(st.campus_atual||'—')} · ${st.campus_indice||0}/${st.total_campi||0}</p>`+
-    (resultados.length?`<div class="table-wrapper"><table class="audit-table"><thead><tr><th>Campus</th><th>Status</th><th>Documentos</th><th>Impactos</th><th>Observação</th></tr></thead><tbody>${resultados.map(x=>`<tr><td>${eImp(x.campus)}</td><td>${eImp(x.status)}</td><td>${x.documentos||0}</td><td>${x.impactos||0}</td><td>${eImp(x.erro||x.aviso||'—')}</td></tr>`).join('')}</tbody></table></div>`:'');
-   if(['concluida','concluida_com_alerta','erro'].includes(st.status))break;
+   const detalhe=document.getElementById('impTodosDetalhe');
+   box.querySelector('.progress-head').innerHTML=`<strong>${eImp(st.mensagem||'Importando...')}</strong><span>${pct}%</span>`;
+   box.querySelector('.progress-bar').style.width=pct+'%';
+   if(detalhe){
+    detalhe.innerHTML=`<p><strong>Campus em processamento:</strong> ${eImp(st.campus_atual||'Aguardando início')} · ${st.campus_indice||0}/${st.total_campi||d.campi||0}${st.fase?` · <strong>Fase:</strong> ${eImp(st.fase)}`:''}</p>`+
+    `<p>Documentos importados: <strong>${Number(st.documentos)||0}</strong> · Impactos: <strong>${Number(st.impactos)||0}</strong></p>`+
+    (resultados.length?`<div class="table-wrapper"><table class="audit-table"><thead><tr><th>Campus</th><th>Status</th><th>Documentos</th><th>Impactos</th><th>Observação</th></tr></thead><tbody>${resultados.map(x=>`<tr><td>${eImp(x.campus)}</td><td>${eImp(x.status)}</td><td>${Number(x.documentos)||0}</td><td>${Number(x.impactos)||0}</td><td>${eImp(x.erro||x.aviso||'—')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Aguardando o primeiro campus concluir...</p>');
+   }
+   if(['concluida','concluida_com_alerta','erro'].includes(st.status)){
+    box.querySelector('.progress-head strong').textContent=st.mensagem||'Importação finalizada.';
+    if(st.erro&&detalhe)detalhe.insertAdjacentHTML('beforeend',`<p class="error">${eImp(st.erro)}</p>`);
+    break;
+   }
   }
- }catch(e){box.innerHTML=`<p class="error">${eImp(e.message)}</p>`}
- finally{b.disabled=false;carregarAuditoriaImp()}
-}
-document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('btnImportarTodos');if(b)b.addEventListener('click',iniciarImportacaoTodos)});
+ }catch(e){
+  box.insertAdjacentHTML('beforeend',`<p class="error" style="margin-top:10px"><strong>Importação não concluída:</strong> ${eImp(e.message)}</p>`);
+ }finally{
+  b.disabled=false;
+  if(typeof carregarAuditoriaImp==='function')carregarAuditoriaImp();
+ }
+};

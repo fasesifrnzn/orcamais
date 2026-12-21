@@ -1,3 +1,9 @@
+## 0.5.190
+- Corrige a ativação do botão "Importar todos os campi" com chamada direta pelo controle da página.
+- Exibe progresso imediatamente, campus atual, fase em execução, contagem de documentos/impactos e resultado individual de cada campus.
+- Mostra erros HTTP/sessão e respostas inesperadas na própria tela, em vez de falhar silenciosamente.
+- Atualiza o estado do job durante as fases de consolidação do Portal e importação da API.
+
 ## 0.5.189
 - Importação sequencial de todos os campi com UG própria, por fase (empenho, liquidação, pagamento ou todas).
 - A importação multicampi não usa reprocessamento forçado: dias/meses já existentes são preservados e o serviço incremental evita duplicações.
