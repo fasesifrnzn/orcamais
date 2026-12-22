@@ -1,3 +1,8 @@
+# ORÇA+ 0.5.222
+
+- Ajustada a regra de quitação da competência: o mês é considerado pago quando todos os lançamentos têm baixa manual registrada ou possuem vínculo de pagamento no SIAFI e percentual individual estritamente superior a 85%.
+- A existência de faturas sem vínculo ou com percentual pago igual ou inferior a 85% mantém a competência pendente. O percentual financeiro agregado continua sendo exibido separadamente do critério de situação.
+
 # ORÇA+ 0.5.221
 
 - Incluídos indicadores visuais de vínculo com pagamento SIAFI e de vinculação automática em cada lançamento do modal “Lançamentos desta competência”. A identificação é individual por fatura e não altera o status de quitação.
