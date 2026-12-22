@@ -802,3 +802,13 @@
 
 ## 0.5.205
 - Página de fornecedores: exibe contratos vinculados, permite incluir/remover vínculos, filtra pendências e lista apenas fornecedores com pagamentos no exercício selecionado.
+
+## 0.5.206
+- Página de fornecedores: exibe somente fornecedores com pagamentos do exercício selecionado; RP pago isoladamente não inclui fornecedor com total mensal zerado.
+
+
+## 0.5.207
+- Matriz de faturas: substitui o botão textual de vigência por ícone discreto junto ao controle de recolher a linha.
+- O ícone de desativação aparece somente para contratos sem faturas no exercício selecionado.
+- Contratos desativados no exercício deixam de aparecer na matriz; a reativação permanece disponível somente na configuração de contratos.
+- Remove o aviso redundante “Com faturas no exercício”.

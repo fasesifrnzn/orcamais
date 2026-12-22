@@ -2246,8 +2246,10 @@ def fornecedores_pagamentos():
         g["contratos_vinculados"] = vinculos_por_fornecedor.get(str(g["codigo_fornecedor"]), [])
 
     # Exibe apenas fornecedores com pagamento contabilizado no exercício selecionado.
-    linhas = [g for g in fornecedores.values()
-              if g["total_pago"] > 0 or g["rp_pago"] > 0]
+    # A listagem anual deve refletir somente fornecedores com pagamento do
+    # exercício selecionado. RP pago no ano é contabilizado separadamente e
+    # não deve, isoladamente, fazer aparecer fornecedor com meses/total pago zerados.
+    linhas = [g for g in fornecedores.values() if g["total_pago"] > 0]
     linhas = sorted(
         linhas,
         key=lambda x: (x["estimativa_total_ano"], x["total_pago"], x["fornecedor"]),
