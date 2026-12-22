@@ -1,4 +1,15 @@
+## 0.5.230 — 2026-12-22
+- Exibe ícone de informação com descrição completa nos pagamentos já vinculados à fatura.
+- Ajusta a tabela de pagamentos disponíveis para quebrar descrições e caber na largura do modal.
+- Padroniza o fechamento de modais por clique no backdrop, preservando cliques dentro do conteúdo.
+- Mantém o escopo sem rateio de um pagamento entre processos.
+
 # Changelog
+
+## 0.5.229 — 2026-12-22
+- Ao vincular manualmente um pagamento cujo favorecido ainda não está associado ao contrato, permite incluir o fornecedor no contrato usando nome e CPF/CNPJ identificável do documento SIAFI.
+- Atualiza o fornecedor da fatura para o favorecido identificado na mesma operação, salvando fornecedor, associação ao contrato e pagamento em uma única transação.
+- Impede inclusão automática sem contrato configurado, identificação CPF/CNPJ e nome confiável; impede misturar fornecedores diferentes na mesma operação e trata conflito de unicidade com rollback.
 
 ## 0.5.228
 - Corrige a extração de números longos de nota fiscal/instrumento de cobrança (até 20 dígitos), incluindo NF-e com 13 dígitos.

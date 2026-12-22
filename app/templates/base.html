@@ -63,7 +63,21 @@ body{background:#f6f8f7;color:#1f2d26}
 </main>
 {% if usuario_logado %}</div></div>{% endif %}
 <script>
-(()=>{const shell=document.querySelector('.suap-shell'),btn=document.getElementById('suap-menu-toggle');if(!shell||!btn)return;const label=btn.querySelector('span');const apply=hidden=>{shell.classList.toggle('menu-collapsed',hidden);btn.setAttribute('aria-expanded',String(!hidden));label.textContent=hidden?'Mostrar menu':'Ocultar menu';btn.title=hidden?'Mostrar menu lateral':'Ocultar menu lateral'};let hidden=false;try{hidden=localStorage.getItem('orca-menu-collapsed')==='1'}catch(e){}apply(hidden);btn.addEventListener('click',()=>{hidden=!shell.classList.contains('menu-collapsed');apply(hidden);try{localStorage.setItem('orca-menu-collapsed',hidden?'1':'0')}catch(e){}})})();
+(()=>{const shell=document.querySelector('.suap-shell'),btn=document.getElementById('suap-menu-toggle');if(shell&&btn){const label=btn.querySelector('span');const apply=hidden=>{shell.classList.toggle('menu-collapsed',hidden);btn.setAttribute('aria-expanded',String(!hidden));label.textContent=hidden?'Mostrar menu':'Ocultar menu';btn.title=hidden?'Mostrar menu lateral':'Ocultar menu lateral'};let hidden=false;try{hidden=localStorage.getItem('orca-menu-collapsed')==='1'}catch(e){}apply(hidden);btn.addEventListener('click',()=>{hidden=!shell.classList.contains('menu-collapsed');apply(hidden);try{localStorage.setItem('orca-menu-collapsed',hidden?'1':'0')}catch(e){}})}})();
+// Fechamento uniforme: clique no fundo do modal (nunca dentro do conteúdo).
+document.addEventListener('click',event=>{const alvo=event.target;if(!(alvo instanceof Element))return;
+ const backdrop=alvo.matches('.fatura-modal-overlay,.cc-modal-backdrop,[data-modal-backdrop],[id^="modal-"]')?alvo:null;
+ if(!backdrop||backdrop.hidden)return;
+ if(backdrop.tagName==='DIALOG'){if(backdrop.open)backdrop.close();return;}
+ const conteudo=backdrop.querySelector(':scope > section, :scope > .fatura-modal-card, :scope > .card, :scope > dialog');
+ if(!conteudo)return;
+ const botoesFechar={'modal-selecionar-pagamentos':'fechar-selecao-pagamentos','modal-escolher-fatura':'fechar-escolher-fatura','modal-fatura':'fechar-modal-fatura','modal-cadastro-fatura':'fechar-cadastro-fatura','modal-importacao-faturas':'fechar-importacao-faturas','modal-importacao-suap':'fechar-importacao-suap','modal-vinculos-contrato':'fechar-vinculos-contrato'};
+ const botao=document.getElementById(botoesFechar[backdrop.id]||'');
+ if(botao){botao.click();return;}
+ backdrop.hidden=true;
+});
+// Dialog nativo também fecha ao clicar diretamente no backdrop.
+document.addEventListener('click',event=>{if(event.target instanceof HTMLDialogElement&&event.target.open)event.target.close()});
 </script>
 <script src="{{ url_for('static',filename='js/dashboard.js') }}"></script>{% block scripts %}{% endblock %}
 </body></html>

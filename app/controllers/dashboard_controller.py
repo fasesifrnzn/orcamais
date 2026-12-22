@@ -3561,6 +3561,12 @@ def alocar_pagamento_fatura(fatura_id):
             imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all()
             soma_atual += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imps)
     soma_nova = 0.0
+    fornecedor_incluido_automaticamente = None
+    contrato_cfg = None
+    if reg.contrato:
+        contrato_cfg = ContratoGerencial.query.filter_by(
+            ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=str(reg.contrato)
+        ).first()
     for codigo in codigos_novos:
         if codigo in alocados_outros:
             return jsonify({"erro": f"O pagamento {codigo} já está vinculado a outra fatura."}), 409
@@ -3576,12 +3582,10 @@ def alocar_pagamento_fatura(fatura_id):
             return jsonify({"erro": f"O pagamento {codigo} é anterior à competência da fatura ({reg.mes:02d}/{reg.ano})."}), 400
         nomes_aceitos = [reg.fornecedor or '']
         codigos_aceitos = []
-        if reg.contrato:
-            contrato_cfg = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), codigo=str(reg.contrato)).first()
-            if contrato_cfg:
-                for vinculo_cfg in VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), contrato_id=contrato_cfg.id).all():
-                    nomes_aceitos.append(vinculo_cfg.fornecedor_nome or '')
-                    codigos_aceitos.append(str(vinculo_cfg.fornecedor_codigo or ''))
+        if contrato_cfg:
+            for vinculo_cfg in VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), contrato_id=contrato_cfg.id).all():
+                nomes_aceitos.append(vinculo_cfg.fornecedor_nome or '')
+                codigos_aceitos.append(str(vinculo_cfg.fornecedor_codigo or ''))
         numero_doc = str(pag.numero_documento or pag.codigo).strip().upper()
         nome_doc = pag.favorecido_nome or ""
         nome_norm = _normalizar_nome_fornecedor(nome_doc)
@@ -3592,7 +3596,30 @@ def alocar_pagamento_fatura(fatura_id):
         from datetime import timedelta
         data_siafi_compativel = bool(reg.data_pagamento_siafi and pag.data_emissao and reg.data_pagamento_siafi <= pag.data_emissao <= reg.data_pagamento_siafi + timedelta(days=30))
         if not fornecedor_compativel and not pagamento_sem_info and not pagamento_banco_brasil and not data_siafi_compativel:
-            return jsonify({"erro": f"O pagamento {codigo} não corresponde ao fornecedor cadastrado ou associado ao contrato."}), 400
+            # Ao vincular explicitamente um pagamento, permitir cadastrar o favorecido
+            # que ainda não consta no contrato/fatura. Exige identificação CPF/CNPJ
+            # válida e nome informado; nunca cria fornecedor a partir de dado vazio.
+            codigo_fornecedor = re.sub(r"\D", "", str(pag.favorecido or ""))
+            nome_fornecedor = str(nome_doc or "").strip()
+            nome_fornecedor_norm = _normalizar_nome_fornecedor(nome_fornecedor)
+            nome_fornecedor_valido = bool(nome_fornecedor_norm) and nome_fornecedor_norm not in {
+                "SEMINFORMACAO", "NAOINFORMADO", "NAOINFORMACAO", "NAOINFORMADA"
+            }
+            if not contrato_cfg or len(codigo_fornecedor) not in (11, 14) or not nome_fornecedor_valido:
+                return jsonify({"erro": f"O pagamento {codigo} não corresponde ao fornecedor cadastrado ou associado ao contrato. Para incluí-lo automaticamente, é necessário contrato configurado, nome e CPF/CNPJ identificável."}), 400
+            if fornecedor_incluido_automaticamente and _normalizar_nome_fornecedor(fornecedor_incluido_automaticamente) != nome_fornecedor_norm:
+                return jsonify({"erro": "Os pagamentos selecionados pertencem a fornecedores diferentes. Vincule cada fornecedor em uma operação separada."}), 400
+            vinculo_existente = VinculoFornecedorContrato.query.filter_by(
+                ug=str(c["ug"]), gestao=str(c["gestao"]),
+                contrato_id=contrato_cfg.id, fornecedor_codigo=codigo_fornecedor
+            ).first()
+            if not vinculo_existente:
+                db.session.add(VinculoFornecedorContrato(
+                    ug=str(c["ug"]), gestao=str(c["gestao"]),
+                    contrato_id=contrato_cfg.id, fornecedor_codigo=codigo_fornecedor,
+                    fornecedor_nome=nome_fornecedor
+                ))
+            fornecedor_incluido_automaticamente = nome_fornecedor
         imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all()
         soma_nova += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imps)
     soma_nova_existente = 0.0
@@ -3605,8 +3632,17 @@ def alocar_pagamento_fatura(fatura_id):
     if total_resultante > money(reg.valor) + 0.02:
         return jsonify({"erro": f"A soma dos pagamentos (R$ {total_resultante:,.2f}) ultrapassa a tolerância de arredondamento de R$ 0,02 para a fatura (R$ {money(reg.valor):,.2f})."}), 400
     reg.pagamentos = list(dict.fromkeys(atuais + codigos_novos))
-    db.session.commit()
-    return jsonify({"ok": True, "pagamentos": reg.pagamentos, "total_alocado": total_resultante, "saldo_fatura": max(0, money(reg.valor) - total_resultante)})
+    if fornecedor_incluido_automaticamente:
+        # A fatura passa a refletir o favorecido do pagamento selecionado.
+        reg.fornecedor = fornecedor_incluido_automaticamente
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"erro": "Não foi possível salvar o fornecedor e a vinculação. Atualize a tela e tente novamente."}), 409
+    return jsonify({"ok": True, "pagamentos": reg.pagamentos, "total_alocado": total_resultante,
+        "saldo_fatura": max(0, money(reg.valor) - total_resultante),
+        "fornecedor_incluido_automaticamente": fornecedor_incluido_automaticamente})
 
 
 @dashboard_bp.post("/api/faturas/<int:fatura_id>/desalocar-pagamento")
