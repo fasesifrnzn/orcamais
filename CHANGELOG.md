@@ -135,7 +135,12 @@
 - Após excluir lançamento, remove o registro do estado local e atualiza imediatamente o modal, sem manter a linha excluída.
 - Atualiza somente a célula mensal e o total do contrato afetado, sem recarregar ou reordenar a tabela inteira.
 
-## 0.5.182\n- Corrige o evento de clique do botão Excluir no modal de lançamentos da competência.\n- Impede que o catálogo de tipos de contrato recrie automaticamente tipos removidos ao recarregar a tela.\n- Mantém a exclusão de tipo condicionada à ausência de contratos associados.\n\n## 0.5.181
+## 0.5.182
+- Corrige o evento de clique do botão Excluir no modal de lançamentos da competência.
+- Impede que o catálogo de tipos de contrato recrie automaticamente tipos removidos ao recarregar a tela.
+- Mantém a exclusão de tipo condicionada à ausência de contratos associados.
+
+## 0.5.181
 - Adiciona opção Excluir no modal "Lançamentos desta competência".
 - A exclusão é permitida somente para lançamentos sem pagamentos vinculados ao SIAFI e sem baixa manual registrada.
 - Atualiza a lista e a matriz após a exclusão.
@@ -144,7 +149,8 @@
 - Troca o controle de recolhimento por um sinal de menos discreto, que muda para mais ao recolher a linha, sem caixa, borda ou aumento da altura.
 - Reforça a regra de peso normal para a quantidade de faturas nas células azuis.
 
-## 0.5.179\n- Substitui o botão quadrado de recolhimento por um chevron pequeno, discreto e sem contorno.
+## 0.5.179
+- Substitui o botão quadrado de recolhimento por um chevron pequeno, discreto e sem contorno.
 - Restaura o rótulo compacto "1 fatura" / "2 faturas" e remove o negrito desnecessário nas células azuis pendentes.
 - Exibe cada fornecedor em uma etiqueta individual com borda suave abaixo do contrato.
 
@@ -165,7 +171,10 @@
 ## 0.5.175
 - Adiciona integração experimental com extensão Edge/Chrome para leitura do HTML de processos SUAP autenticados e pré-visualização no formulário de processos.
 
-## 0.5.174\n- Torna clicáveis os números dos processos nos lançamentos da competência, abrindo a pesquisa correspondente no SUAP em nova aba.\n\n## 0.5.173 — abrir processo SUAP em nova aba
+## 0.5.174
+- Torna clicáveis os números dos processos nos lançamentos da competência, abrindo a pesquisa correspondente no SUAP em nova aba.
+
+## 0.5.173 — abrir processo SUAP em nova aba
 - Retorna à infraestrutura Docker simples da versão anterior: somente o container Flask principal, sem Playwright, Chromium, navegador remoto ou dependências extras.
 - Na tela de importação assistida de faturas, o botão de consulta abre o SUAP em uma nova aba e mantém o ORÇA+ aberto.
 - O número informado é copiado para a área de transferência para ser colado na pesquisa do SUAP. A busca e a navegação do processo são realizadas pelo próprio usuário no SUAP.
@@ -590,7 +599,11 @@
 - Buscar documentos de todos os favorecidos entre a data inicial e os 30 dias seguintes, incluindo retenções e depósitos em garantia registrados depois do pagamento principal.
 - Ajustar a sugestão de combinação exata e os filtros iniciais para usar a mesma janela de 31 dias.
 - Permitir que a validação do servidor aceite documentos de favorecidos diferentes dentro dessa janela, mantendo as regras de duplicidade e limite financeiro.
-\n## 0.5.88\n- Unifica a página Pagamentos: controle de pagamentos e saldos recolhível por padrão acima dos filtros e da listagem de documentos.\n- Adiciona página Empenhos com quadro de controle recolhível e consulta detalhada com filtros por fornecedor, número e faixa de valores.\n
+
+## 0.5.88
+- Unifica a página Pagamentos: controle de pagamentos e saldos recolhível por padrão acima dos filtros e da listagem de documentos.
+- Adiciona página Empenhos com quadro de controle recolhível e consulta detalhada com filtros por fornecedor, número e faixa de valores.
+
 
 ## 0.5.89
 - Unifica Faturas e Processos em uma única página.
@@ -632,7 +645,28 @@
 ## 0.5.97
 - Corrige a rotina diária para reprocessar uma janela móvel de até 45 dias (configurável por AUTO_SYNC_LOOKBACK_DAYS), evitando que marcadores com zero documentos impeçam novas tentativas de importação.
 - Limita a janela à data oficial publicada pelo Portal e à data corrente.
-\n## 0.5.98\n- A importação normal passa a executar também a importação de documentos individuais via API após atualizar o consolidado mensal de Dados Abertos.\n- O histórico da execução passa a distinguir os resultados do consolidado e dos documentos; zero documentos gera aviso explícito.\n\n## 0.5.99\n- Após atualizar o consolidado dos Dados Abertos, a importação normal executa também a API oficial para persistir documentos individuais e impactos.\n- Zero documentos na etapa API gera status de alerta, não sucesso silencioso.\n- Reprocessamento da fase de empenhos limita a limpeza do histórico de movimentos ao intervalo solicitado.\n\n## 0.5.100\n- Completa o modal de execução por ação com empenhos emitidos no exercício que não possuem movimento de empenho relacionado/importado.\n- Identifica a origem do valor de cada linha para distinguir fluxo do exercício de valor vigente do documento e evitar misturar os conceitos no total oficial.\n\n## 0.5.101\n- Adiciona filtro em lista suspensa por ação orçamentária na página Empenhos.\n- A API de empenhos passa a incluir a ação de cada documento para permitir a filtragem na tabela.\n\n## 0.5.103\n- Cadastro de alterações de rubrica com transferência de valores entre categorias e centralização para a Reitoria.\n- Valores das rubricas exibidos já consideram débitos e créditos registrados; valida saldo disponível na origem.\n
+
+## 0.5.98
+- A importação normal passa a executar também a importação de documentos individuais via API após atualizar o consolidado mensal de Dados Abertos.
+- O histórico da execução passa a distinguir os resultados do consolidado e dos documentos; zero documentos gera aviso explícito.
+
+## 0.5.99
+- Após atualizar o consolidado dos Dados Abertos, a importação normal executa também a API oficial para persistir documentos individuais e impactos.
+- Zero documentos na etapa API gera status de alerta, não sucesso silencioso.
+- Reprocessamento da fase de empenhos limita a limpeza do histórico de movimentos ao intervalo solicitado.
+
+## 0.5.100
+- Completa o modal de execução por ação com empenhos emitidos no exercício que não possuem movimento de empenho relacionado/importado.
+- Identifica a origem do valor de cada linha para distinguir fluxo do exercício de valor vigente do documento e evitar misturar os conceitos no total oficial.
+
+## 0.5.101
+- Adiciona filtro em lista suspensa por ação orçamentária na página Empenhos.
+- A API de empenhos passa a incluir a ação de cada documento para permitir a filtragem na tabela.
+
+## 0.5.103
+- Cadastro de alterações de rubrica com transferência de valores entre categorias e centralização para a Reitoria.
+- Valores das rubricas exibidos já consideram débitos e créditos registrados; valida saldo disponível na origem.
+
 ## 0.5.104
 - Execução orçamentária passa a somar documentos únicos importados da API separadamente por fase: empenho, liquidação e pagamento.
 - Impactos são usados somente para atribuir a ação quando a própria descrição do documento não a informa.
@@ -656,7 +690,12 @@
 ## 0.5.110
 - Corrige rota de pagamentos: define o mapa de empenhos usado para recuperar descrição completa e vínculos, evitando erro 500/HTML na API.
 - Melhora mensagem da tela quando a API retorna resposta não JSON.
-\n## 0.5.111\n- Execução: adiciona modal de documentos por fase (empenhado, liquidado e pago), acessível pelos valores por ação e pelos totais gerais.\n- O modal exibe documento, data, fornecedor, ação, descrição, valor original e valor contabilizado.\n- Explicita que pagamentos de Restos a Pagar podem fazer o pago superar a liquidação do exercício.\n
+
+## 0.5.111
+- Execução: adiciona modal de documentos por fase (empenhado, liquidado e pago), acessível pelos valores por ação e pelos totais gerais.
+- O modal exibe documento, data, fornecedor, ação, descrição, valor original e valor contabilizado.
+- Explicita que pagamentos de Restos a Pagar podem fazer o pago superar a liquidação do exercício.
+
 ## 0.5.113
 - Processos: edição de registros por duplo clique ou botão, inclusão por modal, exclusão com confirmação e edição de processo, descrição, mês, ano, contrato, fornecedor e valor.
 - Ano de novos registros preenchido com o ano corrente; mês em lista de seleção e contrato com lista de códigos já cadastrados, permitindo novo código.
@@ -843,3 +882,7 @@
 - O seletor de pagamentos passa a identificar documentos já vinculados a outras faturas dentro do período consultado.
 - Exibe a fatura atualmente responsável pelo vínculo, com fornecedor, competência, processo e contrato.
 - Permite desvincular o documento diretamente no seletor; após a operação, a lista é atualizada e o pagamento pode ser selecionado para a fatura atual.
+
+## 0.5.214
+- Restringe a auditoria de pagamentos já vinculados às correspondências exatas do processo da fatura, exibindo somente os vínculos pertinentes para possível desvinculação.
+- Ativa a pesquisa de fornecedores por nome ou CNPJ no gerenciamento de contratos, filtrando o seletor em tempo real.

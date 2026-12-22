@@ -114,6 +114,17 @@ async function ccExcluirTipo(id){
  catch(e){alert(e.message)}
 }
 function ccFornecedoresDoContrato(id){return ccDados.vinculos.filter(v=>Number(v.contrato_id)===Number(id))}
+function ccFiltrarFornecedores(id,termo){
+ const select=document.getElementById('cc-fornecedor-'+id),botao=document.querySelector(`[data-adicionar-vinculo="${id}"]`);
+ if(!select)return;
+ const vinculados=ccFornecedoresDoContrato(id),q=String(termo||'').trim();
+ const normal=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+ const digitos=q.replace(/\D/g,'');
+ const disponiveis=ccDados.fornecedores.filter(f=>!vinculados.some(v=>String(v.fornecedor_codigo)===String(f.codigo)));
+ const encontrados=!q?disponiveis:disponiveis.filter(f=>normal(f.nome).includes(normal(q))||(digitos&&String(f.codigo||'').replace(/\D/g,'').includes(digitos)));
+ select.innerHTML='<option value="">'+(q?(encontrados.length?'Selecione o fornecedor encontrado...':'Nenhum fornecedor encontrado para essa pesquisa.'):'Selecione um fornecedor...')+'</option>'+encontrados.map(f=>`<option value="${ccEsc(f.codigo)}">${ccEsc(f.nome)} — ${ccEsc(f.codigo)}</option>`).join('');
+ if(botao)botao.disabled=!encontrados.length;
+}
 function ccRender(){
  const tbody=document.getElementById('ccContratos');
  document.getElementById('ccTotal').textContent=ccDados.contratos.length+' código(s) cadastrados';
@@ -197,6 +208,9 @@ async function ccCarregarEmpenhosDisponiveis(id){const fornecedor_codigo=documen
 async function ccVincularEmpenho(id){const fornecedor_codigo=document.getElementById('cc-fornecedor-empenho-'+id)?.value;const empenho_codigo=document.getElementById('cc-empenho-'+id)?.value;if(!fornecedor_codigo||!empenho_codigo){alert('Selecione fornecedor e empenho.');return;}try{const r=await fetch('/api/configuracoes/contratos/empenhos'+ccUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contrato_id:id,empenho_codigo})});const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao vincular empenho');await ccCarregar();document.getElementById('cc-details-'+id).hidden=false;}catch(e){alert(e.message)}}
 async function ccExcluirEmpenho(id){if(!confirm('Remover vínculo deste empenho?'))return;try{const r=await fetch('/api/configuracoes/contratos/empenhos/'+id+ccUrl(),{method:'DELETE'});const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao remover');await ccCarregar();}catch(e){alert(e.message)}}
 async function ccSalvarReferencia(id){const exercicio=document.getElementById('cc-ref-ano-'+id).value,criterio=document.getElementById('cc-ref-criterio-'+id).value,valor=document.getElementById('cc-ref-valor-'+id).value;try{const r=await fetch('/api/configuracoes/contratos/'+id+'/referencias'+ccUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({exercicio,criterio,valor})});const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao salvar referência');await ccCarregar();document.getElementById('ccStatus').textContent=`Referência ${d.exercicio} salva: ${Number(d.valor).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}.`;document.getElementById('cc-details-'+id).hidden=false;}catch(e){alert(e.message)}}
+document.getElementById('ccContratos').addEventListener('input',e=>{
+ const busca=e.target.closest('[data-busca-fornecedor]');if(busca)ccFiltrarFornecedores(Number(busca.dataset.buscaFornecedor),busca.value);
+});
 document.getElementById('ccContratos').addEventListener('click',e=>{
  const toggle=e.target.closest('[data-toggle]');if(toggle){const row=document.getElementById('cc-details-'+toggle.dataset.toggle);row.hidden=!row.hidden;return}
  const add=e.target.closest('[data-adicionar-vinculo]');if(add){ccVincular(Number(add.dataset.adicionarVinculo));return}

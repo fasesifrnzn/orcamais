@@ -3308,10 +3308,10 @@ def pagamentos_disponiveis_fatura(fatura_id):
     codigos_documentos = [pag.codigo for pag in docs]
     # Mapeia o documento já alocado para a fatura responsável, para exibir
     # os vínculos existentes e permitir corrigir uma associação equivocada.
-    fatura_por_pagamento = {}
+    faturas_por_pagamento = {}
     for f in todos:
         for cod in (f.pagamentos or []):
-            fatura_por_pagamento.setdefault(str(cod), f)
+            faturas_por_pagamento.setdefault(str(cod), []).append(f)
     pagamentos_ja_vinculados = []
     impactos_por_documento = {}
     if codigos_documentos:
@@ -3345,18 +3345,22 @@ def pagamentos_disponiveis_fatura(fatura_id):
         if total <= 0:
             continue
         if codigo in alocados and codigo not in ja_desta:
-            fatura_dona = fatura_por_pagamento.get(codigo)
-            if fatura_dona:
-                pagamentos_ja_vinculados.append({
-                    "codigo": codigo, "documento": str(pag.numero_documento or pag.codigo),
-                    "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
-                    "fornecedor": nome_doc, "descricao": descricao_doc,
-                    "valor_exercicio": vp, "valor_rp": vrp, "total": total,
-                    "fatura_id": fatura_dona.id, "processo_fatura": fatura_dona.processo or "",
-                    "fornecedor_fatura": fatura_dona.fornecedor or "",
-                    "contrato_fatura": fatura_dona.contrato or "",
-                    "competencia_fatura": f"{fatura_dona.mes:02d}/{fatura_dona.ano}"
-                })
+            # Só revelar pagamentos já vinculados quando houver correspondência
+            # exata com o processo desta fatura. Nunca listar a relação geral.
+            if corresponde_processo:
+                for fatura_dona in faturas_por_pagamento.get(codigo, []):
+                    if fatura_dona.id == reg.id:
+                        continue
+                    pagamentos_ja_vinculados.append({
+                        "codigo": codigo, "documento": str(pag.numero_documento or pag.codigo),
+                        "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
+                        "fornecedor": nome_doc, "descricao": descricao_doc,
+                        "valor_exercicio": vp, "valor_rp": vrp, "total": total,
+                        "fatura_id": fatura_dona.id, "processo_fatura": fatura_dona.processo or "",
+                        "fornecedor_fatura": fatura_dona.fornecedor or "",
+                        "contrato_fatura": fatura_dona.contrato or "",
+                        "competencia_fatura": f"{fatura_dona.mes:02d}/{fatura_dona.ano}"
+                    })
             continue
         if codigo in alocados:
             continue
