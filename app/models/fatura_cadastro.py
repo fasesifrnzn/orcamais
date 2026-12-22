@@ -18,6 +18,8 @@ class FaturaCadastro(db.Model):
     ano = db.Column(db.Integer, nullable=False)
     valor = db.Column(db.Numeric(18,2), nullable=False, default=Decimal("0.00"))
     pagamentos = db.Column(db.JSON, nullable=False, default=list)
+    # Códigos de documentos associados pela rotina automática de conciliação.
+    pagamentos_automaticos = db.Column(db.JSON, nullable=False, default=list)
     data_pagamento_siafi = db.Column(db.Date, nullable=True)
     suap_autorizado_em = db.Column(db.DateTime, nullable=True)
     suap_autorizado_por = db.Column(db.String(200), nullable=True)

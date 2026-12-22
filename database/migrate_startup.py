@@ -11,6 +11,7 @@ MIGRACOES = {
     "pagamento_manual": "BOOLEAN NOT NULL DEFAULT 0",
     "pagamento_manual_em": "DATETIME NULL",
     "pagamento_manual_por": "VARCHAR(200) NULL",
+    "pagamentos_automaticos": "JSON NULL",
 }
 
 

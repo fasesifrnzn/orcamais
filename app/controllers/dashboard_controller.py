@@ -2938,6 +2938,31 @@ def faturas():
     return render_template("dashboard/faturas.html", unidades=UNIDADES, ano_atual=date.today().year)
 
 
+@dashboard_bp.post("/api/faturas/atualizar-vinculacao")
+def api_atualizar_vinculacao_faturas():
+    """Concilia as faturas do exercício com pagamentos cuja descrição contém o processo."""
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    dados = request.get_json(silent=True) or {}
+    try:
+        ano = int(dados.get("ano") or request.args.get("ano") or date.today().year)
+        if ano < 2000 or ano > 2100:
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({"erro": "Ano inválido."}), 400
+    from app.services.vinculacao_faturas_service import atualizar_vinculacoes
+    try:
+        resultado = atualizar_vinculacoes(c["ug"], c["gestao"], ano=ano)
+        resultado["ano"] = ano
+        resultado["ok"] = True
+        return jsonify(resultado)
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception("Falha ao atualizar vinculação de faturas do ano %s", ano)
+        return jsonify({"erro": "Não foi possível atualizar as vinculações. Consulte o log da aplicação."}), 500
+
+
 @dashboard_bp.get("/api/faturas")
 def api_faturas():
     c = campus_selecionado()
@@ -3106,8 +3131,9 @@ def api_faturas():
             "descricao":reg.descricao or "Fatura cadastrada manualmente","valor_fatura":money(reg.valor),
             "total_pago_exercicio":total_ex,"total_pago_rp":total_rp,"total_deducoes":total_ded,
             "saldo_nao_baixado_estimado":max(0,money(reg.valor)-total_ex-total_rp-total_ded),
-            "status_deducao":"Pago" if total_ex+total_rp+total_ded >= money(reg.valor) else ("Pagamento parcial" if total_ex+total_rp+total_ded>0 else "Não pago"),
+            "status_deducao":"Pago" if (reg.pagamentos or []) or reg.pagamento_manual else ("Pagamento parcial" if total_ex+total_rp+total_ded>0 else "Não pago"),
             "empenhos":[],"pagamentos":lista_pag,"pagamentos_quantidade":len(lista_pag) if not resumo else len(reg.pagamentos or []),
+            "pagamentos_automaticos":[str(x) for x in (reg.pagamentos_automaticos or [])],
             "total_pago_calculado":total_ex+total_rp+total_ded,"sem_impacto":False,"cadastro_id":reg.id,"contrato":reg.contrato,"origem":reg.origem,"data_pagamento_siafi":reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",
             "pagamento_manual":bool(reg.pagamento_manual),"pagamento_manual_em":reg.pagamento_manual_em.isoformat(sep=" ") if reg.pagamento_manual_em else "","pagamento_manual_por":reg.pagamento_manual_por or ""})
     return jsonify({"ano": ano, "campus": c["nome"], "faturas": linhas,

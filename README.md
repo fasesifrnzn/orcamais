@@ -169,3 +169,6 @@ O módulo analisa inicialmente PDFs com texto pesquisável e arquivos XML. PDFs 
 
 ## Leitura experimental de processos SUAP (0.5.188)
 A pasta `extensao_suap` contém uma extensão Manifest V3 para Edge/Chrome. Consulte `extensao_suap/INSTALACAO.md`. A leitura é feita no navegador autenticado e apresenta uma prévia; não grava dados automaticamente.
+
+### Conciliação automática de faturas (0.5.216)
+A tela Faturas possui o botão **Atualizar vinculação**, que processa o ano selecionado e procura o número do processo na descrição dos pagamentos SIAFI. A rotina diária executa a mesma conciliação após a importação, por padrão às 03:00 no fuso `America/Fortaleza` (ajustável por `AUTO_SYNC_HOUR`). Pagamentos já vinculados não são movidos; processos ambíguos e pagamentos que excedam o saldo da fatura ficam para revisão manual.

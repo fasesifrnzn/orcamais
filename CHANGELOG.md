@@ -1,5 +1,11 @@
 # ORÇA+ — Histórico de versões
 
+## 0.5.217
+- Identifica visualmente os vínculos feitos automaticamente pela conciliação por número do processo, com ícone de robô ao lado do indicador de vínculo SIAFI.
+- Persiste a origem automática por documento em `faturas.pagamentos_automaticos`, com migração aditiva no início da aplicação.
+- Na tela Faturas, qualquer pagamento vinculado (automático ou manual) passa a marcar a fatura como PAGA, conforme solicitado; o valor efetivamente vinculado continua exibido para conferência.
+
+
 ## 0.5.215
 - O gráfico Orçamento × contratos × despesas agora permite alternar entre as origens SIAFI e Faturas.
 - Na origem SIAFI, os indicadores Orçamento, Empenhado, Liquidado e Pago podem ser selecionados individualmente ou em combinações.
@@ -893,3 +899,8 @@
 ## 0.5.214
 - Restringe a auditoria de pagamentos já vinculados às correspondências exatas do processo da fatura, exibindo somente os vínculos pertinentes para possível desvinculação.
 - Ativa a pesquisa de fornecedores por nome ou CNPJ no gerenciamento de contratos, filtrando o seletor em tempo real.
+
+## 0.5.216
+- Adicionado botão "Atualizar vinculação" em Faturas para conciliar pagamentos pelo número do processo na descrição.
+- A conciliação automática preserva vínculos existentes, não duplica associações e deixa casos ambíguos ou acima do valor da fatura para revisão.
+- Rotina diária executa a conciliação após a importação, com horário padrão às 03:00 (America/Fortaleza); pode ser ajustado por AUTO_SYNC_HOUR.

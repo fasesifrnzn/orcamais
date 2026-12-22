@@ -41,11 +41,15 @@ def iniciar_scheduler(app, unidades):
                         # marcadores de importação sem documentos. Não apaga dados
                         # fora da janela nem ultrapassa a data oficial do Portal.
                         ExecucaoService(ug,gestao).importar_incremental(inicio, limite, forcar=True)
+                    # Após a importação, concilia automaticamente todas as faturas
+                    # com pagamentos que contenham o número exato do processo.
+                    from app.services.vinculacao_faturas_service import atualizar_vinculacoes
+                    atualizar_vinculacoes(ug, gestao, ano=None)
                     # Atualiza a data de referência somente após tentativa de importação.
                     consultar_data_portal(ug=ug)
                 except Exception as exc:
                     app.logger.exception("Falha na atualização diária UG %s: %s", ug, exc)
                     db.session.rollback()
     # Morning run in the configured local timezone.
-    _scheduler.add_job(rotina, CronTrigger(hour=int(os.getenv("AUTO_SYNC_HOUR", "7")), minute=0, timezone=tz), id="atualizacao-diaria", replace_existing=True, coalesce=True, max_instances=1)
+    _scheduler.add_job(rotina, CronTrigger(hour=int(os.getenv("AUTO_SYNC_HOUR", "3")), minute=0, timezone=tz), id="atualizacao-diaria", replace_existing=True, coalesce=True, max_instances=1)
     _scheduler.start()
