@@ -1,3 +1,7 @@
+## 0.5.223 — 2026-12-22
+- Corrigida a classificação visual da competência na matriz: o template efetivamente servido agora usa a regra de quitação por lançamento (baixa manual ou vínculo com percentual individual superior a 85%).
+- Mantido o percentual financeiro agregado como informação independente da situação verde/azul da competência.
+
 # ORÇA+ 0.5.222
 
 - Ajustada a regra de quitação da competência: o mês é considerado pago quando todos os lançamentos têm baixa manual registrada ou possuem vínculo de pagamento no SIAFI e percentual individual estritamente superior a 85%.
