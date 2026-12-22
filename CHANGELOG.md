@@ -764,3 +764,10 @@
 - Associação de pagamentos automáticos limitada aos empenhos presentes nas liquidações do ano/campus consultado.
 - Migração idempotente de índices compostos em `documentos`, `empenhos_impactados` e `faturas`.
 - Mantidos os formatos JSON retornados pela API e os dados existentes.
+
+
+## 0.5.200 — Organização e vigência de contratos
+- Permite reordenar tipos de contrato com ordem persistida no banco e refletida nas abas de faturas.
+- Adiciona disponibilidade por exercício; ausência de configuração mantém contratos ativos para preservar compatibilidade.
+- Adiciona prévia de faturas vinculadas, transferência em lote para outro contrato e bloqueio seguro da exclusão enquanto houver faturas.
+- Migração idempotente para `tipos_contrato.ordem` e `contratos_exercicios`; não altera faturas existentes.

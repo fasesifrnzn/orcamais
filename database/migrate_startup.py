@@ -74,6 +74,26 @@ def main():
             else:
                 print("[MIGRAÇÃO 0.5.159] tabela tipos_contrato já existe.", flush=True)
 
+        # 0.5.200: ordem dos tipos e disponibilidade anual dos contratos.
+        with engine.begin() as conn:
+            if inspect(conn).has_table("tipos_contrato"):
+                cols_tipos = {c["name"] for c in inspect(conn).get_columns("tipos_contrato")}
+                if "ordem" not in cols_tipos:
+                    conn.execute(text("ALTER TABLE tipos_contrato ADD COLUMN ordem INT NOT NULL DEFAULT 0"))
+                    print("[MIGRAÇÃO 0.5.200] tipos_contrato.ordem criada.", flush=True)
+                    conn.execute(text("UPDATE tipos_contrato t SET ordem = (SELECT pos FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY ug, gestao ORDER BY nome) AS pos FROM tipos_contrato) ordenados WHERE ordenados.id=t.id)"))
+            conn.execute(text("""CREATE TABLE IF NOT EXISTS contratos_exercicios (
+                id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                contrato_id INT NOT NULL,
+                exercicio INT NOT NULL,
+                ativo BOOLEAN NOT NULL DEFAULT TRUE,
+                atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                CONSTRAINT uq_contrato_exercicio UNIQUE (contrato_id, exercicio),
+                CONSTRAINT fk_contratos_exercicios_categoria FOREIGN KEY (contrato_id) REFERENCES categorias(id) ON DELETE CASCADE,
+                INDEX ix_contratos_exercicios_exercicio (exercicio)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""))
+            print("[MIGRAÇÃO 0.5.200] vigência anual dos contratos verificada.", flush=True)
+
         # 0.5.163: armazenamento server-side do token OAuth, sempre cifrado.
         with engine.begin() as conn:
             conn.execute(text("""CREATE TABLE IF NOT EXISTS suap_tokens (

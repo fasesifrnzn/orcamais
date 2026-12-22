@@ -11,7 +11,7 @@ from flask import Blueprint, jsonify, render_template, request, current_app, ses
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from app import db
-from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, Categoria, ContratoGerencial, VinculoFornecedorContrato, ContratoEmpenho, ContratoValorReferencia, FaturaCadastro, AlteracaoRubrica, TipoContrato
+from app.models import Documento, EmpenhoImpactado, Orcamento, EmpenhoMovimento, ExecucaoPortalMensal, Categoria, ContratoGerencial, VinculoFornecedorContrato, ContratoEmpenho, ContratoValorReferencia, FaturaCadastro, AlteracaoRubrica, TipoContrato, ContratoExercicio
 from app.services.execucao_service import ExecucaoService
 
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -1250,14 +1250,24 @@ def api_configuracoes_contratos():
     # O catálogo de tipos é persistente e gerenciado explicitamente pelo usuário.
     # Não recriar automaticamente tipos excluídos: isso fazia o item reaparecer
     # sempre que a tela fosse recarregada ou o modal fosse reaberto.
-    tipos_cadastrados = TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()
+    tipos_cadastrados = TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.ordem, TipoContrato.nome).all()
     tipos = [x.nome for x in tipos_cadastrados]
+    exercicio = request.args.get("ano", type=int)
+    vigencias = {}
+    if exercicio:
+        vigencias = {v.contrato_id: bool(v.ativo) for v in ContratoExercicio.query.join(Categoria, ContratoExercicio.contrato_id == Categoria.id).filter(Categoria.ug == str(c["ug"]), Categoria.gestao == str(c["gestao"]), ContratoExercicio.exercicio == exercicio).all()}
+    faturas_no_ano = set()
+    if exercicio:
+        faturas_no_ano = {x[0] for x in db.session.query(FaturaCadastro.categoria_id).filter(FaturaCadastro.ug == str(c["ug"]), FaturaCadastro.gestao == str(c["gestao"]), FaturaCadastro.ano == exercicio, FaturaCadastro.categoria_id.isnot(None)).distinct().all()}
+    contratos_json = [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao,
+                       "numero_contrato": x.numero_contrato, "tipo_contrato": x.tipo_contrato,
+                       "mes_renovacao": x.mes_renovacao, "reajuste_percentual": float(x.reajuste_percentual or 5), "cor": cores_contratos.get(x.codigo, "#DCEAFE"),
+                       "ativo_exercicio": vigencias.get(x.id, True), "ordem_tipo": next((t.ordem for t in tipos_cadastrados if t.nome == x.tipo_contrato), 0)}
+                      for x in contratos if not (request.args.get("filtrar_vigencia") == "1" and exercicio) or vigencias.get(x.id, True) or x.id in faturas_no_ano]
     return jsonify({
         "tipos_contrato": tipos,
-        "tipos_contrato_detalhes": [{"id": x.id, "nome": x.nome} for x in tipos_cadastrados],
-        "contratos": [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao,
-                       "numero_contrato": x.numero_contrato, "tipo_contrato": x.tipo_contrato,
-                       "mes_renovacao": x.mes_renovacao, "reajuste_percentual": float(x.reajuste_percentual or 5), "cor": cores_contratos.get(x.codigo, "#DCEAFE")} for x in contratos],
+        "tipos_contrato_detalhes": [{"id": x.id, "nome": x.nome, "ordem": x.ordem} for x in tipos_cadastrados],
+        "contratos": contratos_json,
         "vinculos": vinculos_json, "fornecedores": sorted(fornecedores.values(), key=lambda x: x["nome"].casefold()),
         "empenhos": empenhos_json, "referencias": refs_json,
     })
@@ -1277,11 +1287,12 @@ def api_criar_tipo_contrato():
     existente = TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), nome=nome).first()
     if existente:
         return jsonify({"erro": "Já existe um tipo de contrato com esse nome."}), 409
-    existente = TipoContrato(ug=str(c["ug"]), gestao=str(c["gestao"]), nome=nome)
+    ultima_ordem = db.session.query(func.max(TipoContrato.ordem)).filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).scalar() or 0
+    existente = TipoContrato(ug=str(c["ug"]), gestao=str(c["gestao"]), nome=nome, ordem=ultima_ordem + 1)
     db.session.add(existente)
     db.session.commit()
-    tipos = [x.nome for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]
-    detalhes = [{"id": x.id, "nome": x.nome} for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]
+    tipos = [x.nome for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.ordem, TipoContrato.nome).all()]
+    detalhes = [{"id": x.id, "nome": x.nome} for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.ordem, TipoContrato.nome).all()]
     return jsonify({"ok": True, "nome": nome, "tipos_contrato": tipos, "tipos_contrato_detalhes": detalhes}), 201
 
 
@@ -1305,8 +1316,8 @@ def api_atualizar_tipo_contrato(tipo_id):
     # Atualiza os contratos que já utilizavam a classificação renomeada.
     ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), tipo_contrato=nome_anterior).update({"tipo_contrato": nome}, synchronize_session=False)
     db.session.commit()
-    tipos = [x.nome for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]
-    detalhes = [{"id": x.id, "nome": x.nome} for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]
+    tipos = [x.nome for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.ordem, TipoContrato.nome).all()]
+    detalhes = [{"id": x.id, "nome": x.nome} for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.ordem, TipoContrato.nome).all()]
     return jsonify({"ok": True, "nome": nome, "tipos_contrato": tipos, "tipos_contrato_detalhes": detalhes})
 
 
@@ -1323,9 +1334,62 @@ def api_excluir_tipo_contrato(tipo_id):
         return jsonify({"erro": f'Não é possível excluir: este tipo está associado a {em_uso} contrato(s). Altere o tipo desses contratos antes de excluir.'}), 409
     db.session.delete(tipo)
     db.session.commit()
-    tipos = [x.nome for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]
-    detalhes = [{"id": x.id, "nome": x.nome} for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.nome).all()]
+    tipos = [x.nome for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.ordem, TipoContrato.nome).all()]
+    detalhes = [{"id": x.id, "nome": x.nome} for x in TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.ordem, TipoContrato.nome).all()]
     return jsonify({"ok": True, "tipos_contrato": tipos, "tipos_contrato_detalhes": detalhes})
+
+
+@dashboard_bp.put("/api/configuracoes/tipos-contrato/ordem")
+def api_reordenar_tipos_contrato():
+    c = campus_selecionado(); data = request.get_json(silent=True) or {}
+    ids = data.get("ids") or []
+    if not c or not isinstance(ids, list): return jsonify({"erro": "Lista de tipos inválida."}), 400
+    tipos = TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all()
+    mapa = {x.id: x for x in tipos}
+    try: ids = [int(x) for x in ids]
+    except (TypeError, ValueError): return jsonify({"erro": "Identificadores inválidos."}), 400
+    if len(ids) != len(mapa) or set(ids) != set(mapa): return jsonify({"erro": "A ordem deve conter todos os tipos cadastrados exatamente uma vez."}), 400
+    for pos, tipo_id in enumerate(ids, 1): mapa[tipo_id].ordem = pos
+    db.session.commit()
+    ordenados = TipoContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(TipoContrato.ordem, TipoContrato.nome).all()
+    return jsonify({"ok": True, "tipos_contrato": [x.nome for x in ordenados], "tipos_contrato_detalhes": [{"id": x.id, "nome": x.nome, "ordem": x.ordem} for x in ordenados]})
+
+
+@dashboard_bp.put("/api/configuracoes/contratos/<int:contrato_id>/vigencia")
+def api_atualizar_vigencia_contrato(contrato_id):
+    c = campus_selecionado(); data = request.get_json(silent=True) or {}
+    contrato = ContratoGerencial.query.filter_by(id=contrato_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    if not contrato: return jsonify({"erro": "Contrato não encontrado."}), 404
+    try: exercicio = int(data.get("exercicio"))
+    except (TypeError, ValueError): return jsonify({"erro": "Informe um exercício válido."}), 400
+    if not 2000 <= exercicio <= 2100: return jsonify({"erro": "Exercício fora do intervalo permitido."}), 400
+    ativo = bool(data.get("ativo"))
+    reg = ContratoExercicio.query.filter_by(contrato_id=contrato.id, exercicio=exercicio).first()
+    if not reg:
+        reg = ContratoExercicio(contrato_id=contrato.id, exercicio=exercicio); db.session.add(reg)
+    reg.ativo = ativo; db.session.commit()
+    return jsonify({"ok": True, "contrato_id": contrato.id, "exercicio": exercicio, "ativo": ativo})
+
+
+@dashboard_bp.get("/api/configuracoes/contratos/<int:contrato_id>/exclusao-preview")
+def api_preview_exclusao_contrato(contrato_id):
+    c = campus_selecionado(); contrato = ContratoGerencial.query.filter_by(id=contrato_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    if not contrato: return jsonify({"erro": "Contrato não encontrado."}), 404
+    faturas = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), categoria_id=contrato.id).order_by(FaturaCadastro.ano.desc(), FaturaCadastro.mes.desc(), FaturaCadastro.id.desc()).all()
+    return jsonify({"contrato": contrato.codigo, "quantidade": len(faturas), "faturas": [{"id": f.id, "processo": f.processo, "ano": f.ano, "mes": f.mes, "fornecedor": f.fornecedor, "valor": money(f.valor)} for f in faturas]})
+
+
+@dashboard_bp.post("/api/configuracoes/contratos/<int:contrato_id>/transferir-faturas")
+def api_transferir_faturas_contrato(contrato_id):
+    c = campus_selecionado(); data = request.get_json(silent=True) or {}
+    origem = ContratoGerencial.query.filter_by(id=contrato_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    try: destino_id = int(data.get("destino_id"))
+    except (TypeError, ValueError): destino_id = 0
+    destino = ContratoGerencial.query.filter_by(id=destino_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
+    if not origem or not destino or origem.id == destino.id: return jsonify({"erro": "Selecione um contrato de destino diferente do contrato atual."}), 400
+    atualizadas = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), categoria_id=origem.id).update({"categoria_id": destino.id}, synchronize_session=False)
+    db.session.commit()
+    return jsonify({"ok": True, "quantidade_transferida": atualizadas, "contrato_destino": destino.codigo})
 
 
 @dashboard_bp.post("/api/configuracoes/contratos")
@@ -1395,8 +1459,9 @@ def api_atualizar_contrato_gerencial(contrato_id):
 def api_excluir_contrato_gerencial(contrato_id):
     c = campus_selecionado(); item = ContratoGerencial.query.filter_by(id=contrato_id, ug=str(c["ug"]), gestao=str(c["gestao"])).first() if c else None
     if not item: return jsonify({"erro": "Contrato não encontrado."}), 404
-    if FaturaCadastro.query.filter_by(categoria_id=item.id).first():
-        return jsonify({"erro": "Não é possível excluir esta categoria: existem faturas vinculadas a ela. Altere ou remova os lançamentos antes."}), 409
+    quantidade_faturas = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), categoria_id=item.id).count()
+    if quantidade_faturas:
+        return jsonify({"erro": f"Este contrato possui {quantidade_faturas} fatura(s) vinculada(s). Consulte a prévia, transfira-as para outro contrato e tente excluir novamente.", "quantidade_faturas": quantidade_faturas}), 409
     VinculoFornecedorContrato.query.filter_by(contrato_id=item.id).delete(synchronize_session=False)
     db.session.delete(item); db.session.commit(); return jsonify({"ok": True})
 

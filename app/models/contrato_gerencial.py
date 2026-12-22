@@ -64,5 +64,17 @@ class TipoContrato(db.Model):
     ug = db.Column(db.String(30), nullable=False, default='')
     gestao = db.Column(db.String(30), nullable=False, default='')
     nome = db.Column(db.String(80), nullable=False)
+    ordem = db.Column(db.Integer, nullable=False, default=0)
     criado_em = db.Column(db.DateTime, nullable=False, server_default=db.func.current_timestamp())
     __table_args__ = (db.UniqueConstraint('ug', 'gestao', 'nome', name='uq_tipo_contrato_campus_nome'),)
+
+
+class ContratoExercicio(db.Model):
+    """Disponibilidade de um contrato em determinado exercício; ausência de linha = ativo por compatibilidade."""
+    __tablename__ = 'contratos_exercicios'
+    id = db.Column(db.Integer, primary_key=True)
+    contrato_id = db.Column(db.Integer, db.ForeignKey('categorias.id', ondelete='CASCADE'), nullable=False, index=True)
+    exercicio = db.Column(db.Integer, nullable=False)
+    ativo = db.Column(db.Boolean, nullable=False, default=True)
+    atualizado_em = db.Column(db.DateTime, nullable=False, server_default=db.func.current_timestamp(), onupdate=db.func.current_timestamp())
+    __table_args__ = (db.UniqueConstraint('contrato_id', 'exercicio', name='uq_contrato_exercicio'),)
