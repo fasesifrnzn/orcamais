@@ -87,6 +87,11 @@
 .supplier-contract-add select{max-width:190px;min-width:130px;font-size:12px}
 .supplier-contract-add .button{padding:4px 8px;font-size:12px}
 .muted{color:#777;font-size:12px}
+.supplier-commitments-table{min-width:1050px}
+.supplier-commitments-table th,.supplier-commitments-table td{vertical-align:top}
+.supplier-commitment-number{white-space:nowrap;font-weight:600}
+.supplier-commitment-description{min-width:420px;max-width:680px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.supplier-commitments-table .numeric{text-align:right;white-space:nowrap}
 </style>
 {% endblock %}
 
@@ -211,10 +216,16 @@ function abrirMesFornecedor(chave,mes){
 
 function abrirFornecedor(chave){
   const g=fornecedoresCache.find(x=>x.chave===chave); if(!g)return;
-  const empenhos=(g.empenhos||[]).map(e=>`<tr><td>${esc(e.empenho)}</td><td>${esc(e.data)}</td><td>${esc(e.contrato||'—')}</td><td>${esc(e.recurso)}</td><td>${moeda(e.valor_atual)}</td></tr>`).join('');
+  const listaEmpenhos=g.empenhos||[];
+  const empenhos=listaEmpenhos.map(e=>`<tr>
+    <td class="supplier-commitment-number">${esc(e.empenho)}</td>
+    <td>${esc(e.data||'—')}</td>
+    <td class="supplier-commitment-description">${e.descricao?esc(e.descricao):'<span class="muted">Descrição não informada na importação</span>'}</td>
+    <td>${esc(e.contrato||'—')}</td><td>${esc(e.recurso||'Não identificado')}</td><td class="numeric">${moeda(e.valor_atual)}</td>
+  </tr>`).join('');
   document.getElementById('supplierModalTitle').textContent=`${g.fornecedor} — empenhos e saldo`;
-  document.getElementById('supplierModalBody').innerHTML=`<p><strong>Empenhado:</strong> ${moeda(g.empenhado_atual)} · <strong>Saldo:</strong> ${moeda(g.saldo_empenho)} · <strong>RP:</strong> ${moeda(g.rp_saldo)} · <strong>Saldo final:</strong> ${moeda(g.saldo_final)}</p>
-  <div class="table-wrapper"><table class="payment-detail-table"><thead><tr><th>Empenho</th><th>Data</th><th>Contrato</th><th>Recurso</th><th>Valor vigente</th></tr></thead><tbody>${empenhos}</tbody></table></div>`;
+  document.getElementById('supplierModalBody').innerHTML=`<p><strong>${listaEmpenhos.length}</strong> empenho(s) no exercício · <strong>Empenhado:</strong> ${moeda(g.empenhado_atual)} · <strong>Saldo:</strong> ${moeda(g.saldo_empenho)} · <strong>RP:</strong> ${moeda(g.rp_saldo)} · <strong>Saldo final:</strong> ${moeda(g.saldo_final)}</p>
+  <div class="table-wrapper"><table class="payment-detail-table supplier-commitments-table"><thead><tr><th>Empenho</th><th>Data</th><th>Descrição do empenho</th><th>Contrato</th><th>Recurso</th><th>Valor vigente</th></tr></thead><tbody>${empenhos||'<tr><td colspan="6">Nenhum empenho encontrado para este fornecedor no exercício.</td></tr>'}</tbody></table></div>`;
   document.getElementById('supplierModal').classList.remove('hidden');
 }
 function fecharFornecedorModal(){document.getElementById('supplierModal').classList.add('hidden')}

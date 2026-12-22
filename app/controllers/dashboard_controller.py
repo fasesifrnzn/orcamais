@@ -2055,6 +2055,7 @@ def fornecedores_pagamentos():
             "codigo": str(emp.codigo),
             "valor_atual": valor_atual,
             "data": emp.data_emissao.strftime("%d/%m/%Y") if emp.data_emissao else "",
+            "descricao": str(emp.descricao or "").strip(),
             "contrato": emp.contrato or "",
             "recurso": recurso,
         })

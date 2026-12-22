@@ -1,3 +1,9 @@
+# ORÇA+ — Histórico de versões
+
+## 0.5.210
+- Na página de fornecedores, o modal aberto ao clicar no nome agora apresenta a descrição completa de cada empenho, junto do número, data, contrato, recurso e valor vigente.
+- Mantida a consulta restrita aos empenhos do fornecedor e exercício selecionado; não houve alteração de tabelas ou dados do banco.
+
 ## 0.5.209
 - Desativação anual de contrato remove somente a linha correspondente da matriz, sem recarregar a tabela ou refazer as consultas.
 
