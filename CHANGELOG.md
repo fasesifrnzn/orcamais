@@ -827,3 +827,8 @@
 - Ícone de desativação anual redesenhado como controle minimalista sem fundo ou contorno de botão.
 - Ícone alinhado imediatamente após o nome do contrato, com forma circular simétrica e sinal de menos.
 - Tooltip explica que a desativação oculta o contrato no exercício atual e que a reativação é feita no gerenciamento de contratos.
+
+## 0.5.211 — seleção contextual de pagamentos da fatura
+- A lista de pagamentos disponíveis prioriza o fornecedor informado na fatura; sem resultados, usa os fornecedores vinculados ao contrato; sem correspondências, amplia para todos os pagamentos elegíveis.
+- Correspondências exatas do número do processo são incluídas mesmo quando o favorecido do documento diverge e vêm pré-selecionadas, limitadas ao saldo restante da fatura.
+- Removidos os dois botões de seleção redundantes da janela; o critério aplicado fica explicitado e o filtro inicial acompanha a prioridade encontrada.

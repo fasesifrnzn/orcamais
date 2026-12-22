@@ -3314,8 +3314,11 @@ def pagamentos_disponiveis_fatura(fatura_id):
         ).all()
         for impacto in impactos_candidatos:
             impactos_por_documento.setdefault(str(impacto.codigo_documento), []).append(impacto)
-    disponiveis = []
+    candidatos = []
     for pag in docs:
+        codigo = str(pag.codigo)
+        if codigo in alocados:
+            continue
         nome_doc = pag.favorecido_nome or ""
         codigo_doc = str(pag.favorecido or "")
         numero_doc = str(pag.numero_documento or pag.codigo).strip().upper()
@@ -3323,40 +3326,48 @@ def pagamentos_disponiveis_fatura(fatura_id):
         descricao_digitos = re.sub(r'\D', '', descricao_doc)
         corresponde_processo = bool(processo_digitos and len(processo_digitos) >= 8 and processo_digitos in descricao_digitos)
         nome_norm = _normalizar_nome_fornecedor(nome_doc)
-        # Pagamentos sem favorecido identificado também devem aparecer para
-        # permitir a conferência manual, independentemente do prefixo OB/DR.
         eh_sem_info = ("SEMINFORMACAO" in nome_norm or nome_norm in {
             "NAOINFORMADO", "NAOINFORMACAO", "NAOINFORMADA", "", "N/A", "NA"
         })
         eh_dr_sem_info = numero_doc.startswith("DR") and eh_sem_info
-        corresponde_fornecedor = (any(_fornecedor_compativel(n, nome_doc) for n in nomes_aceitos)
+        corresponde_fornecedor = bool(fornecedor and _fornecedor_compativel(fornecedor, nome_doc))
+        corresponde_contrato = (any(_fornecedor_compativel(n, nome_doc) for n in nomes_aceitos)
             or any(_normalizar_nome_fornecedor(x) == _normalizar_nome_fornecedor(codigo_doc) for x in codigos_aceitos))
-        favorecido_banco_brasil = _normalizar_nome_fornecedor(nome_doc) in {"BANCODOBRASILSA", "BANCODOBRASIL"} or str(pag.favorecido or "").replace(".", "").replace("/", "").replace("-", "") == "00000000000191"
-        data_siafi_compativel = bool(data_inicial_siafi and pag.data_emissao and data_inicial_siafi <= pag.data_emissao <= data_final_siafi)
-        # Sem fornecedor cadastrado, só admite candidato se houver processo exato
-        # ou janela SIAFI explicitamente informada; evita listar a base inteira.
-        if not nomes_aceitos and not codigos_aceitos and not (corresponde_processo or data_siafi_compativel):
-            continue
-        if not (data_siafi_compativel or corresponde_fornecedor or corresponde_processo or eh_sem_info or favorecido_banco_brasil):
-            continue
-        codigo = str(pag.codigo)
-        if codigo in alocados:
-            continue
         imps = impactos_por_documento.get(codigo, [])
         vp = sum(money(i.valor_pago) for i in imps)
         vrp = sum(money(i.valor_rp_pago) for i in imps)
         total = vp + vrp
         if total <= 0:
             continue
-        disponiveis.append({"codigo": codigo, "documento": str(pag.numero_documento or pag.codigo),
+        candidatos.append({"codigo": codigo, "documento": str(pag.numero_documento or pag.codigo),
             "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
-            "fornecedor": pag.favorecido_nome or "", "descricao": pag.descricao or "",
+            "fornecedor": nome_doc, "descricao": descricao_doc,
             "tipo_documento": ("DR — fornecedor SEM INFORMACAO" if eh_dr_sem_info else
                                ("Documento — fornecedor SEM INFORMACAO" if eh_sem_info else "OB/Ordem de pagamento")),
             "valor_exercicio": vp, "valor_rp": vrp, "total": total, "ja_vinculado_a_esta_fatura": codigo in ja_desta,
             "corresponde_processo": corresponde_processo,
             "processo_identificado": processo_fatura if corresponde_processo else "",
-            "fornecedor_compativel": corresponde_fornecedor})
+            "fornecedor_compativel": corresponde_fornecedor,
+            "contrato_compativel": bool(corresponde_contrato)})
+
+    # Prioridade: fornecedor informado na fatura; depois fornecedores do contrato;
+    # somente quando nenhum dos dois tiver pagamentos, ampliar para todos os elegíveis.
+    do_fornecedor = [p for p in candidatos if p["fornecedor_compativel"]]
+    do_contrato = [p for p in candidatos if p["contrato_compativel"]]
+    if do_fornecedor:
+        disponiveis = do_fornecedor
+        criterio_busca = "fornecedor"
+    elif do_contrato:
+        disponiveis = do_contrato
+        criterio_busca = "contrato"
+    else:
+        disponiveis = candidatos
+        criterio_busca = "todos"
+
+    # Correspondências exatas do número do processo também entram na lista,
+    # mesmo que o favorecido do documento esteja divergente/sem informação.
+    codigos_visiveis = {p["codigo"] for p in disponiveis}
+    disponiveis.extend(p for p in candidatos if p["corresponde_processo"] and p["codigo"] not in codigos_visiveis)
     fornecedores_vinculados = []
     for nome in nomes_aceitos:
         if nome and nome not in fornecedores_vinculados:
@@ -3365,7 +3376,7 @@ def pagamentos_disponiveis_fatura(fatura_id):
         "processo": processo_fatura, "competencia": f"{reg.mes:02d}/{reg.ano}",
         "valor_fatura": money(reg.valor), "total_ja_alocado": total_ja_alocado,
         "saldo_disponivel": max(0.0, money(reg.valor) - total_ja_alocado),
-        "pagamentos_ja_alocados": sorted(ja_desta), "pagamentos": disponiveis,
+        "pagamentos_ja_alocados": sorted(ja_desta), "pagamentos": disponiveis, "criterio_busca": criterio_busca,
         "data_pagamento_siafi": reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",
         "observacao": (f"Documentos de todos os favorecidos entre {data_inicial_siafi:%d/%m/%Y} e {data_final_siafi:%d/%m/%Y} (data inicial + 30 dias), ainda não vinculados a outra fatura." if data_inicial_siafi else "Documentos a partir do mês da fatura (inclusive), do fornecedor informado ou sem informação de fornecedor, e não vinculados a outra fatura.")})
 
