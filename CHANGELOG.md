@@ -1,3 +1,11 @@
+# Changelog
+
+## 0.5.218
+- Incluído `deploy.sh` para reconstruir e recriar somente o serviço da aplicação, preservando `.env`, banco de dados e volumes.
+- A inicialização executa `database.migrate_startup` antes do Gunicorn; a migração verifica a existência de `faturas.pagamentos_automaticos` e cria a coluna JSON quando ausente.
+- Ajustada a nulabilidade do campo ORM para corresponder à migração segura (`JSON NULL`), mantendo o tratamento de lista vazia no serviço de conciliação.
+- A migração é idempotente: se a coluna já existir, nenhuma alteração é repetida.
+
 # ORÇA+ — Histórico de versões
 
 ## 0.5.217

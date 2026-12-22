@@ -1,3 +1,17 @@
+
+## Deploy com migrações automáticas (0.5.218)
+
+Na pasta do projeto (a mesma de `docker-compose.yml`), mantenha o `.env` já utilizado no ambiente e execute:
+
+```bash
+chmod +x deploy.sh
+./deploy.sh
+```
+
+O script valida o Compose, reconstrói a imagem e recria somente `orcamais-app`. Não executa `down -v`, não remove volumes, não recria o banco e não sobrescreve o `.env`. No início do container, `docker-entrypoint.sh` executa `database.create_db` e `database.migrate_startup` antes de iniciar o Gunicorn. A migração verifica `faturas.pagamentos_automaticos`; se ausente, adiciona `JSON NULL`; se já existir, não altera a coluna.
+
+Confira os logs de inicialização: devem indicar `[MIGRAÇÃO] faturas.pagamentos_automaticos: criada.` ou `já existe.`, seguidos da verificação final bem-sucedida.
+
 ## Versão 0.5.151
 
 - Nova página **Configurar contratos** com abas para cadastrar códigos gerenciais e associar fornecedores por listbox.
