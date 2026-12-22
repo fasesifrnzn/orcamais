@@ -1,3 +1,19 @@
+## 0.5.202 — Transferência e exclusão de contrato em uma única ação
+
+- Permite selecionar o contrato de destino e concluir transferência de todas as faturas + exclusão do contrato de origem em uma única confirmação.
+- Operação executada em uma única transação; em caso de falha, alterações são revertidas.
+- A lista de contratos é recarregada imediatamente após o sucesso.
+- Exclusão sem faturas permanece direta.
+- Remove metadados dependentes do contrato sem apagar registros financeiros.
+
+## 0.5.201 — Transferência e exclusão de contrato em uma única ação
+
+- Permite selecionar o contrato de destino e concluir transferência de todas as faturas + exclusão do contrato de origem em uma única confirmação.
+- Operação executada em uma única transação; em caso de falha, alterações são revertidas.
+- A lista de contratos é recarregada imediatamente após o sucesso.
+- Exclusão sem faturas permanece direta.
+- Remove metadados dependentes do contrato sem apagar registros financeiros.
+
 # 0.5.199 — Sugestões de vínculo por processo e fornecedores do contrato
 
 - Modal de seleção de pagamentos passa a exibir os fornecedores associados ao contrato da fatura.
@@ -771,11 +787,3 @@
 - Adiciona disponibilidade por exercício; ausência de configuração mantém contratos ativos para preservar compatibilidade.
 - Adiciona prévia de faturas vinculadas, transferência em lote para outro contrato e bloqueio seguro da exclusão enquanto houver faturas.
 - Migração idempotente para `tipos_contrato.ordem` e `contratos_exercicios`; não altera faturas existentes.
-
-
-## 0.5.201 — Simplificação do vínculo de pagamentos
-- Remove os dois botões concorrentes de seleção automática; a seleção passa a ser manual e explícita após a filtragem.
-- Abre o modal filtrando inicialmente pelos fornecedores associados à fatura/contrato.
-- Mantém filtros específicos para processo identificado, fornecedor principal, outros favorecidos (retenções/garantias), favorecido não identificado e todos os elegíveis.
-- Explica no próprio modal quais fornecedores e processo estão sendo considerados.
-- Padroniza o seletor principal com a classe visual dos formulários do sistema.

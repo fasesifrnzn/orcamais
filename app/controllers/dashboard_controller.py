@@ -1379,6 +1379,48 @@ def api_preview_exclusao_contrato(contrato_id):
     return jsonify({"contrato": contrato.codigo, "quantidade": len(faturas), "faturas": [{"id": f.id, "processo": f.processo, "ano": f.ano, "mes": f.mes, "fornecedor": f.fornecedor, "valor": money(f.valor)} for f in faturas]})
 
 
+@dashboard_bp.post("/api/configuracoes/contratos/<int:contrato_id>/transferir-e-excluir")
+def api_transferir_e_excluir_contrato(contrato_id):
+    """Transfere todas as faturas e exclui o contrato de origem em uma única transação."""
+    c = campus_selecionado(); data = request.get_json(silent=True) or {}
+    if not c:
+        return jsonify({"erro": "Campus não identificado."}), 400
+    try:
+        destino_id = int(data.get("destino_id"))
+    except (TypeError, ValueError):
+        destino_id = 0
+    try:
+        origem = ContratoGerencial.query.filter_by(
+            id=contrato_id, ug=str(c["ug"]), gestao=str(c["gestao"])
+        ).with_for_update().first()
+        destino = ContratoGerencial.query.filter_by(
+            id=destino_id, ug=str(c["ug"]), gestao=str(c["gestao"])
+        ).first()
+        if not origem or not destino or origem.id == destino.id:
+            return jsonify({"erro": "Selecione um contrato de destino válido e diferente do contrato de origem."}), 400
+
+        faturas = FaturaCadastro.query.filter_by(
+            ug=str(c["ug"]), gestao=str(c["gestao"]), categoria_id=origem.id
+        )
+        quantidade = faturas.count()
+        transferidas = faturas.update({"categoria_id": destino.id}, synchronize_session=False)
+
+        # Remove metadados dependentes do contrato. Os registros financeiros permanecem preservados.
+        VinculoFornecedorContrato.query.filter_by(contrato_id=origem.id).delete(synchronize_session=False)
+        ContratoEmpenho.query.filter_by(contrato_id=origem.id).delete(synchronize_session=False)
+        ContratoValorReferencia.query.filter_by(contrato_id=origem.id).delete(synchronize_session=False)
+        ContratoExercicio.query.filter_by(contrato_id=origem.id).delete(synchronize_session=False)
+        db.session.delete(origem)
+        db.session.commit()
+        return jsonify({"ok": True, "quantidade_transferida": transferidas,
+                        "quantidade_analisada": quantidade, "contrato_destino": destino.codigo,
+                        "contrato_excluido": True})
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Falha na transferência e exclusão do contrato %s", contrato_id)
+        return jsonify({"erro": "Não foi possível concluir a transferência e exclusão. Nenhuma alteração foi confirmada."}), 500
+
+
 @dashboard_bp.post("/api/configuracoes/contratos/<int:contrato_id>/transferir-faturas")
 def api_transferir_faturas_contrato(contrato_id):
     c = campus_selecionado(); data = request.get_json(silent=True) or {}
@@ -1463,6 +1505,9 @@ def api_excluir_contrato_gerencial(contrato_id):
     if quantidade_faturas:
         return jsonify({"erro": f"Este contrato possui {quantidade_faturas} fatura(s) vinculada(s). Consulte a prévia, transfira-as para outro contrato e tente excluir novamente.", "quantidade_faturas": quantidade_faturas}), 409
     VinculoFornecedorContrato.query.filter_by(contrato_id=item.id).delete(synchronize_session=False)
+    ContratoEmpenho.query.filter_by(contrato_id=item.id).delete(synchronize_session=False)
+    ContratoValorReferencia.query.filter_by(contrato_id=item.id).delete(synchronize_session=False)
+    ContratoExercicio.query.filter_by(contrato_id=item.id).delete(synchronize_session=False)
     db.session.delete(item); db.session.commit(); return jsonify({"ok": True})
 
 
