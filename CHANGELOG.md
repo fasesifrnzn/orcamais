@@ -771,3 +771,11 @@
 - Adiciona disponibilidade por exercício; ausência de configuração mantém contratos ativos para preservar compatibilidade.
 - Adiciona prévia de faturas vinculadas, transferência em lote para outro contrato e bloqueio seguro da exclusão enquanto houver faturas.
 - Migração idempotente para `tipos_contrato.ordem` e `contratos_exercicios`; não altera faturas existentes.
+
+
+## 0.5.201 — Simplificação do vínculo de pagamentos
+- Remove os dois botões concorrentes de seleção automática; a seleção passa a ser manual e explícita após a filtragem.
+- Abre o modal filtrando inicialmente pelos fornecedores associados à fatura/contrato.
+- Mantém filtros específicos para processo identificado, fornecedor principal, outros favorecidos (retenções/garantias), favorecido não identificado e todos os elegíveis.
+- Explica no próprio modal quais fornecedores e processo estão sendo considerados.
+- Padroniza o seletor principal com a classe visual dos formulários do sistema.
