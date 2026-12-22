@@ -2263,6 +2263,25 @@ def api_processos_pagamento():
     termo = (request.args.get("q") or "").strip()
     if termo:
         q = q.filter(or_(FaturaCadastro.processo.ilike(f"%{termo}%"), FaturaCadastro.descricao.ilike(f"%{termo}%"), Categoria.codigo.ilike(f"%{termo}%"), FaturaCadastro.fornecedor.ilike(f"%{termo}%")))
+    if request.args.get("resumo") == "1":
+        regs_resumo = q.with_entities(
+            FaturaCadastro.valor, FaturaCadastro.pagamentos, FaturaCadastro.pagamento_manual,
+            FaturaCadastro.suap_autorizado_em, FaturaCadastro.siafi_documento_pagamento
+        ).all()
+        total_valor = sum((Decimal(x.valor or 0) for x in regs_resumo), Decimal("0"))
+        pendentes = aguardando = pagos = 0
+        for x in regs_resumo:
+            total_pago = sum((Decimal(str(p.get("total", 0) or 0)) for p in (x.pagamentos or []) if isinstance(p, dict)), Decimal("0"))
+            pago_integral = bool(x.pagamento_manual) or (Decimal(x.valor or 0) > 0 and total_pago >= Decimal(x.valor or 0) - Decimal("0.01"))
+            if pago_integral or x.siafi_documento_pagamento:
+                pagos += 1
+            elif x.suap_autorizado_em:
+                aguardando += 1
+            else:
+                pendentes += 1
+        return jsonify({"kpis": {"total": len(regs_resumo), "pendentes": pendentes,
+            "aguardando": aguardando, "pagos": pagos, "valor_total": money(total_valor)},
+            "campus": c["nome"]})
     regs = q.order_by(FaturaCadastro.criado_em.desc(), FaturaCadastro.id.desc()).all()
     contratos = [x.codigo for x in Categoria.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(Categoria.codigo).all()]
     contratos_configurados = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(ContratoGerencial.codigo).all()
@@ -2581,6 +2600,13 @@ def api_faturas():
         return jsonify({"erro": "Ano inválido."}), 400
     fornecedor_filtro = (request.args.get("fornecedor") or "").strip()
     somente_cadastros = request.args.get("somente_cadastros") == "1"
+    resumo = request.args.get("resumo") == "1"
+    codigo_detalhe = (request.args.get("codigo_fatura") or "").strip()
+    detalhes = request.args.get("detalhes") == "1"
+    if detalhes and not codigo_detalhe:
+        return jsonify({"erro": "Informe a fatura para consultar seus detalhes."}), 400
+    cadastro_detalhe = codigo_detalhe.startswith("cadastro-")
+    id_cadastro_detalhe = codigo_detalhe.removeprefix("cadastro-") if cadastro_detalhe else None
     query = Documento.query.filter(
         Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
         Documento.fase == FASE_LIQUIDACAO,
@@ -2589,7 +2615,9 @@ def api_faturas():
     if fornecedor_filtro:
         query = query.filter(or_(Documento.favorecido_nome.ilike(f"%{fornecedor_filtro}%"),
                                     Documento.descricao.ilike(f"%{fornecedor_filtro}%")))
-    liquidacoes = [] if somente_cadastros else query.order_by(Documento.data_emissao.desc()).all()
+    if codigo_detalhe and not cadastro_detalhe:
+        query = query.filter(Documento.codigo == codigo_detalhe)
+    liquidacoes = [] if (somente_cadastros or cadastro_detalhe) else query.order_by(Documento.data_emissao.desc()).all()
 
     # Carrega impactos de liquidação e pagamento em lote. A implementação anterior
     # executava uma consulta por documento (padrão N+1) dentro dos loops.
@@ -2643,14 +2671,15 @@ def api_faturas():
             else:
                 total_pago += vp
                 total_rp += vrp
-            lista_pag.append({
-                "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
-                "competencia_pagamento": pag.data_emissao.strftime("%m/%Y") if pag.data_emissao else "",
-                "documento": numero, "codigo": str(pag.codigo), "empenho": codigo_empenho_exibicao(emp_cod),
-                "valor_exercicio": vp, "valor_rp": vrp, "total": vp + vrp,
-                "tipo": "Dedução/retenção" if deducao else ("Exercício + RP" if vp and vrp else ("RP" if vrp else "Exercício")),
-                "descricao": pag.descricao or ""
-            })
+            if not resumo:
+                lista_pag.append({
+                    "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
+                    "competencia_pagamento": pag.data_emissao.strftime("%m/%Y") if pag.data_emissao else "",
+                    "documento": numero, "codigo": str(pag.codigo), "empenho": codigo_empenho_exibicao(emp_cod),
+                    "valor_exercicio": vp, "valor_rp": vrp, "total": vp + vrp,
+                    "tipo": "Dedução/retenção" if deducao else ("Exercício + RP" if vp and vrp else ("RP" if vrp else "Exercício")),
+                    "descricao": pag.descricao or ""
+                })
         lista_pag.sort(key=lambda x: (x["data"], x["documento"]))
         descricao = str(fat.descricao or "")
         processo = str(fat.processo or "").strip()
@@ -2674,12 +2703,22 @@ def api_faturas():
             "saldo_nao_baixado_estimado": deducao_pendente,
             "status_deducao": "Dedução identificada" if total_deducao else "Verificar dedução/retenção",
             "empenhos": [codigo_empenho_exibicao(x) for x in codigos_emp],
-            "pagamentos": lista_pag, "sem_impacto": not bool(impactos_fat)
+            "pagamentos": lista_pag, "pagamentos_quantidade": len(docs_pag),
+            "total_pago_calculado": total_pago + total_rp + total_deducao,
+            "sem_impacto": not bool(impactos_fat)
         })
 
     # Cadastros manuais/importados: resolve todos os códigos de pagamento e impactos
     # em duas consultas em lote, em vez de consultar o banco para cada item JSON.
-    manuais = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano).all()
+    consulta_manuais = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano)
+    if cadastro_detalhe:
+        try:
+            consulta_manuais = consulta_manuais.filter(FaturaCadastro.id == int(id_cadastro_detalhe))
+        except (TypeError, ValueError):
+            return jsonify({"erro": "Identificador de fatura inválido."}), 400
+    elif codigo_detalhe:
+        consulta_manuais = consulta_manuais.filter(FaturaCadastro.id == -1)
+    manuais = consulta_manuais.all()
     codigos_manuais = {str(cod) for reg in manuais for cod in (reg.pagamentos or []) if cod}
     docs_manuais = (Documento.query.filter(
         Documento.codigo.in_(codigos_manuais), Documento.fase == FASE_PAGAMENTO,
@@ -2706,11 +2745,12 @@ def api_faturas():
             ded=numero.upper().startswith("DR") or "DEDUC" in str(pag.descricao or "").upper()
             if ded: total_ded += vp+vrp
             else: total_ex += vp; total_rp += vrp
-            lista_pag.append({"data":pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
-                "competencia_pagamento":pag.data_emissao.strftime("%m/%Y") if pag.data_emissao else "",
-                "documento":numero,"codigo":str(pag.codigo),"empenho":"","valor_exercicio":vp,"valor_rp":vrp,
-                "total":vp+vrp,"tipo":"Dedução/retenção" if ded else ("RP" if vrp and not vp else ("Exercício + RP" if vp and vrp else "Exercício")),
-                "descricao":pag.descricao or ""})
+            if not resumo:
+                lista_pag.append({"data":pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
+                    "competencia_pagamento":pag.data_emissao.strftime("%m/%Y") if pag.data_emissao else "",
+                    "documento":numero,"codigo":str(pag.codigo),"empenho":"","valor_exercicio":vp,"valor_rp":vrp,
+                    "total":vp+vrp,"tipo":"Dedução/retenção" if ded else ("RP" if vrp and not vp else ("Exercício + RP" if vp and vrp else "Exercício")),
+                    "descricao":pag.descricao or ""})
         linhas.append({"competencia":f"{reg.mes:02d}/{reg.ano}","data_fatura":"","documento_fatura":f"Cadastro #{reg.id}",
             "codigo_fatura":f"cadastro-{reg.id}","fornecedor":reg.fornecedor or "Não informado","processo":reg.processo or "Não informado",
             "empenho_codigo":reg.empenho_codigo or "", "empenho": codigo_empenho_exibicao(reg.empenho_codigo) if reg.empenho_codigo else "",
@@ -2718,7 +2758,8 @@ def api_faturas():
             "total_pago_exercicio":total_ex,"total_pago_rp":total_rp,"total_deducoes":total_ded,
             "saldo_nao_baixado_estimado":max(0,money(reg.valor)-total_ex-total_rp-total_ded),
             "status_deducao":"Pago" if total_ex+total_rp+total_ded >= money(reg.valor) else ("Pagamento parcial" if total_ex+total_rp+total_ded>0 else "Não pago"),
-            "empenhos":[],"pagamentos":lista_pag,"sem_impacto":False,"cadastro_id":reg.id,"contrato":reg.contrato,"origem":reg.origem,"data_pagamento_siafi":reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",
+            "empenhos":[],"pagamentos":lista_pag,"pagamentos_quantidade":len(lista_pag) if not resumo else len(reg.pagamentos or []),
+            "total_pago_calculado":total_ex+total_rp+total_ded,"sem_impacto":False,"cadastro_id":reg.id,"contrato":reg.contrato,"origem":reg.origem,"data_pagamento_siafi":reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",
             "pagamento_manual":bool(reg.pagamento_manual),"pagamento_manual_em":reg.pagamento_manual_em.isoformat(sep=" ") if reg.pagamento_manual_em else "","pagamento_manual_por":reg.pagamento_manual_por or ""})
     return jsonify({"ano": ano, "campus": c["nome"], "faturas": linhas,
                     "observacao": "Faturas cadastradas/importadas podem ter pagamentos alocados manualmente. As demais tentam associação automática por empenhos impactados. Confira pendências de dedução antes de considerá-las confirmadas."})

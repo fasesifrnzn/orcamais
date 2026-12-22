@@ -1,3 +1,11 @@
+## 0.5.197 — Carga inicial leve da tela de faturas
+
+- A matriz inicial de faturas consulta somente dados persistidos no MySQL e recebe totais/indicadores, sem serializar a lista completa de pagamentos de cada fatura.
+- Os pagamentos detalhados são carregados sob demanda ao abrir uma fatura, com consulta restrita ao documento ou cadastro selecionado.
+- Os indicadores e a listagem de processos deixam de disparar consultas duplicadas na abertura da aba de faturas; a listagem completa é carregada somente quando a aba de processos é aberta.
+- A listagem de processos atualiza os indicadores a partir da mesma resposta, eliminando uma chamada adicional de resumo.
+- Nenhuma chamada ao Portal da Transparência foi adicionada à abertura da tela; nenhuma tabela ou registro é alterado por esta versão.
+
 ## 0.5.195 — Unificação do fluxo de importação individual e multicampi
 
 - A importação de todos os campi passa a executar a mesma sequência da importação individual: Dados Abertos oficiais e documentos individuais pela API.
