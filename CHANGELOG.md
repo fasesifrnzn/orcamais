@@ -1,3 +1,10 @@
+## 0.5.231 — 2026-12-22
+- Corrige a apresentação e a alocação de pagamentos quando existem impactos financeiros zerados: utiliza o valor do documento como referência operacional, mantendo explícito que não há impacto financeiro confirmado.
+- Padroniza o cálculo do valor dos pagamentos na listagem, no seletor, nos pagamentos já vinculados e na validação da alocação.
+- Melhora a identificação do processo em liquidações SIAFI usando campo estruturado, descrição e chaves do JSON bruto.
+- Diferencia a origem dos registros (liquidação SIAFI ou cadastro manual/importado) e sinaliza possíveis duplicidades entre origens sem excluir ou consolidar registros automaticamente.
+- Substitui tooltip CSS sujeito a corte por tooltip global com posicionamento fixo, quebra de linha e rolagem própria.
+
 ## 0.5.230 — 2026-12-22
 - Exibe ícone de informação com descrição completa nos pagamentos já vinculados à fatura.
 - Ajusta a tabela de pagamentos disponíveis para quebrar descrições e caber na largura do modal.

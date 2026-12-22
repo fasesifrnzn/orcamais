@@ -192,3 +192,8 @@ A tela Faturas possui o botão **Atualizar vinculação**, que processa o ano se
 
 ### Conciliação de notas fiscais com identificadores longos (0.5.228)
 A rotina de atualização reconhece números de NF/instrumento de cobrança com até 20 dígitos. Isso inclui NF-e de 13 dígitos em descrições de recolhimento de ISS e em instrumentos de cobrança. O número completo é comparado, sem truncamento. A associação continua condicionada à identificação única da fatura, proximidade temporal e saldo disponível.
+
+
+## Versão 0.5.231
+
+Esta versão corrige a consistência de valores de pagamentos vinculados. Quando os impactos financeiros não existem ou estão todos zerados, o valor do documento SIAFI é apresentado como referência operacional e marcado como não confirmado por impactos. O mesmo cálculo é usado no seletor e na validação de alocação. A listagem de faturas diferencia liquidações SIAFI de cadastros manuais/importados, melhora a extração do processo e sinaliza possíveis duplicidades entre origens para conferência humana; não exclui registros automaticamente. O tooltip de descrição dos pagamentos passa a ser renderizado fora da área rolável do modal.

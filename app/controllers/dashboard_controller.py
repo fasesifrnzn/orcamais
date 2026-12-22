@@ -23,6 +23,69 @@ def campus_selecionado():
     slug=request.args.get("campus","natal-zona-norte"); return next((u for u in UNIDADES if u["slug"]==slug and u.get("ug")),None)
 def money(v): return float(v or 0)
 
+def _valores_pagamento_documento(documento, impactos):
+    """Retorna valores coerentes para exibição/alocação de um pagamento SIAFI.
+
+    Impactos positivos são a fonte do valor efetivamente pago. Se não houver
+    impacto ou se todos os impactos estiverem zerados, usa-se o valor do
+    documento como referência operacional, identificando explicitamente a
+    origem para não confundi-lo com impacto financeiro confirmado.
+    """
+    impactos = list(impactos or [])
+    pago_exercicio = sum(money(i.valor_pago) for i in impactos)
+    pago_rp = sum(money(i.valor_rp_pago) for i in impactos)
+    total_impactos = pago_exercicio + pago_rp
+    valor_documento = money(getattr(documento, "valor", 0))
+    usa_valor_documento = total_impactos <= 0.005 and valor_documento > 0
+    if usa_valor_documento:
+        pago_exercicio = valor_documento
+        pago_rp = 0.0
+    return {
+        "valor_exercicio": round(pago_exercicio, 2),
+        "valor_rp": round(pago_rp, 2),
+        "total": round(pago_exercicio + pago_rp, 2),
+        "valor_documento": round(valor_documento, 2),
+        "valor_por_referencia_documento": usa_valor_documento,
+        "valor_confirmado_impactos": round(total_impactos, 2),
+    }
+
+def _extrair_processo_fatura(documento):
+    """Extrai processo primeiro dos campos estruturados e depois da descrição/JSON."""
+    direto = str(getattr(documento, "processo", "") or "").strip()
+    if direto:
+        return direto, "campo estruturado"
+    descricao = str(getattr(documento, "descricao", "") or "")
+    padrao_ifrn = r"\b\d{5}\.\d{6}\.\d{4}-\d{2}\b"
+    m = re.search(padrao_ifrn, descricao)
+    if m:
+        return m.group(0), "descrição SIAFI"
+    raw = getattr(documento, "raw_json", None)
+    if isinstance(raw, str):
+        try: raw = json.loads(raw)
+        except (TypeError, ValueError): raw = {}
+    chaves = {"processo", "numeroprocesso", "processoadministrativo", "numeroprocessoadministrativo"}
+    def percorrer(obj):
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                chave = re.sub(r"[^a-z]", "", str(k).lower())
+                if chave in chaves and isinstance(v, (str, int)):
+                    mm = re.search(padrao_ifrn, str(v)) or re.search(r"\b[0-9]{5,}(?:[./-][0-9A-Za-z.-]+)*\b", str(v))
+                    if mm: return mm.group(0)
+                achado = percorrer(v)
+                if achado: return achado
+        elif isinstance(obj, list):
+            for item in obj:
+                achado = percorrer(item)
+                if achado: return achado
+        return ""
+    achado = percorrer(raw)
+    if achado:
+        return achado, "campo estruturado do SIAFI"
+    m = re.search(r"(?:processo(?:\s+administrativo)?|proc\.?|n[uú]mero\s+do\s+processo)\s*[:#\-]?\s*([0-9]{5,}(?:[./-][0-9A-Za-z.-]+)*)", descricao, re.I)
+    if m:
+        return m.group(1).rstrip(".,;"), "descrição SIAFI"
+    return "", "não localizado"
+
 def _normalizar_nome_fornecedor(valor):
     """Normaliza nomes para comparação segura de fornecedores, preservando o texto original na tela."""
     import unicodedata
@@ -2412,12 +2475,10 @@ def api_pagamentos_documentos():
     impactos_regs = impactos_por_documentos(regs, FASE_PAGAMENTO)
     for doc in regs:
         imps = impactos_regs.get(str(doc.codigo), [])
-        valor_exercicio = sum(money(i.valor_pago) for i in imps)
-        valor_rp = sum(money(i.valor_rp_pago) for i in imps)
-        total = valor_exercicio
-        if not imps:
-            total = money(doc.valor)
-            valor_exercicio = total
+        valores_pagamento = _valores_pagamento_documento(doc, imps)
+        valor_exercicio = valores_pagamento["valor_exercicio"]
+        valor_rp = valores_pagamento["valor_rp"]
+        total = valores_pagamento["total"]
         if valor_exercicio <= 0:
             continue
         if min_valor is not None and total < min_valor: continue
@@ -2436,7 +2497,9 @@ def api_pagamentos_documentos():
             "codigo_fornecedor": doc.favorecido or "", "descricao": doc.descricao or "",
             "descricao_empenho": " | ".join(f'{x["empenho"]}: {x["descricao"]}' for x in descricoes_empenhos),
             "descricoes_empenhos": descricoes_empenhos, "valor": round(total, 2),
-            "valor_exercicio": round(valor_exercicio, 2), "valor_rp": 0.0,
+            "valor_exercicio": round(valor_exercicio, 2), "valor_rp": round(valor_rp, 2),
+            "valor_por_referencia_documento": valores_pagamento["valor_por_referencia_documento"],
+            "valor_confirmado_impactos": valores_pagamento["valor_confirmado_impactos"],
             "tipo": "DR" if str(doc.numero_documento or doc.codigo).upper().startswith("DR") else "OB/Outro",
             "vinculado": bool(vinculadas), "contrato": doc.contrato or "", "processo": doc.processo or "",
             "origem_pagamento": doc.origem_pagamento or "", "grupo_despesa": doc.grupo_despesa or "",
@@ -3067,10 +3130,7 @@ def api_faturas():
                 })
         lista_pag.sort(key=lambda x: (x["data"], x["documento"]))
         descricao = str(fat.descricao or "")
-        processo = str(fat.processo or "").strip()
-        if not processo:
-            m = re.search(r"(?:processo(?:\s+administrativo)?|proc\.?|n[uú]mero\s+do\s+processo)\s*[:#\-]?\s*([0-9]{5,}(?:[./-][0-9A-Za-z.-]+)*)", descricao, re.I)
-            processo = m.group(1) if m else ""
+        processo, origem_processo = _extrair_processo_fatura(fat)
         valor_fatura = money(fat.valor)
         deducao_pendente = max(0.0, valor_fatura - total_pago - total_rp - total_deducao)
         competencia = fat.data_emissao.strftime("%m/%Y") if fat.data_emissao else ""
@@ -3083,6 +3143,9 @@ def api_faturas():
             "documento_fatura": str(fat.numero_documento or fat.codigo), "codigo_fatura": str(fat.codigo),
             "fornecedor": fat.favorecido_nome or fat.favorecido or "Não informado",
             "processo": processo or "Não identificado", "descricao": descricao,
+            "origem_registro": "Liquidação importada do SIAFI",
+            "situacao_identificacao_processo": "identificado" if processo else "não localizado no documento SIAFI",
+            "origem_identificacao_processo": origem_processo,
             "valor_fatura": valor_fatura, "total_pago_exercicio": total_pago,
             "total_pago_rp": total_rp, "total_deducoes": total_deducao,
             "saldo_nao_baixado_estimado": deducao_pendente,
@@ -3125,7 +3188,8 @@ def api_faturas():
             if not pag:
                 continue
             imps = impactos_manuais_por_documento.get(str(pag.codigo), [])
-            vp=sum(money(i.valor_pago) for i in imps); vrp=sum(money(i.valor_rp_pago) for i in imps)
+            valores_pagamento = _valores_pagamento_documento(pag, imps)
+            vp=valores_pagamento["valor_exercicio"]; vrp=valores_pagamento["valor_rp"]
             numero=str(pag.numero_documento or pag.codigo)
             ded=numero.upper().startswith("DR") or "DEDUC" in str(pag.descricao or "").upper()
             if ded: total_ded += vp+vrp
@@ -3135,7 +3199,8 @@ def api_faturas():
                     "competencia_pagamento":pag.data_emissao.strftime("%m/%Y") if pag.data_emissao else "",
                     "documento":numero,"codigo":str(pag.codigo),"empenho":"","valor_exercicio":vp,"valor_rp":vrp,
                     "total":vp+vrp,"tipo":"Dedução/retenção" if ded else ("RP" if vrp and not vp else ("Exercício + RP" if vp and vrp else "Exercício")),
-                    "descricao":pag.descricao or ""})
+                    "descricao":pag.descricao or "", "valor_por_referencia_documento":valores_pagamento["valor_por_referencia_documento"],
+                    "valor_confirmado_impactos":valores_pagamento["valor_confirmado_impactos"]})
         linhas.append({"competencia":f"{reg.mes:02d}/{reg.ano}","data_fatura":"","documento_fatura":f"Cadastro #{reg.id}",
             "codigo_fatura":f"cadastro-{reg.id}","fornecedor":reg.fornecedor or "Não informado","processo":reg.processo or "Não informado",
             "empenho_codigo":reg.empenho_codigo or "", "empenho": codigo_empenho_exibicao(reg.empenho_codigo) if reg.empenho_codigo else "",
@@ -3146,9 +3211,33 @@ def api_faturas():
             "empenhos":[],"pagamentos":lista_pag,"pagamentos_quantidade":len(lista_pag) if not resumo else len(reg.pagamentos or []),
             "pagamentos_automaticos":[str(x) for x in (reg.pagamentos_automaticos or [])],
             "total_pago_calculado":total_ex+total_rp+total_ded,"sem_impacto":False,"cadastro_id":reg.id,"contrato":reg.contrato,"origem":reg.origem,"data_pagamento_siafi":reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",
-            "pagamento_manual":bool(reg.pagamento_manual),"pagamento_manual_em":reg.pagamento_manual_em.isoformat(sep=" ") if reg.pagamento_manual_em else "","pagamento_manual_por":reg.pagamento_manual_por or ""})
+            "pagamento_manual":bool(reg.pagamento_manual),"pagamento_manual_em":reg.pagamento_manual_em.isoformat(sep=" ") if reg.pagamento_manual_em else "","pagamento_manual_por":reg.pagamento_manual_por or "",
+            "origem_registro":"Cadastro manual/importado", "situacao_identificacao_processo":"identificado" if reg.processo else "não informado no cadastro"})
+    # Sinaliza possíveis duplicidades entre liquidações SIAFI e cadastros manuais.
+    # Não remove registros automaticamente: a confirmação exige análise humana,
+    # pois duas notas do mesmo fornecedor podem ter mesmo processo/valor.
+    grupos_duplicidade = {}
+    for linha in linhas:
+        processo_linha = str(linha.get("processo") or "").strip()
+        if not processo_linha or processo_linha in {"Não identificado", "Não informado"}:
+            continue
+        competencia_linha = str(linha.get("competencia") or "")
+        fornecedor_linha = _normalizar_nome_fornecedor(linha.get("fornecedor"))
+        valor_linha = round(money(linha.get("valor_fatura")), 2)
+        chave_dup = (processo_linha, competencia_linha, fornecedor_linha, valor_linha)
+        grupos_duplicidade.setdefault(chave_dup, []).append(linha)
+    possiveis_duplicidades = 0
+    for grupo_dup in grupos_duplicidade.values():
+        origens = {x.get("origem_registro") for x in grupo_dup}
+        if len(grupo_dup) > 1 and len(origens) > 1:
+            possiveis_duplicidades += 1
+            for linha in grupo_dup:
+                linha["possivel_duplicidade"] = True
+                linha["alerta_duplicidade"] = "Mesmo processo, fornecedor, competência e valor aparecem em mais de uma origem. Confira antes de consolidar; nenhum registro foi excluído."
+
     return jsonify({"ano": ano, "campus": c["nome"], "faturas": linhas,
-                    "observacao": "Faturas cadastradas/importadas podem ter pagamentos alocados manualmente. As demais tentam associação automática por empenhos impactados. Confira pendências de dedução antes de considerá-las confirmadas."})
+                    "possiveis_duplicidades": possiveis_duplicidades,
+                    "observacao": "A listagem diferencia liquidações importadas do SIAFI e cadastros manuais/importados. Registros sem processo identificado são documentos SIAFI cujo campo estruturado e descrição não forneceram número de processo. Possíveis duplicidades entre origens são sinalizadas para conferência, sem exclusão automática. As liquidações tentam associação automática por empenhos impactados; confira pendências de dedução antes de considerá-las confirmadas."})
 
 
 
@@ -3374,7 +3463,11 @@ def pagamentos_disponiveis_fatura(fatura_id):
             EmpenhoImpactado.codigo_documento.in_(list(ja_desta)),
             EmpenhoImpactado.fase == FASE_PAGAMENTO
         ).all()
-        total_ja_alocado = sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in impactos_ja_alocados)
+        impactos_agrupados = {}
+        for impacto in impactos_ja_alocados:
+            impactos_agrupados.setdefault(str(impacto.codigo_documento), []).append(impacto)
+        docs_ja_alocados = Documento.query.filter(Documento.codigo.in_(list(ja_desta)), Documento.fase == FASE_PAGAMENTO, Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"])).all()
+        total_ja_alocado = sum(_valores_pagamento_documento(doc, impactos_agrupados.get(str(doc.codigo), []))["total"] for doc in docs_ja_alocados)
     q = Documento.query.filter(Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]), Documento.fase == FASE_PAGAMENTO)
     if data_inicial_siafi:
         # Janela inclusiva de 31 dias: data inicial + 30 dias corridos.
@@ -3438,8 +3531,9 @@ def pagamentos_disponiveis_fatura(fatura_id):
         if not pag:
             continue
         imps = impactos_por_documento.get(codigo, [])
-        vp = sum(money(i.valor_pago) for i in imps)
-        vrp = sum(money(i.valor_rp_pago) for i in imps)
+        valores_pagamento = _valores_pagamento_documento(pag, imps)
+        vp = valores_pagamento["valor_exercicio"]
+        vrp = valores_pagamento["valor_rp"]
         pagamentos_vinculados_esta_fatura.append({
             "codigo": codigo,
             "documento": str(pag.numero_documento or pag.codigo),
@@ -3449,6 +3543,8 @@ def pagamentos_disponiveis_fatura(fatura_id):
             "valor_exercicio": vp,
             "valor_rp": vrp,
             "total": vp + vrp,
+            "valor_por_referencia_documento": valores_pagamento["valor_por_referencia_documento"],
+            "valor_confirmado_impactos": valores_pagamento["valor_confirmado_impactos"],
         })
     candidatos = []
     for pag in docs:
@@ -3468,9 +3564,10 @@ def pagamentos_disponiveis_fatura(fatura_id):
         corresponde_contrato = (any(_fornecedor_compativel(n, nome_doc) for n in nomes_aceitos)
             or any(_normalizar_nome_fornecedor(x) == _normalizar_nome_fornecedor(codigo_doc) for x in codigos_aceitos))
         imps = impactos_por_documento.get(codigo, [])
-        vp = sum(money(i.valor_pago) for i in imps)
-        vrp = sum(money(i.valor_rp_pago) for i in imps)
-        total = vp + vrp
+        valores_pagamento = _valores_pagamento_documento(pag, imps)
+        vp = valores_pagamento["valor_exercicio"]
+        vrp = valores_pagamento["valor_rp"]
+        total = valores_pagamento["total"]
         if total <= 0:
             continue
         if codigo in alocados and codigo not in ja_desta:
@@ -3485,6 +3582,8 @@ def pagamentos_disponiveis_fatura(fatura_id):
                         "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
                         "fornecedor": nome_doc, "descricao": descricao_doc,
                         "valor_exercicio": vp, "valor_rp": vrp, "total": total,
+                        "valor_por_referencia_documento": valores_pagamento["valor_por_referencia_documento"],
+                        "valor_confirmado_impactos": valores_pagamento["valor_confirmado_impactos"],
                         "fatura_id": fatura_dona.id, "processo_fatura": fatura_dona.processo or "",
                         "fornecedor_fatura": fatura_dona.fornecedor or "",
                         "contrato_fatura": fatura_dona.contrato or "",
@@ -3498,7 +3597,10 @@ def pagamentos_disponiveis_fatura(fatura_id):
             "fornecedor": nome_doc, "descricao": descricao_doc,
             "tipo_documento": ("DR — fornecedor SEM INFORMACAO" if eh_dr_sem_info else
                                ("Documento — fornecedor SEM INFORMACAO" if eh_sem_info else "OB/Ordem de pagamento")),
-            "valor_exercicio": vp, "valor_rp": vrp, "total": total, "ja_vinculado_a_esta_fatura": codigo in ja_desta,
+            "valor_exercicio": vp, "valor_rp": vrp, "total": total,
+            "valor_por_referencia_documento": valores_pagamento["valor_por_referencia_documento"],
+            "valor_confirmado_impactos": valores_pagamento["valor_confirmado_impactos"],
+            "ja_vinculado_a_esta_fatura": codigo in ja_desta,
             "corresponde_processo": corresponde_processo,
             "processo_identificado": processo_fatura if corresponde_processo else "",
             "fornecedor_compativel": corresponde_fornecedor,
@@ -3559,7 +3661,7 @@ def alocar_pagamento_fatura(fatura_id):
         pag = Documento.query.filter_by(codigo=codigo, fase=FASE_PAGAMENTO, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
         if pag:
             imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all()
-            soma_atual += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imps)
+            soma_atual += _valores_pagamento_documento(pag, imps)["total"]
     soma_nova = 0.0
     fornecedor_incluido_automaticamente = None
     contrato_cfg = None
@@ -3621,13 +3723,13 @@ def alocar_pagamento_fatura(fatura_id):
                 ))
             fornecedor_incluido_automaticamente = nome_fornecedor
         imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all()
-        soma_nova += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imps)
+        soma_nova += _valores_pagamento_documento(pag, imps)["total"]
     soma_nova_existente = 0.0
     for codigo in codigos_novos:
         if codigo in atuais:
             pag = Documento.query.filter_by(codigo=codigo, fase=FASE_PAGAMENTO, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
             imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all() if pag else []
-            soma_nova_existente += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imps)
+            soma_nova_existente += _valores_pagamento_documento(pag, imps)["total"] if pag else 0.0
     total_resultante = soma_atual + soma_nova - soma_nova_existente
     if total_resultante > money(reg.valor) + 0.02:
         return jsonify({"erro": f"A soma dos pagamentos (R$ {total_resultante:,.2f}) ultrapassa a tolerância de arredondamento de R$ 0,02 para a fatura (R$ {money(reg.valor):,.2f})."}), 400
