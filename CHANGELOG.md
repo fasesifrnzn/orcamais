@@ -1,3 +1,8 @@
+## 0.5.224 — 2026-12-22
+- Incluídas as colunas Fornecedor e Empenho na listagem de processos.
+- No cadastro/edição, o fornecedor e o empenho são selecionados a partir dos vínculos existentes para o contrato escolhido.
+- O campo de empenho utiliza a coluna `faturas.empenho_codigo` já existente, sem alteração destrutiva do banco.
+
 ## 0.5.223 — 2026-12-22
 - Corrigida a classificação visual da competência na matriz: o template efetivamente servido agora usa a regra de quitação por lançamento (baixa manual ou vínculo com percentual individual superior a 85%).
 - Mantido o percentual financeiro agregado como informação independente da situação verde/azul da competência.

@@ -2635,14 +2635,25 @@ def api_processos_pagamento():
     contratos = [x.codigo for x in Categoria.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(Categoria.codigo).all()]
     contratos_configurados = ContratoGerencial.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).order_by(ContratoGerencial.codigo).all()
     cores_contratos = _cores_contratos_com_padrao(contratos_configurados)
+    fornecedores_por_contrato = {}
+    for vinc in VinculoFornecedorContrato.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all():
+        codigo = str(vinc.contrato.codigo if vinc.contrato else "").strip()
+        if codigo:
+            fornecedores_por_contrato.setdefault(codigo, []).append({"codigo": str(vinc.fornecedor_codigo or ""), "nome": str(vinc.fornecedor_nome or vinc.fornecedor_codigo or "")})
+    empenhos_por_contrato = {}
+    codigos_contrato_por_id = {str(item.id): str(item.codigo) for item in contratos_configurados}
+    for vinc in ContratoEmpenho.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"])).all():
+        codigo = codigos_contrato_por_id.get(str(vinc.contrato_id), "")
+        if codigo:
+            empenhos_por_contrato.setdefault(codigo, []).append(str(vinc.empenho_codigo or ""))
     processos_json = []
     for x in regs:
         valor = Decimal(x.valor or 0)
         pagamentos = x.pagamentos or []
         total_pago = sum((Decimal(str(p.get("total", 0) or 0)) for p in pagamentos if isinstance(p, dict)), Decimal("0"))
         pago_integral = bool(x.pagamento_manual) or (valor > 0 and total_pago >= valor - Decimal("0.01"))
-        processos_json.append({"id": x.id, "processo": x.processo, "descricao": x.descricao or "", "mes": x.mes, "ano": x.ano, "categoria_id": x.categoria_id, "contrato": x.contrato or "", "fornecedor": x.fornecedor or "", "valor": money(x.valor), "origem": x.origem, "pagamentos_alocados": len(pagamentos), "total_pago": money(total_pago), "pago_integral": pago_integral, "pagamento_manual": bool(x.pagamento_manual), "pagamento_manual_em": x.pagamento_manual_em.isoformat(sep=" ") if x.pagamento_manual_em else "", "pagamento_manual_por": x.pagamento_manual_por or "", "cor_contrato": cores_contratos.get(x.contrato or "", "#e4eee8"), "suap_autorizado_em": x.suap_autorizado_em.isoformat(sep=" ") if x.suap_autorizado_em else "", "suap_autorizado_por": x.suap_autorizado_por or "", "siafi_documento_pagamento": x.siafi_documento_pagamento or "", "siafi_pago_em": x.siafi_pago_em.isoformat(sep=" ") if x.siafi_pago_em else "", "criado_em": x.criado_em.isoformat(sep=" ") if x.criado_em else "", "status": "PAGO" if pago_integral else ("AUTORIZADO_SUAP" if x.suap_autorizado_em else "PENDENTE")})
-    return jsonify({"cores_contratos": cores_contratos, "processos": processos_json, "contratos": contratos, "total": len(regs), "campus": c["nome"], "usuario_sugerido": (session.get("suap_user") or {}).get("nome", "")})
+        processos_json.append({"id": x.id, "processo": x.processo, "descricao": x.descricao or "", "mes": x.mes, "ano": x.ano, "categoria_id": x.categoria_id, "contrato": x.contrato or "", "fornecedor": x.fornecedor or "", "empenho_codigo": x.empenho_codigo or "", "valor": money(x.valor), "origem": x.origem, "pagamentos_alocados": len(pagamentos), "total_pago": money(total_pago), "pago_integral": pago_integral, "pagamento_manual": bool(x.pagamento_manual), "pagamento_manual_em": x.pagamento_manual_em.isoformat(sep=" ") if x.pagamento_manual_em else "", "pagamento_manual_por": x.pagamento_manual_por or "", "cor_contrato": cores_contratos.get(x.contrato or "", "#e4eee8"), "suap_autorizado_em": x.suap_autorizado_em.isoformat(sep=" ") if x.suap_autorizado_em else "", "suap_autorizado_por": x.suap_autorizado_por or "", "siafi_documento_pagamento": x.siafi_documento_pagamento or "", "siafi_pago_em": x.siafi_pago_em.isoformat(sep=" ") if x.siafi_pago_em else "", "criado_em": x.criado_em.isoformat(sep=" ") if x.criado_em else "", "status": "PAGO" if pago_integral else ("AUTORIZADO_SUAP" if x.suap_autorizado_em else "PENDENTE")})
+    return jsonify({"cores_contratos": cores_contratos, "processos": processos_json, "contratos": contratos, "fornecedores_por_contrato": fornecedores_por_contrato, "empenhos_por_contrato": empenhos_por_contrato, "total": len(regs), "campus": c["nome"], "usuario_sugerido": (session.get("suap_user") or {}).get("nome", "")})
 
 
 def _agora_local():
@@ -2661,7 +2672,7 @@ def _usuario_requisicao():
 
 def _processo_json(reg):
     return {"id": reg.id, "processo": reg.processo, "descricao": reg.descricao or "", "mes": reg.mes,
-        "ano": reg.ano, "categoria_id": reg.categoria_id, "contrato": reg.contrato or "", "fornecedor": reg.fornecedor or "", "valor": money(reg.valor),
+        "ano": reg.ano, "categoria_id": reg.categoria_id, "contrato": reg.contrato or "", "fornecedor": reg.fornecedor or "", "empenho_codigo": reg.empenho_codigo or "", "valor": money(reg.valor),
         "cor_contrato": reg.cor_contrato or "", "suap_autorizado_em": reg.suap_autorizado_em.isoformat(sep=" ") if reg.suap_autorizado_em else "",
         "suap_autorizado_por": reg.suap_autorizado_por or "", "siafi_documento_pagamento": reg.siafi_documento_pagamento or "",
         "siafi_pago_em": reg.siafi_pago_em.isoformat(sep=" ") if reg.siafi_pago_em else "", "pagamento_manual": bool(reg.pagamento_manual), "pagamento_manual_em": reg.pagamento_manual_em.isoformat(sep=" ") if reg.pagamento_manual_em else "", "pagamento_manual_por": reg.pagamento_manual_por or "", "criado_em": reg.criado_em.isoformat(sep=" ") if reg.criado_em else ""}
@@ -2702,7 +2713,7 @@ def _validar_dados_processo(dados, ano_padrao=None):
     if valor < 0: raise ValueError("O valor não pode ser negativo.")
     contrato = str(dados.get("contrato", "")).strip()
     return {"processo": processo, "descricao": str(dados.get("descricao", "")).strip(), "mes": mes, "ano": ano,
-        "contrato": contrato, "fornecedor": str(dados.get("fornecedor", "")).strip(), "valor": valor}
+        "contrato": contrato, "fornecedor": str(dados.get("fornecedor", "")).strip(), "empenho_codigo": str(dados.get("empenho_codigo", "")).strip(), "valor": valor}
 
 
 @dashboard_bp.post("/api/processos-pagamento")
