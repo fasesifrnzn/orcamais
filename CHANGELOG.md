@@ -734,3 +734,11 @@
 - Adiciona extração inicial de campos fiscais em XML e PDFs com texto pesquisável.
 - Adiciona migração automática idempotente da tabela suap_tokens no deploy.
 - Mantém a confirmação manual; esta versão não cria faturas automaticamente nem executa OCR.
+
+
+## 0.5.196 — Otimização do carregamento de faturas
+
+- Reescrita da API `/api/faturas` para carregar impactos e documentos em lote, removendo consultas N+1 nos loops de liquidações, pagamentos e cadastros manuais.
+- Associação de pagamentos automáticos limitada aos empenhos presentes nas liquidações do ano/campus consultado.
+- Migração idempotente de índices compostos em `documentos`, `empenhos_impactados` e `faturas`.
+- Mantidos os formatos JSON retornados pela API e os dados existentes.

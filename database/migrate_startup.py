@@ -84,6 +84,41 @@ def main():
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""))
             print("[MIGRAÇÃO 0.5.163] armazenamento seguro de token SUAP verificado.", flush=True)
 
+        # 0.5.196: índices compostos para a listagem de faturas e associação
+        # de documentos/impactos. Criação idempotente: não duplica índices existentes.
+        indices_otimizacao = {
+            "documentos": {
+                "ix_documentos_ug_gestao_fase_data": ["ug", "gestao", "fase", "data_emissao"],
+            },
+            "empenhos_impactados": {
+                "ix_empenhos_impactados_documento_fase": ["codigo_documento", "fase"],
+            },
+            "faturas": {
+                "ix_faturas_ug_gestao_ano": ["ug", "gestao", "ano"],
+            },
+        }
+        with engine.begin() as conn:
+            insp_indices = inspect(conn)
+            for tabela, indices in indices_otimizacao.items():
+                if not insp_indices.has_table(tabela):
+                    print(f"[ÍNDICES 0.5.196] tabela {tabela} não encontrada; ignorada.", flush=True)
+                    continue
+                colunas_tabela = {c["name"] for c in insp_indices.get_columns(tabela)}
+                indices_existentes = {i["name"] for i in insp_indices.get_indexes(tabela)}
+                for nome, colunas in indices.items():
+                    if nome in indices_existentes:
+                        print(f"[ÍNDICES 0.5.196] {tabela}.{nome}: já existe.", flush=True)
+                        continue
+                    ausentes = set(colunas) - colunas_tabela
+                    if ausentes:
+                        print(f"[ÍNDICES 0.5.196] {tabela}.{nome}: colunas ausentes {sorted(ausentes)}; ignorado.", flush=True)
+                        continue
+                    colunas_sql = ", ".join(f"`{col}`" for col in colunas)
+                    conn.execute(text(f"CREATE INDEX `{nome}` ON `{tabela}` ({colunas_sql})"))
+                    print(f"[ÍNDICES 0.5.196] criado {tabela}.{nome} ({', '.join(colunas)}).", flush=True)
+                    # Atualiza o inspector após cada DDL para refletir o estado real.
+                    insp_indices = inspect(conn)
+
         # Verificação final independente do cache do inspector anterior.
         insp_final = inspect(engine)
         colunas_finais_faturas = {c["name"] for c in insp_final.get_columns("faturas")}

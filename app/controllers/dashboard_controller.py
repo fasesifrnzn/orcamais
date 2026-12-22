@@ -2591,22 +2591,42 @@ def api_faturas():
                                     Documento.descricao.ilike(f"%{fornecedor_filtro}%")))
     liquidacoes = [] if somente_cadastros else query.order_by(Documento.data_emissao.desc()).all()
 
-    # Indexa empenhos e documentos de pagamento para associar a fatura ao fluxo financeiro.
-    pagamentos = Documento.query.filter(
-        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]),
-        Documento.fase == FASE_PAGAMENTO,
-    ).order_by(Documento.data_emissao).all()
+    # Carrega impactos de liquidação e pagamento em lote. A implementação anterior
+    # executava uma consulta por documento (padrão N+1) dentro dos loops.
+    codigos_liquidacoes = [str(doc.codigo) for doc in liquidacoes]
+    impactos_liquidacao = (EmpenhoImpactado.query.filter(
+        EmpenhoImpactado.fase == FASE_LIQUIDACAO,
+        EmpenhoImpactado.codigo_documento.in_(codigos_liquidacoes)
+    ).all() if codigos_liquidacoes else [])
+    impactos_liq_por_documento = {}
+    empenhos_relevantes = set()
+    for impacto in impactos_liquidacao:
+        impactos_liq_por_documento.setdefault(str(impacto.codigo_documento), []).append(impacto)
+        empenhos_relevantes.add(str(impacto.empenho_codigo))
+
+    # Pagamentos automáticos: somente documentos que possuem impacto nos empenhos
+    # das liquidações do período selecionado. Isso evita carregar pagamentos alheios.
     pagamentos_por_empenho = {}
-    for pag in pagamentos:
-        imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all()
-        for imp in imps:
-            pagamentos_por_empenho.setdefault(str(imp.empenho_codigo), []).append((pag, imp))
+    if empenhos_relevantes:
+        impactos_pagamento = EmpenhoImpactado.query.filter(
+            EmpenhoImpactado.fase == FASE_PAGAMENTO,
+            EmpenhoImpactado.empenho_codigo.in_(list(empenhos_relevantes))
+        ).all()
+        codigos_pagamento = {str(i.codigo_documento) for i in impactos_pagamento}
+        docs_pagamento = (Documento.query.filter(
+            Documento.codigo.in_(codigos_pagamento), Documento.fase == FASE_PAGAMENTO,
+            Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"])
+        ).all() if codigos_pagamento else [])
+        docs_pagamento_por_codigo = {str(d.codigo): d for d in docs_pagamento}
+        for impacto in impactos_pagamento:
+            pag = docs_pagamento_por_codigo.get(str(impacto.codigo_documento))
+            if pag:
+                pagamentos_por_empenho.setdefault(str(impacto.empenho_codigo), []).append((pag, impacto))
 
     linhas = []
     for fat in liquidacoes:
-        impactos_fat = EmpenhoImpactado.query.filter_by(codigo_documento=fat.codigo, fase=FASE_LIQUIDACAO).all()
+        impactos_fat = impactos_liq_por_documento.get(str(fat.codigo), [])
         codigos_emp = sorted({str(i.empenho_codigo) for i in impactos_fat})
-        # Quando a API não retornou impactos, preserva a fatura e sinaliza a limitação.
         docs_pag = {}
         for emp_cod in codigos_emp:
             for pag, imp in pagamentos_por_empenho.get(emp_cod, []):
@@ -2640,7 +2660,6 @@ def api_faturas():
         valor_fatura = money(fat.valor)
         deducao_pendente = max(0.0, valor_fatura - total_pago - total_rp - total_deducao)
         competencia = fat.data_emissao.strftime("%m/%Y") if fat.data_emissao else ""
-        # Preferência por competência explicitamente escrita na descrição (ex.: 08/2026).
         m_comp = re.search(r"(?<!\d)(0?[1-9]|1[0-2])[/.-](20\d{2})(?!\d)", descricao)
         if m_comp:
             competencia = f"{int(m_comp.group(1)):02d}/{m_comp.group(2)}"
@@ -2657,15 +2676,31 @@ def api_faturas():
             "empenhos": [codigo_empenho_exibicao(x) for x in codigos_emp],
             "pagamentos": lista_pag, "sem_impacto": not bool(impactos_fat)
         })
-    # Cadastros manuais/importados: permanecem visíveis mesmo quando ainda não há liquidação importada.
+
+    # Cadastros manuais/importados: resolve todos os códigos de pagamento e impactos
+    # em duas consultas em lote, em vez de consultar o banco para cada item JSON.
     manuais = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), ano=ano).all()
-    codigos_ja = {str(x.get("codigo_fatura")) for x in linhas}
+    codigos_manuais = {str(cod) for reg in manuais for cod in (reg.pagamentos or []) if cod}
+    docs_manuais = (Documento.query.filter(
+        Documento.codigo.in_(codigos_manuais), Documento.fase == FASE_PAGAMENTO,
+        Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"])
+    ).all() if codigos_manuais else [])
+    docs_manuais_por_codigo = {str(d.codigo): d for d in docs_manuais}
+    impactos_manuais = (EmpenhoImpactado.query.filter(
+        EmpenhoImpactado.codigo_documento.in_(list(docs_manuais_por_codigo)),
+        EmpenhoImpactado.fase == FASE_PAGAMENTO
+    ).all() if docs_manuais_por_codigo else [])
+    impactos_manuais_por_documento = {}
+    for impacto in impactos_manuais:
+        impactos_manuais_por_documento.setdefault(str(impacto.codigo_documento), []).append(impacto)
+
     for reg in manuais:
         lista_pag=[]; total_ex=total_rp=total_ded=0.0
         for codigo in (reg.pagamentos or []):
-            pag=Documento.query.filter_by(codigo=str(codigo),fase=FASE_PAGAMENTO,ug=str(c["ug"]),gestao=str(c["gestao"])).first()
-            if not pag: continue
-            imps=EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo,fase=FASE_PAGAMENTO).all()
+            pag = docs_manuais_por_codigo.get(str(codigo))
+            if not pag:
+                continue
+            imps = impactos_manuais_por_documento.get(str(pag.codigo), [])
             vp=sum(money(i.valor_pago) for i in imps); vrp=sum(money(i.valor_rp_pago) for i in imps)
             numero=str(pag.numero_documento or pag.codigo)
             ded=numero.upper().startswith("DR") or "DEDUC" in str(pag.descricao or "").upper()
