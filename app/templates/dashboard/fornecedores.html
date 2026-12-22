@@ -14,6 +14,7 @@
   </select></div>
   <div class="field"><label>Ano</label><select id="fornecedorAno"><option value="2026" selected>2026</option><option value="2027">2027</option></select></div>
   <div class="field"><label>Filtrar fornecedor</label><input id="filtroFornecedor" type="search" placeholder="Nome ou código"></div>
+  <div class="field"><label>Vínculo contratual</label><select id="filtroVinculoContrato"><option value="todos">Todos</option><option value="sem">Sem contrato vinculado</option><option value="com">Com contrato vinculado</option></select></div>
   <div class="actions"><button class="button" onclick="carregarFornecedores()">Atualizar</button></div>
 </section>
 
@@ -38,7 +39,7 @@
     <table id="fornecedoresTable" class="supplier-table-v2">
       <thead><tr>
         <th data-key="fornecedor" data-sort="text" data-group="fixo">Fornecedor</th>
-        <th data-key="codigo_fornecedor" data-sort="text" data-group="fixo">Código</th>
+        <th data-key="contratos_vinculados" data-sort="text" data-group="fixo">Contrato(s) vinculado(s)</th>
         {% for m,n in [(1,'Jan'),(2,'Fev'),(3,'Mar'),(4,'Abr'),(5,'Mai'),(6,'Jun'),(7,'Jul'),(8,'Ago'),(9,'Set'),(10,'Out'),(11,'Nov'),(12,'Dez')] %}
         <th data-month="{{m}}" data-key="month{{m}}" data-sort="number" data-group="meses">{{n}}</th>
         {% endfor %}
@@ -78,12 +79,21 @@
     <div id="supplierModalBody"></div>
   </div>
 </div>
+<style>
+.supplier-contracts{min-width:190px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.supplier-contract-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 7px;border-radius:5px;background:#e8f2ed;color:#145b42;font-weight:600;white-space:nowrap}
+.supplier-contract-chip button{border:0;background:transparent;color:#9b3434;cursor:pointer;font-size:15px;padding:0 2px}
+.supplier-contract-add{display:flex;gap:4px;margin-top:4px}
+.supplier-contract-add select{max-width:190px;min-width:130px;font-size:12px}
+.supplier-contract-add .button{padding:4px 8px;font-size:12px}
+.muted{color:#777;font-size:12px}
+</style>
 {% endblock %}
 
 {% block scripts %}
 <script>
 const nomesMeses=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-let fornecedoresCache=[], mesesRp=2, sortKey='saldo_final', sortDir=-1;
+let fornecedoresCache=[], contratosCache=[], mesesRp=2, sortKey='saldo_final', sortDir=-1;
 
 function moeda(v){return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(v||0))}
 function compacto(v){const n=Number(v||0),a=Math.abs(n);if(a>=1000000)return 'R$ '+(n/1000000).toFixed(1).replace('.',',')+' mi';if(a>=1000)return 'R$ '+(n/1000).toFixed(1).replace('.',',')+' mil';return moeda(n)}
@@ -96,9 +106,40 @@ function valorOrdenacao(g,key){
   return g[key] ?? '';
 }
 
+function renderVinculosFornecedor(g){
+  const vinculados=g.contratos_vinculados||[];
+  const itens=vinculados.map(v=>`<span class="supplier-contract-chip">${esc(v.codigo)}
+    <button type="button" title="Remover vínculo" onclick="removerVinculoFornecedor('${esc(g.chave)}',${v.id})">×</button></span>`).join(' ');
+  const opcoes=contratosCache.map(c=>`<option value="${c.id}">${esc(c.codigo)}${c.descricao?' — '+esc(c.descricao):''}</option>`).join('');
+  return `<div class="supplier-contracts">${itens||'<span class="muted">Sem contrato</span>'}
+    <div class="supplier-contract-add"><select id="contratoFornecedor-${esc(g.chave)}"><option value="">Vincular contrato...</option>${opcoes}</select>
+    <button type="button" class="button button-small" onclick="adicionarVinculoFornecedor('${esc(g.chave)}')">Vincular</button></div></div>`;
+}
+
+async function adicionarVinculoFornecedor(chave){
+  const g=fornecedoresCache.find(x=>x.chave===chave); if(!g)return;
+  const sel=document.getElementById(`contratoFornecedor-${chave}`);
+  if(!sel || !sel.value){alert('Selecione um contrato.');return;}
+  const r=await fetch(`/api/configuracoes/contratos/vinculos?campus=${encodeURIComponent(document.getElementById('fornecedorCampus').value)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fornecedor_codigo:g.codigo_fornecedor,contrato_id:Number(sel.value),campus:document.getElementById('fornecedorCampus').value})});
+  const d=await r.json(); if(!r.ok){alert(d.erro||'Não foi possível vincular.');return;}
+  await carregarFornecedores();
+}
+
+async function removerVinculoFornecedor(chave,id){
+  if(!confirm('Remover este vínculo de fornecedor com o contrato?'))return;
+  const r=await fetch(`/api/configuracoes/contratos/vinculos/${id}`,{method:'DELETE'});
+  const d=await r.json(); if(!r.ok){alert(d.erro||'Não foi possível remover o vínculo.');return;}
+  await carregarFornecedores();
+}
+
 function renderFornecedorTable(){
   const filtro=(document.getElementById('filtroFornecedor').value||'').trim().toUpperCase();
-  let rows=fornecedoresCache.filter(g=>!filtro || `${g.fornecedor} ${g.codigo_fornecedor}`.toUpperCase().includes(filtro));
+  const filtroVinculo=document.getElementById('filtroVinculoContrato').value;
+  let rows=fornecedoresCache.filter(g=>{
+    const tem=(g.contratos_vinculados||[]).length>0;
+    return (!filtro || `${g.fornecedor} ${g.codigo_fornecedor}`.toUpperCase().includes(filtro))
+      && (filtroVinculo==='todos' || (filtroVinculo==='sem' && !tem) || (filtroVinculo==='com' && tem));
+  });
   rows.sort((a,b)=>{
     const av=valorOrdenacao(a,sortKey), bv=valorOrdenacao(b,sortKey);
     if(typeof av==='number' && typeof bv==='number') return (av-bv)*sortDir;
@@ -115,7 +156,7 @@ function renderFornecedorTable(){
     }).join('');
     return `<tr>
       <td data-group="fixo" class="supplier-name"><button class="table-link" onclick="abrirFornecedor('${esc(g.chave)}')">${esc(g.fornecedor)}</button></td>
-      <td data-group="fixo" class="supplier-code">${esc(g.codigo_fornecedor||'—')}</td>
+      <td data-group="fixo" class="supplier-code">${renderVinculosFornecedor(g)}</td>
       ${meses}
       <td data-group="projecao">${compacto(g.total_pago)}</td>
       <td data-group="projecao">${compacto(g.media_mensal)}</td>
@@ -221,6 +262,7 @@ async function carregarFornecedores(){
     if(!r.ok)throw Error(d.erro||'Erro ao carregar fornecedores');
     d.fornecedores.forEach(g=>g.ano=Number(ano));
     fornecedoresCache=d.fornecedores;
+    contratosCache=d.contratos||[];
     document.getElementById('fornecedorStatus').innerHTML=`<strong>${esc(d.campus)}</strong> · corte: <strong>${d.mes_corte?nomesMeses[d.mes_corte-1]:'nenhum'}/${ano}</strong> · reserva RP: <strong>${mesesRp} mês(es)</strong> · ${d.fornecedores.length} fornecedores.`;
     document.getElementById('fornecedorCards').innerHTML=`
       <div class="metric"><span>Total pago ${ano}</span><strong>${moeda(d.totais.total_pago)}</strong></div>
@@ -240,6 +282,7 @@ async function carregarFornecedores(){
 document.addEventListener('DOMContentLoaded',()=>{
   configurarOrdenacao();
   document.getElementById('filtroFornecedor').addEventListener('input',renderFornecedorTable);
+  document.getElementById('filtroVinculoContrato').addEventListener('change',renderFornecedorTable);
   document.getElementById('fornecedorCampus').addEventListener('change',carregarFornecedores);
   document.getElementById('fornecedorAno').addEventListener('change',carregarFornecedores);
   document.getElementById('supplierModal').addEventListener('click',e=>{if(e.target.id==='supplierModal')fecharFornecedorModal()});

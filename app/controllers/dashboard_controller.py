@@ -1364,6 +1364,12 @@ def api_atualizar_vigencia_contrato(contrato_id):
     except (TypeError, ValueError): return jsonify({"erro": "Informe um exercício válido."}), 400
     if not 2000 <= exercicio <= 2100: return jsonify({"erro": "Exercício fora do intervalo permitido."}), 400
     ativo = bool(data.get("ativo"))
+    if not ativo:
+        quantidade_faturas = FaturaCadastro.query.filter_by(
+            ug=str(c["ug"]), gestao=str(c["gestao"]), categoria_id=contrato.id, ano=exercicio
+        ).count()
+        if quantidade_faturas:
+            return jsonify({"erro": f"Não é possível desativar em {exercicio}: existem {quantidade_faturas} fatura(s) cadastrada(s) neste contrato."}), 409
     reg = ContratoExercicio.query.filter_by(contrato_id=contrato.id, exercicio=exercicio).first()
     if not reg:
         reg = ContratoExercicio(contrato_id=contrato.id, exercicio=exercicio); db.session.add(reg)
@@ -1650,6 +1656,157 @@ def pagamentos_contratos():
     """Painel de pagamentos por contrato e competência, com detalhamento clicável."""
     return render_template("dashboard/pagamentos.html", unidades=UNIDADES, ano_atual=date.today().year)
 
+
+@dashboard_bp.get("/api/dashboard-pagamentos-orcamento")
+def api_dashboard_pagamentos_orcamento():
+    """Séries históricas de orçamento, empenhos e pagamentos usando somente dados locais."""
+    c = campus_selecionado()
+    if not c:
+        return jsonify({"erro": "Campus inválido."}), 400
+    try:
+        agrupamento = str(request.args.get("agrupamento", "mensal")).lower()
+        if agrupamento not in ("mensal", "anual"):
+            raise ValueError("Agrupamento inválido.")
+        inicio = date.fromisoformat(request.args.get("inicio", f"{date.today().year}-01-01"))
+        fim = date.fromisoformat(request.args.get("fim", f"{date.today().year}-12-31"))
+        if inicio > fim:
+            raise ValueError("A data inicial deve ser anterior à data final.")
+    except (TypeError, ValueError):
+        return jsonify({"erro": "Informe um período válido e um agrupamento mensal ou anual."}), 400
+
+    contrato_filtro = str(request.args.get("contrato", "")).strip()
+    tipo_filtro = str(request.args.get("tipo_orcamento", "")).strip().lower()
+
+    def tipo_orcamento(texto):
+        t = str(texto or "").lower()
+        if "20rg" in t: return "20RG"
+        if "20rl" in t: return "20RL"
+        if any(x in t for x in ("assistência", "assistencia", "auxílio estudante", "auxilio estudante")): return "Assistência"
+        if "20rl" in t.replace(" ", ""): return "20RL"
+        return "Outros"
+
+    def periodo(d):
+        return d.strftime("%Y-%m") if agrupamento == "mensal" else d.strftime("%Y")
+
+    ug, gestao = str(c["ug"]), str(c["gestao"])
+    anos = range(inicio.year, fim.year + 1)
+    orc_rows = Orcamento.query.filter(
+        Orcamento.ug == ug, Orcamento.gestao == gestao,
+        Orcamento.ano >= inicio.year, Orcamento.ano <= fim.year
+    ).all()
+    alteracoes = AlteracaoRubrica.query.filter(
+        AlteracaoRubrica.ug == ug, AlteracaoRubrica.gestao == gestao,
+        AlteracaoRubrica.ano >= inicio.year, AlteracaoRubrica.ano <= fim.year
+    ).all()
+    orc_por_ano_tipo = {}
+    for row in orc_rows:
+        chave = (int(row.ano), tipo_orcamento(row.categoria))
+        orc_por_ano_tipo[chave] = orc_por_ano_tipo.get(chave, Decimal("0")) + Decimal(str(row.valor or 0))
+    for alt in alteracoes:
+        origem, destino = tipo_orcamento(alt.rubrica_origem), tipo_orcamento(alt.rubrica_destino)
+        valor = Decimal(str(alt.valor or 0)); ano = int(alt.ano)
+        orc_por_ano_tipo[(ano, origem)] = orc_por_ano_tipo.get((ano, origem), Decimal("0")) - valor
+        if alt.tipo != "centralizacao_reitoria":
+            orc_por_ano_tipo[(ano, destino)] = orc_por_ano_tipo.get((ano, destino), Decimal("0")) + valor
+
+    empenhos = Documento.query.filter(
+        Documento.ug == ug, Documento.gestao == gestao, Documento.fase == FASE_EMPENHO,
+        Documento.data_emissao >= inicio, Documento.data_emissao <= fim
+    ).all()
+    emp_map = {}
+    for e in empenhos:
+        if e.codigo: emp_map[str(e.codigo)] = e
+        if e.numero_documento: emp_map[str(e.numero_documento)] = e
+
+    vinc_emp = ContratoEmpenho.query.filter_by(ug=ug, gestao=gestao).all()
+    contrato_por_empenho = {str(v.empenho_codigo): v.contrato_id for v in vinc_emp}
+    contratos = {x.id: x.codigo for x in ContratoGerencial.query.filter_by(ug=ug, gestao=gestao).all()}
+    vinc_fornec = VinculoFornecedorContrato.query.filter_by(ug=ug, gestao=gestao).all()
+    contratos_por_fornecedor = {}
+    for v in vinc_fornec:
+        contratos_por_fornecedor.setdefault(str(v.fornecedor_codigo), set()).add(v.contrato.codigo)
+
+    def contrato_doc(doc, imp=None):
+        cod_emp = str(imp.empenho_codigo) if imp else str(doc.codigo or doc.numero_documento or "")
+        id_contrato = contrato_por_empenho.get(cod_emp)
+        if id_contrato in contratos:
+            return contratos[id_contrato]
+        emp = doc if int(doc.fase) == FASE_EMPENHO else emp_map.get(cod_emp)
+        fornecedor = str((emp.favorecido if emp else None) or doc.favorecido or "")
+        vinculados = contratos_por_fornecedor.get(fornecedor, set())
+        if len(vinculados) == 1:
+            return next(iter(vinculados))
+        return str((emp.contrato if emp else None) or doc.contrato or "Sem contrato cadastrado").strip()
+
+    acumulado = {}
+    def garantir(chave):
+        return acumulado.setdefault(chave, {"orcamento": Decimal("0"), "empenhado": Decimal("0"), "liquidado": Decimal("0"), "pago": Decimal("0")})
+
+    # Dotação anual por tipo. No agrupamento mensal ela é exibida como referência constante,
+    # não como valor mensal novo, evitando somar a dotação doze vezes.
+    periodos = []
+    cursor = date(inicio.year, inicio.month, 1)
+    while cursor <= fim:
+        key = periodo(cursor)
+        if key not in periodos: periodos.append(key)
+        if agrupamento == "mensal":
+            cursor = date(cursor.year + (cursor.month == 12), 1 if cursor.month == 12 else cursor.month + 1, 1)
+        else:
+            cursor = date(cursor.year + 1, 1, 1)
+    tipos = sorted({tipo_orcamento(o.categoria) for o in orc_rows} | {tipo_orcamento(a.rubrica_origem) for a in alteracoes} | {"Outros"})
+    for key in periodos:
+        ano_ref = int(key[:4])
+        for tipo in tipos:
+            if tipo_filtro and tipo.lower() != tipo_filtro:
+                continue
+            # Dotação do exercício associada ao período; anual nos meses do mesmo exercício.
+            garantir((key, tipo))["orcamento"] = max(Decimal("0"), orc_por_ano_tipo.get((ano_ref, tipo), Decimal("0")))
+
+    for doc in empenhos:
+        if not doc.data_emissao: continue
+        tipo = tipo_orcamento(doc.acao or doc.categoria_gerencial or doc.plano_orcamentario)
+        if tipo_filtro and tipo.lower() != tipo_filtro: continue
+        contrato = contrato_doc(doc)
+        if contrato_filtro and contrato != contrato_filtro: continue
+        garantir((periodo(doc.data_emissao), tipo))["empenhado"] += Decimal(str(doc.valor or 0))
+
+    pagamentos = Documento.query.filter(
+        Documento.ug == ug, Documento.gestao == gestao,
+        Documento.fase.in_([FASE_LIQUIDACAO, FASE_PAGAMENTO]),
+        Documento.data_emissao >= inicio, Documento.data_emissao <= fim
+    ).all()
+    impactos_map = {}
+    for fase in (FASE_LIQUIDACAO, FASE_PAGAMENTO):
+        impactos_map.update({(fase, k): v for k, v in impactos_por_documentos([d for d in pagamentos if int(d.fase) == fase], fase).items()})
+    for doc in pagamentos:
+        if not doc.data_emissao: continue
+        impactos_doc = impactos_map.get((int(doc.fase), str(doc.codigo)), [])
+        for imp in impactos_doc:
+            emp = emp_map.get(str(imp.empenho_codigo))
+            tipo = tipo_orcamento((emp.acao if emp else None) or doc.acao or (emp.plano_orcamentario if emp else None))
+            if tipo_filtro and tipo.lower() != tipo_filtro: continue
+            contrato = contrato_doc(doc, imp)
+            if contrato_filtro and contrato != contrato_filtro: continue
+            item = garantir((periodo(doc.data_emissao), tipo))
+            if int(doc.fase) == FASE_LIQUIDACAO:
+                item["liquidado"] += Decimal(str(imp.valor_liquidado or 0))
+            else:
+                item["pago"] += Decimal(str(imp.valor_pago or 0)) + Decimal(str(imp.valor_rp_pago or 0))
+
+    dados = []
+    for key in periodos:
+        linha = {"periodo": key, "tipos": {}}
+        for tipo in tipos:
+            if tipo_filtro and tipo.lower() != tipo_filtro: continue
+            v = acumulado.get((key, tipo), {})
+            linha["tipos"][tipo] = {k: round(float(v.get(k, 0)), 2) for k in ("orcamento", "empenhado", "liquidado", "pago")}
+        dados.append(linha)
+    totais = {k: round(sum(float(v.get(k, 0)) for v in acumulado.values()), 2) for k in ("empenhado", "liquidado", "pago")}
+    # Dotação total é somada uma vez por exercício/tipo, não uma vez por mês.
+    totais["orcamento"] = round(sum(float(v) for v in orc_por_ano_tipo.values()), 2)
+    return jsonify({"campus": c["nome"], "agrupamento": agrupamento, "inicio": inicio.isoformat(), "fim": fim.isoformat(),
+        "periodos": dados, "tipos_orcamento": tipos, "contratos": sorted(set(contratos.values())), "totais": totais,
+        "nota": "Dados exclusivamente do banco local. Orçamento é dotação anual atualizada; empenhado vem dos documentos de empenho; liquidado e pago vêm dos impactos dos documentos correspondentes. Contratos seguem vínculo explícito, vínculo único de fornecedor e, por último, campo legado do empenho."})
 
 @dashboard_bp.get("/api/pagamentos-contratos")
 def api_pagamentos_contratos():
@@ -2071,8 +2228,28 @@ def fornecedores_pagamentos():
         g.pop("_rp_recursos", None)
         g.pop("_rp_recursos_pago", None)
 
+    # Catálogo e vínculos para gestão diretamente na página de fornecedores.
+    contratos_campus = ContratoGerencial.query.filter_by(
+        ug=str(c["ug"]), gestao=str(c["gestao"])
+    ).order_by(ContratoGerencial.codigo).all()
+    contratos_json = [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao or ""} for x in contratos_campus]
+    vinculos_campus = VinculoFornecedorContrato.query.filter_by(
+        ug=str(c["ug"]), gestao=str(c["gestao"])
+    ).all()
+    vinculos_por_fornecedor = {}
+    for v in vinculos_campus:
+        vinculos_por_fornecedor.setdefault(str(v.fornecedor_codigo), []).append({
+            "id": v.id, "contrato_id": v.contrato_id,
+            "codigo": v.contrato.codigo if v.contrato else ""
+        })
+    for g in fornecedores.values():
+        g["contratos_vinculados"] = vinculos_por_fornecedor.get(str(g["codigo_fornecedor"]), [])
+
+    # Exibe apenas fornecedores com pagamento contabilizado no exercício selecionado.
+    linhas = [g for g in fornecedores.values()
+              if g["total_pago"] > 0 or g["rp_pago"] > 0]
     linhas = sorted(
-        fornecedores.values(),
+        linhas,
         key=lambda x: (x["estimativa_total_ano"], x["total_pago"], x["fornecedor"]),
         reverse=True,
     )
@@ -2103,6 +2280,7 @@ def fornecedores_pagamentos():
         "meses_restantes": meses_restantes,
         "meses_rp": meses_rp,
         "fornecedores": linhas,
+        "contratos": contratos_json,
         "totais": totais,
         "recursos_finais": [
             {"recurso": k, "saldo": v} for k, v in sorted(recursos_finais.items(), key=lambda x: x[0])

@@ -1,3 +1,15 @@
+## 0.5.204
+- Permite editar o nome/descrição do contrato diretamente no gerenciamento de contratos.
+- Permite desativar ou reativar contratos por exercício na tela de faturas; a desativação é bloqueada quando há faturas cadastradas naquele ano.
+
+## 0.5.203 — Gráfico histórico de orçamento, contratos e despesas
+
+- Adiciona ao Dashboard de pagamentos gráfico com dotação orçamentária, empenhado, liquidado e pago, agrupável por mês ou ano.
+- Inclui filtros por intervalo de datas, tipo de orçamento (20RG, 20RL, Assistência e Outros) e contrato.
+- Cruza empenhos e pagamentos com contratos usando vínculo explícito de empenho, vínculo único de fornecedor e, por último, o campo legado do empenho.
+- A consulta utiliza exclusivamente dados já armazenados no banco; não chama o Portal da Transparência.
+- A dotação é apresentada como referência anual no agrupamento mensal, sem multiplicação indevida por mês.
+
 ## 0.5.202 — Transferência e exclusão de contrato em uma única ação
 
 - Permite selecionar o contrato de destino e concluir transferência de todas as faturas + exclusão do contrato de origem em uma única confirmação.
@@ -787,3 +799,6 @@
 - Adiciona disponibilidade por exercício; ausência de configuração mantém contratos ativos para preservar compatibilidade.
 - Adiciona prévia de faturas vinculadas, transferência em lote para outro contrato e bloqueio seguro da exclusão enquanto houver faturas.
 - Migração idempotente para `tipos_contrato.ordem` e `contratos_exercicios`; não altera faturas existentes.
+
+## 0.5.205
+- Página de fornecedores: exibe contratos vinculados, permite incluir/remover vínculos, filtra pendências e lista apenas fornecedores com pagamentos no exercício selecionado.

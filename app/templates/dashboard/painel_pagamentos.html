@@ -26,8 +26,8 @@
 .pp-multi-actions{display:flex;gap:8px;padding-bottom:7px;border-bottom:1px solid #edf1ee;margin-bottom:6px}.pp-multi-actions button{border:0;background:#f1f6f2;border-radius:6px;padding:5px 8px;color:#176d47;font-size:11px;cursor:pointer}
 .pp-choice{display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:12px;color:#33483a}.pp-choice input{accent-color:#087b4b}
 .pp-note{font-size:11px;color:#7b887f;margin:10px 0 0;line-height:1.5}
-.pp-chart{min-width:0;overflow:hidden}.pp-chart svg{max-width:100%;overflow:visible}
-@media(max-width:720px){.pp-filter-row,.pp-contract-controls{grid-template-columns:1fr}.pp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pp-grid{grid-template-columns:1fr}}
+.pp-cross-filters{grid-template-columns:repeat(5,minmax(130px,1fr))}.pp-cross-filters input,.pp-cross-filters select{width:100%;min-width:0;border:1px solid #dce5de;border-radius:8px;padding:9px 10px;background:#fff;color:#263a2e}.pp-chart{min-width:0;overflow:hidden}.pp-chart svg{max-width:100%;overflow:visible}
+@media(max-width:900px){.pp-cross-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:720px){.pp-filter-row,.pp-contract-controls,.pp-cross-filters{grid-template-columns:1fr}.pp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pp-grid{grid-template-columns:1fr}}
 </style>
 <div class="pp">
  <section class="pp-head page-header"><div><h1>Dashboard de pagamentos</h1><p>Gestão dos lançamentos de faturas, valores baixados, saldos pendentes e projeção orçamentária.</p></div><div><button class="button secondary" id="ppExportar">Exportar CSV</button> <button class="button" id="ppAtualizar">Atualizar dados</button></div></section>
@@ -57,6 +57,21 @@
   <div id="ppEvolucaoStatus" class="pp-status"></div>
   <div id="ppEvolucaoChart" class="pp-chart"></div>
   <div class="pp-legend" id="ppEvolucaoLegenda"></div>
+ </section>
+ <section class="pp-card pp-analysis" id="ppOrcamentoContratos">
+  <div class="pp-section-head"><div><h2>Orçamento × contratos × despesas</h2><p class="pp-sub">Cruza a dotação por tipo de orçamento com empenhos, liquidações e pagamentos vinculados aos contratos.</p></div><span class="pp-status" id="ppOrcStatus">Aguardando consulta.</span></div>
+  <div class="pp-filter-row pp-cross-filters">
+   <label>Agrupamento<select id="ppOrcAgrupamento"><option value="mensal">Mensal</option><option value="anual">Anual</option></select></label>
+   <label>Data inicial<input type="date" id="ppOrcInicio"></label>
+   <label>Data final<input type="date" id="ppOrcFim"></label>
+   <label>Tipo de orçamento<select id="ppOrcTipo"><option value="">Todos</option></select></label>
+   <label>Contrato (filtra despesas; dotação é global)<select id="ppOrcContrato"><option value="">Todos os contratos</option></select></label>
+   <div><button class="button" type="button" id="ppOrcAplicar">Aplicar filtros</button></div>
+  </div>
+  <div class="pp-kpis" id="ppOrcKpis"></div>
+  <div id="ppOrcChart" class="pp-chart"></div>
+  <div class="pp-legend" id="ppOrcLegenda"></div>
+  <p class="pp-note" id="ppOrcNota">Os dados serão consultados exclusivamente no banco local.</p>
  </section>
  <section class="pp-card"><h2>Faturas cadastradas</h2><p class="pp-sub">Lançamentos que compõem os indicadores deste painel.</p><div class="pp-table-wrap"><table class="pp-table"><thead><tr><th>Competência</th><th>Contrato</th><th>Fornecedor</th><th>Processo</th><th>Descrição</th><th class="pp-num">Valor</th><th class="pp-num">Pago</th><th class="pp-num">Saldo</th><th>Situação</th></tr></thead><tbody id="ppTabela"></tbody></table></div></section>
 </div>
@@ -179,6 +194,24 @@ function csv(){
  filtrados.forEach(f=>rows.push([f.competencia,f.contrato,f.fornecedor,f.processo,f.descricao,f.valor_fatura,valorPago(f),saldo(f),situacao(f)]));
  const blob=new Blob(['\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`faturas_${$('ppCampus').value}_${$('ppAno').value}.csv`;a.click();URL.revokeObjectURL(url)
 }
-$('ppAtualizar').addEventListener('click',load);$('ppCampus').addEventListener('change',load);$('ppAno').addEventListener('change',load);$('ppBusca').addEventListener('input',render);$('ppExportar').addEventListener('click',csv);$('ppContratoBusca').addEventListener('input',renderOpcoesContratos);$('ppContratoOpcoes').addEventListener('change',e=>{const c=e.target.dataset.contratoChoice;if(c){e.target.checked?contratosSelecionados.add(c):contratosSelecionados.delete(c);renderOpcoesContratos();renderEvolucao()}});$('ppContratoTodos').addEventListener('click',()=>{contratosSelecionados=new Set((configContratos.contratos||[]).map(c=>c.codigo));renderOpcoesContratos();renderEvolucao()});$('ppContratoNenhum').addEventListener('click',()=>{contratosSelecionados.clear();renderOpcoesContratos();renderEvolucao()});document.querySelectorAll('.pp-tab').forEach(btn=>btn.addEventListener('click',()=>{tabEvolucao=btn.dataset.tab;document.querySelectorAll('.pp-tab').forEach(x=>x.classList.toggle('active',x===btn));renderEvolucao()}));$('ppTipoFiltro').addEventListener('change',()=>{render();atualizarAnalises()});load()})();
+$('ppAtualizar').addEventListener('click',load);$('ppCampus').addEventListener('change',load);$('ppAno').addEventListener('change',load);$('ppBusca').addEventListener('input',render);$('ppExportar').addEventListener('click',csv);$('ppContratoBusca').addEventListener('input',renderOpcoesContratos);$('ppContratoOpcoes').addEventListener('change',e=>{const c=e.target.dataset.contratoChoice;if(c){e.target.checked?contratosSelecionados.add(c):contratosSelecionados.delete(c);renderOpcoesContratos();renderEvolucao()}});$('ppContratoTodos').addEventListener('click',()=>{contratosSelecionados=new Set((configContratos.contratos||[]).map(c=>c.codigo));renderOpcoesContratos();renderEvolucao()});$('ppContratoNenhum').addEventListener('click',()=>{contratosSelecionados.clear();renderOpcoesContratos();renderEvolucao()});document.querySelectorAll('.pp-tab').forEach(btn=>btn.addEventListener('click',()=>{tabEvolucao=btn.dataset.tab;document.querySelectorAll('.pp-tab').forEach(x=>x.classList.toggle('active',x===btn));renderEvolucao()}));$('ppTipoFiltro').addEventListener('change',()=>{render();atualizarAnalises()});
+async function carregarOrcamentoContratos(){
+ const status=$('ppOrcStatus');status.textContent='Consultando dados locais...';
+ try{
+  const q=new URLSearchParams({campus:$('ppCampus').value,agrupamento:$('ppOrcAgrupamento').value,inicio:$('ppOrcInicio').value,fim:$('ppOrcFim').value,tipo_orcamento:$('ppOrcTipo').value,contrato:$('ppOrcContrato').value});
+  const resp=await fetch('/api/dashboard-pagamentos-orcamento?'+q.toString()),data=await resp.json();if(!resp.ok)throw Error(data.erro||'Falha ao consultar o cruzamento');
+  const tipos=data.tipos_orcamento||[];const atual=$('ppOrcTipo').value;$('ppOrcTipo').innerHTML='<option value="">Todos</option>'+tipos.map(t=>`<option value="${esc(t.toLowerCase())}">${esc(t)}</option>`).join('');$('ppOrcTipo').value=atual;
+  const contratoAtual=$('ppOrcContrato').value;$('ppOrcContrato').innerHTML='<option value="">Todos os contratos</option>'+(data.contratos||[]).map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');$('ppOrcContrato').value=contratoAtual;
+  const totals=data.totais||{};$('ppOrcKpis').innerHTML=[['Dotação orçamentária',totals.orcamento],['Empenhado',totals.empenhado],['Liquidado',totals.liquidado],['Pago',totals.pago]].map(([k,v])=>`<div class="pp-kpi"><span>${k}</span><strong>${moeda(v||0)}</strong><small>Período selecionado</small></div>`).join('');
+  const cores={orcamento:'#83c9a9',empenhado:'#a56835',liquidado:'#3b82c4',pago:'#c51d1d'},rotulos={orcamento:'Orçamento',empenhado:'Empenhado / contratos',liquidado:'Liquidado',pago:'Pago'};
+  const linhas=[];for(const tipo of tipos){if($('ppOrcTipo').value&&tipo.toLowerCase()!==$('ppOrcTipo').value)continue;for(const metrica of ['orcamento','empenhado','liquidado','pago'])linhas.push({nome:`${tipo} · ${rotulos[metrica]}`,metrica,tipo,cor:cores[metrica],valores:(data.periodos||[]).map(p=>Number(p.tipos?.[tipo]?.[metrica]||0))});}
+  const valores=linhas.flatMap(x=>x.valores),max=Math.max(1,...valores),w=1000,h=340,l=86,r=24,t=24,b=55,x=i=>l+(data.periodos.length<=1?0:i*(w-l-r)/(data.periodos.length-1)),y=v=>h-b-v/max*(h-t-b);let svg=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Orçamento, empenhos, liquidações e pagamentos por período"><g fill="none" stroke="#edf1ee">`;
+  for(let j=0;j<=4;j++){const yy=t+j*(h-t-b)/4;svg+=`<path d="M${l} ${yy}H${w-r}"/><text x="${l-10}" y="${yy+4}" text-anchor="end" stroke="none" fill="#87948b" font-size="11">${moeda(max*(4-j)/4).replace(',00','')}</text>`;}svg+='</g>';
+  linhas.forEach(serie=>{const d=serie.valores.map((v,i)=>(i?'L':'M')+x(i)+' '+y(v)).join(' ');svg+=`<path d="${d}" fill="none" stroke="${serie.cor}" stroke-width="${serie.metrica==='orcamento'?2.5:1.8}" ${serie.metrica==='orcamento'?'stroke-dasharray="7 5"':''}/>`;serie.valores.forEach((v,i)=>svg+=`<circle cx="${x(i)}" cy="${y(v)}" r="2.8" fill="${serie.cor}"><title>${esc(serie.nome)} · ${esc(data.periodos[i].periodo)}: ${moeda(v)}</title></circle>`)});
+  (data.periodos||[]).forEach((p,i)=>svg+=`<text x="${x(i)}" y="${h-20}" text-anchor="middle" fill="#68766e" font-size="11">${esc(p.periodo)}</text>`);$('ppOrcChart').innerHTML=linhas.length?svg+'</svg>':'<div class="pp-empty">Não há dados para os filtros selecionados.</div>';
+  $('ppOrcLegenda').innerHTML=linhas.map(x=>`<span><i class="pp-dot" style="background:${x.cor}"></i>${esc(x.nome)}</span>`).join('');$('ppOrcNota').textContent=data.nota+(data.agrupamento==='mensal'?' A dotação é anual e aparece como referência constante em cada mês; não deve ser somada entre os meses.':'');status.textContent=`${data.periodos.length} período(s) · ${linhas.length} série(s).`;
+ }catch(e){status.textContent='Erro: '+e.message;$('ppOrcChart').innerHTML='<div class="pp-empty">Não foi possível carregar o gráfico.</div>';}
+}
+const anoInicial=$('ppAno').value;$('ppOrcInicio').value=`${anoInicial}-01-01`;$('ppOrcFim').value=`${anoInicial}-12-31`;$('ppOrcAplicar').addEventListener('click',carregarOrcamentoContratos);$('ppCampus').addEventListener('change',()=>{carregarOrcamentoContratos()});$('ppAno').addEventListener('change',()=>{$('ppOrcInicio').value=$('ppAno').value+'-01-01';$('ppOrcFim').value=$('ppAno').value+'-12-31';carregarOrcamentoContratos()});$('ppOrcTipo').addEventListener('change',carregarOrcamentoContratos);$('ppOrcContrato').addEventListener('change',carregarOrcamentoContratos);$('ppOrcAgrupamento').addEventListener('change',carregarOrcamentoContratos);load();carregarOrcamentoContratos()})();
 </script>
 {% endblock %}

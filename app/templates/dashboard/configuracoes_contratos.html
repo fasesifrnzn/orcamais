@@ -8,6 +8,7 @@
   <div><h2>Novo código de contrato</h2><p>O código será cadastrado uma única vez para o campus selecionado.</p></div>
   <div class="cc-create-grid">
    <label>Código do contrato<input id="ccCodigo" maxlength="100" placeholder="Ex.: ALIMENTAÇÃO"></label>
+   <label>Nome / descrição<input id="ccDescricao" maxlength="255" placeholder="Ex.: Serviços de alimentação"></label>
    <label>Número do contrato<input id="ccNumero" maxlength="100" placeholder="Ex.: 12/2026"></label>
    <label>Tipo de contrato<select id="ccTipo"><option value="">Selecione...</option></select></label>
    <label>Mês de renovação<select id="ccMesRenovacao"><option value="">Não informado</option><option value="1">Janeiro</option><option value="2">Fevereiro</option><option value="3">Março</option><option value="4">Abril</option><option value="5">Maio</option><option value="6">Junho</option><option value="7">Julho</option><option value="8">Agosto</option><option value="9">Setembro</option><option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option></select></label>
@@ -19,7 +20,7 @@
   <button class="button" type="button" onclick="ccAbrirTipos()">Gerenciar tipos de contratos</button>
  </div>
  <div class="cc-table-heading"><div><h2>Contratos cadastrados</h2><span id="ccTotal" class="cc-muted">Carregando...</span></div><span class="cc-muted">Os fornecedores podem ser incluídos ou removidos na própria linha do contrato.</span></div>
- <div class="cc-year-control"><label>Exercício para configurar disponibilidade <input id="ccAnoVigencia" type="number" min="2000" max="2100" value="2026"></label><small>Contrato inativo no exercício não aparece na aba de faturas desse ano, mas seu histórico permanece preservado.</small></div><div class="table-wrapper cc-table-wrap"><table class="cc-table"><thead><tr><th>Contrato e fornecedores associados</th><th>Número do contrato</th><th>Tipo de contrato</th><th>Renovação</th><th>Cor</th><th>Disponibilidade no exercício</th><th class="cc-action-col">Ação</th></tr></thead><tbody id="ccContratos"><tr><td colspan="6">Carregando contratos...</td></tr></tbody></table></div>
+ <div class="cc-year-control"><label>Exercício para configurar disponibilidade <input id="ccAnoVigencia" type="number" min="2000" max="2100" value="2026"></label><small>Contrato inativo no exercício não aparece na aba de faturas desse ano, mas seu histórico permanece preservado.</small></div><div class="table-wrapper cc-table-wrap"><table class="cc-table"><thead><tr><th>Código, nome e fornecedores associados</th><th>Número do contrato</th><th>Tipo de contrato</th><th>Renovação</th><th>Cor</th><th>Disponibilidade no exercício</th><th class="cc-action-col">Ação</th></tr></thead><tbody id="ccContratos"><tr><td colspan="6">Carregando contratos...</td></tr></tbody></table></div>
  <div id="ccTiposModal" class="cc-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="ccTiposModalTitle">
   <section class="cc-modal">
    <header><div><h2 id="ccTiposModalTitle">Gerenciar tipos de contratos</h2><p>Adicione, edite ou exclua classificações. Alterações de nome também atualizam os contratos associados.</p></div><button type="button" class="cc-modal-close" onclick="ccFecharTipos()" aria-label="Fechar">×</button></header>
@@ -38,7 +39,7 @@
 .cc-campus-bar{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .cc-main-card{padding:18px;min-width:0}
 .cc-create{padding:4px 0 18px;border-bottom:1px solid #e6ece8}.cc-create h2,.cc-table-heading h2{font-size:16px;margin:0 0 4px;color:#253a2e}.cc-create p{font-size:12px;color:#75837b;margin:0 0 14px}
-.cc-create-grid{display:grid;grid-template-columns:minmax(150px,.7fr) minmax(130px,.6fr) minmax(210px,1.1fr) minmax(145px,.6fr) auto;gap:12px;align-items:end}
+.cc-create-grid{display:grid;grid-template-columns:minmax(150px,.7fr) minmax(190px,1fr) minmax(130px,.6fr) minmax(210px,1.1fr) minmax(145px,.6fr) auto;gap:12px;align-items:end}
 .cc-create-grid label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:650;color:#52645a;min-width:0}
 .cc-create-grid input{height:38px;box-sizing:border-box;width:100%;min-width:0;padding:0 10px;border:1px solid #d5e0d8;border-radius:8px}
 .cc-create-grid .button{height:38px;white-space:nowrap}
@@ -53,7 +54,7 @@
 .cc-supplier-line{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:5px}
 .cc-supplier-chip{display:inline-flex;align-items:center;max-width:260px;padding:3px 7px;border-radius:20px;background:#edf5ef;color:#41604c;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cc-manage-toggle{border:0!important;background:transparent!important;color:#087443!important;padding:2px 0!important;min-height:0!important;box-shadow:none!important;text-decoration:underline;font-size:11px!important}
-.cc-inline-meta{width:100%;min-width:150px;height:34px;border:1px solid #d5e0d8;border-radius:7px;padding:0 8px;background:#fff;color:#354b3d;font:inherit;font-size:11px}.cc-color-control{display:flex;align-items:center;gap:7px}.cc-color-control input{width:34px;height:30px;border:1px solid #d5ded9;border-radius:7px;padding:2px;background:white;cursor:pointer}.cc-color-control small{font-size:10px;color:#66756d}
+.cc-inline-meta{width:100%;min-width:150px;height:34px;border:1px solid #d5e0d8;border-radius:7px;padding:0 8px;background:#fff;color:#354b3d;font:inherit;font-size:11px}.cc-contract-name{margin-top:6px;max-width:360px}.cc-color-control{display:flex;align-items:center;gap:7px}.cc-color-control input{width:34px;height:30px;border:1px solid #d5ded9;border-radius:7px;padding:2px;background:white;cursor:pointer}.cc-color-control small{font-size:10px;color:#66756d}
 .cc-action-col{width:90px}.cc-row-actions{display:flex;justify-content:flex-end}
 .cc-details-row[hidden]{display:none}.cc-details-row>td{background:#f8fbf9!important;padding:14px 16px}
 .cc-inline-editor{display:grid;grid-template-columns:minmax(260px,1fr) auto;gap:12px;align-items:end}
@@ -122,7 +123,7 @@ function ccRender(){
   const extra='';
   const opcoes=ccDados.fornecedores.filter(f=>!vinculados.some(v=>String(v.fornecedor_codigo)===String(f.codigo)));
   return `<tr class="cc-contract-row">
-   <td><div class="cc-contract-code">${ccEsc(c.codigo)}</div><div class="cc-supplier-line">${chips}${extra}<button type="button" class="cc-manage-toggle" data-toggle="${c.id}">${vinculados.length?'Gerenciar fornecedores':'Adicionar fornecedor'} (${vinculados.length})</button></div></td>
+   <td><div class="cc-contract-code">${ccEsc(c.codigo)}</div><input class="cc-inline-meta cc-contract-name" type="text" maxlength="255" placeholder="Nome/descrição do contrato" value="${ccEsc(c.descricao||'')}" data-descricao-id="${c.id}" aria-label="Nome do contrato ${ccEsc(c.codigo)}"><div class="cc-supplier-line">${chips}${extra}<button type="button" class="cc-manage-toggle" data-toggle="${c.id}">${vinculados.length?'Gerenciar fornecedores':'Adicionar fornecedor'} (${vinculados.length})</button></div></td>
    <td><input class="cc-inline-meta" type="text" maxlength="100" placeholder="Número do contrato" value="${ccEsc(c.numero_contrato||'')}" data-numero-id="${c.id}" aria-label="Número do contrato ${ccEsc(c.codigo)}"></td>
    <td><select class="cc-inline-meta" data-tipo-id="${c.id}" aria-label="Tipo do contrato ${ccEsc(c.codigo)}"><option value="">Selecione...</option>${(ccDados.tipos_contrato||[]).map(t=>`<option value="${ccEsc(t)}" ${c.tipo_contrato===t?'selected':''}>${ccEsc(t)}</option>`).join('')}</select></td>
    <td><select class="cc-inline-meta" data-mes-renovacao-id="${c.id}" aria-label="Mês de renovação ${ccEsc(c.codigo)}"><option value="">Não informado</option>${['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'].map((m,i)=>`<option value="${i+1}" ${Number(c.mes_renovacao)===i+1?'selected':''}>${m}</option>`).join('')}</select></td>
@@ -147,7 +148,7 @@ async function ccAlterarCor(id,cor){
  catch(e){alert(e.message);await ccCarregar()}
 }
 async function ccSalvarContrato(){
- try{let r=await fetch('/api/configuracoes/contratos'+ccUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:document.getElementById('ccCodigo').value,numero_contrato:document.getElementById('ccNumero').value,tipo_contrato:document.getElementById('ccTipo').value,mes_renovacao:document.getElementById('ccMesRenovacao').value})}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao cadastrar');document.getElementById('ccCodigo').value='';document.getElementById('ccNumero').value='';document.getElementById('ccTipo').value='';document.getElementById('ccMesRenovacao').value='';await ccCarregar()}
+ try{let r=await fetch('/api/configuracoes/contratos'+ccUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:document.getElementById('ccCodigo').value,descricao:document.getElementById('ccDescricao').value,numero_contrato:document.getElementById('ccNumero').value,tipo_contrato:document.getElementById('ccTipo').value,mes_renovacao:document.getElementById('ccMesRenovacao').value})}),d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao cadastrar');document.getElementById('ccCodigo').value='';document.getElementById('ccDescricao').value='';document.getElementById('ccNumero').value='';document.getElementById('ccTipo').value='';document.getElementById('ccMesRenovacao').value='';await ccCarregar()}
  catch(e){alert(e.message)}
 }
 async function ccVincular(id){
@@ -212,7 +213,7 @@ async function ccSalvarMetadado(id,payload){
 document.getElementById('ccContratos').addEventListener('change',e=>{
  const fornecedorEmpenho=e.target.closest('select[id^="cc-fornecedor-empenho-"]');if(fornecedorEmpenho){const id=fornecedorEmpenho.id.replace('cc-fornecedor-empenho-','');ccCarregarEmpenhosDisponiveis(id);return;}
  const input=e.target.closest('[data-cor-id]');if(input){ccAlterarCor(Number(input.dataset.corId),input.value);return}
- const numero=e.target.closest('[data-numero-id]');if(numero){ccSalvarMetadado(Number(numero.dataset.numeroId),{numero_contrato:numero.value});return}
+ const descricao=e.target.closest('[data-descricao-id]');if(descricao){ccSalvarMetadado(Number(descricao.dataset.descricaoId),{descricao:descricao.value});return} const numero=e.target.closest('[data-numero-id]');if(numero){ccSalvarMetadado(Number(numero.dataset.numeroId),{numero_contrato:numero.value});return}
  const tipo=e.target.closest('[data-tipo-id]');if(tipo){ccSalvarMetadado(Number(tipo.dataset.tipoId),{tipo_contrato:tipo.value});return;}
  const mes=e.target.closest('[data-mes-renovacao-id]');if(mes){ccSalvarMetadado(Number(mes.dataset.mesRenovacaoId),{mes_renovacao:mes.value});return;}const vig=e.target.closest('[data-vigencia-id]');if(vig){const exercicio=Number(document.getElementById('ccAnoVigencia').value);fetch(`/api/configuracoes/contratos/${vig.dataset.vigenciaId}/vigencia`+ccUrl(),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({exercicio,ativo:vig.value==='1'})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao salvar vigência');document.getElementById('ccStatus').textContent=`Disponibilidade atualizada para ${exercicio}.`;}).catch(err=>alert(err.message));}
 });
