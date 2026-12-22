@@ -751,11 +751,11 @@
  });
  $('atualizar-vinculacao-faturas').addEventListener('click',async()=>{
   const botao=$('atualizar-vinculacao-faturas'),ano=Number($('ano-faturas').value);
-  if(!confirm(`Atualizar os vínculos das faturas de ${ano}? O sistema procurará o número do processo na descrição dos pagamentos SIAFI. Vínculos existentes serão preservados e casos ambíguos não serão associados automaticamente.`))return;
+  if(!confirm(`Atualizar os vínculos das faturas de ${ano}? O sistema procurará o número do processo e também pagamentos tributários complementares (ISS/INSS/IR) que indiquem explicitamente o número da mesma nota fiscal de um pagamento já vinculado. Vínculos existentes serão preservados e casos ambíguos não serão associados automaticamente.`))return;
   botao.disabled=true;const texto=botao.textContent;botao.textContent='Atualizando...';
   try{const r=await fetch('/api/faturas/atualizar-vinculacao?campus='+encodeURIComponent(campus()),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ano})});const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao atualizar vinculações');
    await carregar();
-   alert(`Atualização concluída (${d.ano}).\nFaturas verificadas: ${d.faturas_verificadas}.\nVínculos criados: ${d.vinculos_criados}.\nPagamentos já vinculados: ${d.ja_vinculados}.\nConflitos para revisão: ${d.conflitos}.\nValor vinculado: ${fmt(d.valor_vinculado)}.`);
+   alert(`Atualização concluída (${d.ano}).\nFaturas verificadas: ${d.faturas_verificadas}.\nVínculos criados: ${d.vinculos_criados}.\nVínculos complementares identificados pelo número da NF: ${d.vinculos_por_nota_fiscal||0}.\nPagamentos já vinculados: ${d.ja_vinculados}.\nConflitos para revisão: ${d.conflitos}.\nValor vinculado: ${fmt(d.valor_vinculado)}.`);
   }catch(err){alert(err.message);}finally{botao.disabled=false;botao.textContent=texto;}
  });
  $('ano-faturas').addEventListener('change',()=>{carregar();carregarIndicadoresProcessos();});

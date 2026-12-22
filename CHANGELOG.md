@@ -1,3 +1,8 @@
+## 0.5.227 — 2026-12-22
+- Ampliada a ação “Atualizar vinculação” para reconhecer pagamentos tributários complementares (ISS, INSS, IRRF e recolhimentos/retenções) que indiquem explicitamente o mesmo número de NF/instrumento de cobrança de um pagamento principal já vinculado.
+- A vinculação complementar exige correspondência única da NF com uma fatura, proximidade de até 90 dias em relação ao pagamento-âncora, valor positivo e respeito ao limite do valor da fatura. Casos ambíguos ou que excedam o valor da fatura não são vinculados.
+- O resumo da atualização passa a informar quantos vínculos foram criados pela identificação da nota fiscal.
+
 ## 0.5.226 — 2026-12-22
 - Reformulado o modal de cadastro/edição de processos para seguir o padrão visual do ORÇA+: cabeçalho institucional, hierarquia de conteúdo, campos padronizados, seção de importação SUAP e rodapé consistente.
 - Incluídos controles de fechamento no cabeçalho e ao clicar no fundo do modal, sem alterar o fluxo de gravação.
