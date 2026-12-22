@@ -3408,6 +3408,7 @@ def pagamentos_disponiveis_fatura(fatura_id):
         for cod in (f.pagamentos or []):
             faturas_por_pagamento.setdefault(str(cod), []).append(f)
     pagamentos_ja_vinculados = []
+    pagamentos_vinculados_esta_fatura = []
     impactos_por_documento = {}
     if codigos_documentos:
         impactos_candidatos = EmpenhoImpactado.query.filter(
@@ -3416,6 +3417,39 @@ def pagamentos_disponiveis_fatura(fatura_id):
         ).all()
         for impacto in impactos_candidatos:
             impactos_por_documento.setdefault(str(impacto.codigo_documento), []).append(impacto)
+    docs_por_codigo = {}
+    if ja_desta:
+        docs_ja_desta = Documento.query.filter(
+            Documento.codigo.in_(list(ja_desta)), Documento.ug == str(c["ug"]),
+            Documento.gestao == str(c["gestao"]), Documento.fase == FASE_PAGAMENTO
+        ).all()
+        docs_por_codigo = {str(pag.codigo): pag for pag in docs_ja_desta}
+        impactos_ja_desta = EmpenhoImpactado.query.filter(
+            EmpenhoImpactado.codigo_documento.in_(list(ja_desta)),
+            EmpenhoImpactado.fase == FASE_PAGAMENTO
+        ).all()
+        impactos_por_documento_atuais = {}
+        for impacto in impactos_ja_desta:
+            impactos_por_documento_atuais.setdefault(str(impacto.codigo_documento), []).append(impacto)
+        for codigo, itens in impactos_por_documento_atuais.items():
+            impactos_por_documento[codigo] = itens
+    for codigo in sorted(ja_desta):
+        pag = docs_por_codigo.get(codigo)
+        if not pag:
+            continue
+        imps = impactos_por_documento.get(codigo, [])
+        vp = sum(money(i.valor_pago) for i in imps)
+        vrp = sum(money(i.valor_rp_pago) for i in imps)
+        pagamentos_vinculados_esta_fatura.append({
+            "codigo": codigo,
+            "documento": str(pag.numero_documento or pag.codigo),
+            "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
+            "fornecedor": pag.favorecido_nome or "Não informado",
+            "descricao": pag.descricao or "",
+            "valor_exercicio": vp,
+            "valor_rp": vrp,
+            "total": vp + vrp,
+        })
     candidatos = []
     for pag in docs:
         codigo = str(pag.codigo)
@@ -3497,6 +3531,7 @@ def pagamentos_disponiveis_fatura(fatura_id):
         "valor_fatura": money(reg.valor), "total_ja_alocado": total_ja_alocado,
         "saldo_disponivel": max(0.0, money(reg.valor) - total_ja_alocado),
         "pagamentos_ja_alocados": sorted(ja_desta), "pagamentos": disponiveis,
+        "pagamentos_vinculados_esta_fatura": pagamentos_vinculados_esta_fatura,
         "pagamentos_vinculados_outras_faturas": pagamentos_ja_vinculados,
         "criterio_busca": criterio_busca,
         "data_pagamento_siafi": reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",

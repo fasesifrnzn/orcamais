@@ -1,3 +1,8 @@
+## 0.5.225 — 2026-12-22
+- A tela de seleção de pagamentos agora apresenta primeiro os documentos já vinculados à própria fatura, com valores de exercício, RP e total.
+- Incluída ação para desvincular individualmente um pagamento da fatura atual. O documento permanece no SIAFI e retorna à lista de pagamentos elegíveis após a atualização.
+- Mantida em seção separada a relação de pagamentos vinculados indevidamente a outras faturas, com possibilidade de correção.
+
 ## 0.5.224 — 2026-12-22
 - Incluídas as colunas Fornecedor e Empenho na listagem de processos.
 - No cadastro/edição, o fornecedor e o empenho são selecionados a partir dos vínculos existentes para o contrato escolhido.
