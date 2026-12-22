@@ -1674,8 +1674,18 @@ def api_dashboard_pagamentos_orcamento():
     except (TypeError, ValueError):
         return jsonify({"erro": "Informe um período válido e um agrupamento mensal ou anual."}), 400
 
-    contrato_filtro = str(request.args.get("contrato", "")).strip()
-    tipo_filtro = str(request.args.get("tipo_orcamento", "")).strip().lower()
+    origem = str(request.args.get("origem", "siafi")).strip().lower()
+    if origem not in ("siafi", "faturas"):
+        return jsonify({"erro": "Origem inválida."}), 400
+    def lista_filtro(nome):
+        valores = request.args.getlist(nome)
+        if len(valores) == 1 and "," in valores[0]:
+            valores = valores[0].split(",")
+        return {str(v).strip().lower() for v in valores if str(v).strip()}
+    contratos_filtro = lista_filtro("contrato")
+    tipos_filtro = lista_filtro("tipo_orcamento")
+    metricas_filtro = lista_filtro("metrica") or {"empenhado", "liquidado", "pago"}
+    filtros_multiplos = request.args.get("filtros_multiplos") == "1"
 
     def tipo_orcamento(texto):
         t = str(texto or "").lower()
@@ -1689,6 +1699,54 @@ def api_dashboard_pagamentos_orcamento():
         return d.strftime("%Y-%m") if agrupamento == "mensal" else d.strftime("%Y")
 
     ug, gestao = str(c["ug"]), str(c["gestao"])
+
+    # A origem Faturas usa exclusivamente os lançamentos cadastrados, sem
+    # misturar empenhos/liquidações/pagamentos importados do SIAFI.
+    if origem == "faturas":
+        registros = FaturaCadastro.query.filter(
+            FaturaCadastro.ug == ug, FaturaCadastro.gestao == gestao,
+            FaturaCadastro.ano >= inicio.year, FaturaCadastro.ano <= fim.year,
+        ).all()
+        codigos_empenho = {str(x.empenho_codigo) for x in registros if x.empenho_codigo}
+        docs_empenho = Documento.query.filter(
+            Documento.ug == ug, Documento.gestao == gestao,
+            Documento.fase == FASE_EMPENHO,
+            Documento.codigo.in_(codigos_empenho) if codigos_empenho else False,
+        ).all() if codigos_empenho else []
+        docs_por_codigo = {str(d.codigo): d for d in docs_empenho}
+        tipos_disponiveis = set()
+        contratos_disponiveis = set()
+        acumulado_faturas = {}
+        def periodo_fatura(ano, mes):
+            return f"{ano:04d}-{mes:02d}" if agrupamento == "mensal" else f"{ano:04d}"
+        cursor = date(inicio.year, inicio.month, 1)
+        periodos_faturas = []
+        while cursor <= fim:
+            chave = periodo_fatura(cursor.year, cursor.month)
+            if chave not in periodos_faturas: periodos_faturas.append(chave)
+            cursor = date(cursor.year + (cursor.month == 12), 1 if cursor.month == 12 else cursor.month + 1, 1) if agrupamento == "mensal" else date(cursor.year + 1, 1, 1)
+        for fat in registros:
+            mes = int(fat.mes or 1)
+            try: data_ref = date(int(fat.ano), mes, 1)
+            except (TypeError, ValueError): continue
+            if data_ref < date(inicio.year, inicio.month, 1) or data_ref > date(fim.year, fim.month, 1): continue
+            contrato = str(fat.contrato or "Sem contrato cadastrado").strip()
+            doc_emp = docs_por_codigo.get(str(fat.empenho_codigo or ""))
+            rubrica = (doc_emp.acao if doc_emp else None) or (doc_emp.categoria_gerencial if doc_emp else None) or (doc_emp.plano_orcamentario if doc_emp else None)
+            tipo = tipo_orcamento(rubrica)
+            tipos_disponiveis.add(tipo); contratos_disponiveis.add(contrato)
+            if (filtros_multiplos and not tipos_filtro) or (tipos_filtro and tipo.lower() not in tipos_filtro): continue
+            if (filtros_multiplos and not contratos_filtro) or (contratos_filtro and contrato.lower() not in contratos_filtro): continue
+            chave = periodo_fatura(int(fat.ano), mes)
+            acumulado_faturas[chave] = acumulado_faturas.get(chave, Decimal("0")) + Decimal(str(fat.valor or 0))
+        dados_faturas = [{"periodo": k, "tipos": {"Faturas": {"valor_total": round(float(acumulado_faturas.get(k, 0)), 2)}}} for k in periodos_faturas]
+        total_faturas = round(sum(float(v) for v in acumulado_faturas.values()), 2)
+        return jsonify({"campus": c["nome"], "origem": origem, "agrupamento": agrupamento,
+            "inicio": inicio.isoformat(), "fim": fim.isoformat(), "periodos": dados_faturas,
+            "tipos_orcamento": sorted(tipos_disponiveis), "contratos": sorted(contratos_disponiveis),
+            "totais": {"valor_total": total_faturas},
+            "nota": "Origem Faturas: soma do valor das faturas cadastradas pela competência, filtrada pelos contratos e pela classificação orçamentária identificada no empenho associado. Não representa liquidação ou pagamento SIAFI."})
+
     anos = range(inicio.year, fim.year + 1)
     orc_rows = Orcamento.query.filter(
         Orcamento.ug == ug, Orcamento.gestao == gestao,
@@ -1757,7 +1815,7 @@ def api_dashboard_pagamentos_orcamento():
     for key in periodos:
         ano_ref = int(key[:4])
         for tipo in tipos:
-            if tipo_filtro and tipo.lower() != tipo_filtro:
+            if (filtros_multiplos and not tipos_filtro) or (tipos_filtro and tipo.lower() not in tipos_filtro):
                 continue
             # Dotação do exercício associada ao período; anual nos meses do mesmo exercício.
             garantir((key, tipo))["orcamento"] = max(Decimal("0"), orc_por_ano_tipo.get((ano_ref, tipo), Decimal("0")))
@@ -1765,9 +1823,9 @@ def api_dashboard_pagamentos_orcamento():
     for doc in empenhos:
         if not doc.data_emissao: continue
         tipo = tipo_orcamento(doc.acao or doc.categoria_gerencial or doc.plano_orcamentario)
-        if tipo_filtro and tipo.lower() != tipo_filtro: continue
+        if (filtros_multiplos and not tipos_filtro) or (tipos_filtro and tipo.lower() not in tipos_filtro): continue
         contrato = contrato_doc(doc)
-        if contrato_filtro and contrato != contrato_filtro: continue
+        if (filtros_multiplos and not contratos_filtro) or (contratos_filtro and contrato.lower() not in contratos_filtro): continue
         garantir((periodo(doc.data_emissao), tipo))["empenhado"] += Decimal(str(doc.valor or 0))
 
     pagamentos = Documento.query.filter(
@@ -1784,9 +1842,9 @@ def api_dashboard_pagamentos_orcamento():
         for imp in impactos_doc:
             emp = emp_map.get(str(imp.empenho_codigo))
             tipo = tipo_orcamento((emp.acao if emp else None) or doc.acao or (emp.plano_orcamentario if emp else None))
-            if tipo_filtro and tipo.lower() != tipo_filtro: continue
+            if (filtros_multiplos and not tipos_filtro) or (tipos_filtro and tipo.lower() not in tipos_filtro): continue
             contrato = contrato_doc(doc, imp)
-            if contrato_filtro and contrato != contrato_filtro: continue
+            if (filtros_multiplos and not contratos_filtro) or (contratos_filtro and contrato.lower() not in contratos_filtro): continue
             item = garantir((periodo(doc.data_emissao), tipo))
             if int(doc.fase) == FASE_LIQUIDACAO:
                 item["liquidado"] += Decimal(str(imp.valor_liquidado or 0))
@@ -1797,7 +1855,7 @@ def api_dashboard_pagamentos_orcamento():
     for key in periodos:
         linha = {"periodo": key, "tipos": {}}
         for tipo in tipos:
-            if tipo_filtro and tipo.lower() != tipo_filtro: continue
+            if tipos_filtro and tipo.lower() not in tipos_filtro: continue
             v = acumulado.get((key, tipo), {})
             linha["tipos"][tipo] = {k: round(float(v.get(k, 0)), 2) for k in ("orcamento", "empenhado", "liquidado", "pago")}
         dados.append(linha)
@@ -1805,8 +1863,8 @@ def api_dashboard_pagamentos_orcamento():
     # Dotação total é somada uma vez por exercício/tipo, não uma vez por mês.
     totais["orcamento"] = round(sum(float(v) for v in orc_por_ano_tipo.values()), 2)
     return jsonify({"campus": c["nome"], "agrupamento": agrupamento, "inicio": inicio.isoformat(), "fim": fim.isoformat(),
-        "periodos": dados, "tipos_orcamento": tipos, "contratos": sorted(set(contratos.values())), "totais": totais,
-        "nota": "Dados exclusivamente do banco local. Orçamento é dotação anual atualizada; empenhado vem dos documentos de empenho; liquidado e pago vêm dos impactos dos documentos correspondentes. Contratos seguem vínculo explícito, vínculo único de fornecedor e, por último, campo legado do empenho."})
+        "origem": origem, "periodos": dados, "tipos_orcamento": tipos, "contratos": sorted(set(contratos.values())), "totais": totais,
+        "origem": origem, "nota": "Dados da base local SIAFI. Orçamento é dotação anual atualizada; empenhado vem dos documentos de empenho; liquidado e pago vêm dos impactos dos documentos correspondentes. Contratos seguem vínculo explícito, vínculo único de fornecedor e, por último, campo legado do empenho."})
 
 @dashboard_bp.get("/api/pagamentos-contratos")
 def api_pagamentos_contratos():

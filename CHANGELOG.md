@@ -1,5 +1,12 @@
 # ORÇA+ — Histórico de versões
 
+## 0.5.215
+- O gráfico Orçamento × contratos × despesas agora permite alternar entre as origens SIAFI e Faturas.
+- Na origem SIAFI, os indicadores Orçamento, Empenhado, Liquidado e Pago podem ser selecionados individualmente ou em combinações.
+- Os filtros de tipo de orçamento e contrato passaram a aceitar múltiplas seleções por checkbox, inclusive a seleção vazia.
+- Na origem Faturas, o gráfico apresenta somente o valor total das faturas cadastradas, agrupado pela competência, sem misturar os indicadores do SIAFI.
+- A consulta de Faturas classifica o tipo de orçamento a partir do empenho associado quando disponível; registros sem classificação são agrupados em Outros.
+
 ## 0.5.210
 - Na página de fornecedores, o modal aberto ao clicar no nome agora apresenta a descrição completa de cada empenho, junto do número, data, contrato, recurso e valor vigente.
 - Mantida a consulta restrita aos empenhos do fornecedor e exercício selecionado; não houve alteração de tabelas ou dados do banco.
