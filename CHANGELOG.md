@@ -1,3 +1,6 @@
+## 0.5.209
+- Desativação anual de contrato remove somente a linha correspondente da matriz, sem recarregar a tabela ou refazer as consultas.
+
 ## 0.5.204
 - Permite editar o nome/descrição do contrato diretamente no gerenciamento de contratos.
 - Permite desativar ou reativar contratos por exercício na tela de faturas; a desativação é bloqueada quando há faturas cadastradas naquele ano.
@@ -812,3 +815,9 @@
 - O ícone de desativação aparece somente para contratos sem faturas no exercício selecionado.
 - Contratos desativados no exercício deixam de aparecer na matriz; a reativação permanece disponível somente na configuração de contratos.
 - Remove o aviso redundante “Com faturas no exercício”.
+
+
+## 0.5.208
+- Ícone de desativação anual redesenhado como controle minimalista sem fundo ou contorno de botão.
+- Ícone alinhado imediatamente após o nome do contrato, com forma circular simétrica e sinal de menos.
+- Tooltip explica que a desativação oculta o contrato no exercício atual e que a reativação é feita no gerenciamento de contratos.
