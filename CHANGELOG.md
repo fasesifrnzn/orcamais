@@ -1,3 +1,7 @@
+## 0.5.232 — 2026-12-22
+- Corrige a identificação de pagamentos tributários complementares quando a descrição do pagamento principal lista várias notas/instrumentos de cobrança: todos os números informados antes dos campos de contrato/processo passam a ser considerados, e não apenas o primeiro.
+- Mantém os critérios de segurança existentes: correspondência única da NF com a fatura, proximidade temporal, valor positivo, saldo disponível e preservação de vínculos existentes.
+
 ## 0.5.231 — 2026-12-22
 - Corrige a apresentação e a alocação de pagamentos quando existem impactos financeiros zerados: utiliza o valor do documento como referência operacional, mantendo explícito que não há impacto financeiro confirmado.
 - Padroniza o cálculo do valor dos pagamentos na listagem, no seletor, nos pagamentos já vinculados e na validação da alocação.

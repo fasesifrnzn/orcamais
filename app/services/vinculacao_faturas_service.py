@@ -28,12 +28,22 @@ def _numeros_nf(descricao):
     """Extrai números de NF/instrumento somente quando precedidos por rótulo explícito."""
     texto = str(descricao or "")
     encontrados = set()
-    # Formato de pagamento principal: "INSTR.(S) DE COBRANCA(S) NUM.(S): 1437".
-    for m in re.finditer(r"\bINSTR.{0,100}?\bNUM.{0,20}?(\d{1,20})(?!\d)", texto, re.I):
-        encontrados.add(m.group(1).lstrip("0") or "0")
+    # Formato de pagamento principal: "INSTR.(S) DE COBRANCA(S) NUM.(S): 1286, 1362, 1287".
+    # Captura a lista inteira antes dos campos seguintes (CONTRATO/PROC.), e não
+    # somente o primeiro instrumento de cobrança mencionado na descrição.
+    for bloco in re.finditer(
+        r"\bINSTR.{0,100}?\bNUM.{0,20}?\s*[:#-]\s*(.*?)(?=\bCONTRATO\b|\bPROC(?:ESSO)?\.?\s*(?:\(S\))?\s*(?:NUM)?|$)",
+        texto, re.I | re.S
+    ):
+        for numero in re.findall(r"(?<!\d)\d{1,20}(?!\d)", bloco.group(1)):
+            encontrados.add(numero.lstrip("0") or "0")
+    # Compatibilidade com descrições antigas sem separador explícito após NUM.
+    if not encontrados:
+        for m in re.finditer(r"\bINSTR.{0,100}?\bNUM.{0,20}?(\d{1,20})(?!\d)", texto, re.I):
+            encontrados.add(m.group(1).lstrip("0") or "0")
     # Formatos fiscais: "NF 1437", "N.F. nº 1437", "NOTA FISCAL 1437".
     padroes = (
-        r"\bN\s*\.?\s*F\s*\.?\s*(?:E\s*)?(?:N[º°.]?\s*)?[:\-]?\s*(\d{1,20})\b",
+        r"\bN\s*\.?\s*F\s*\.?\s*(?:E\s*)?(?:DE\s+SERVI[ÇC]OS\s*)?(?:N[º°.]?\s*)?[:\-]?\s*(\d{1,20})\b",
         r"\bNOTA\s+FISCAL\s*(?:ELETR[ÔO]NICA\s*)?(?:N[º°.]?\s*)?[:\-]?\s*(\d{1,20})\b",
     )
     for padrao in padroes:
