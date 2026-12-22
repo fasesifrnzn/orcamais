@@ -188,3 +188,7 @@ A pasta `extensao_suap` contém uma extensão Manifest V3 para Edge/Chrome. Cons
 
 ### Conciliação automática de faturas (0.5.216)
 A tela Faturas possui o botão **Atualizar vinculação**, que processa o ano selecionado e procura o número do processo na descrição dos pagamentos SIAFI. A rotina diária executa a mesma conciliação após a importação, por padrão às 03:00 no fuso `America/Fortaleza` (ajustável por `AUTO_SYNC_HOUR`). Pagamentos já vinculados não são movidos; processos ambíguos e pagamentos que excedam o saldo da fatura ficam para revisão manual.
+
+
+### Conciliação de notas fiscais com identificadores longos (0.5.228)
+A rotina de atualização reconhece números de NF/instrumento de cobrança com até 20 dígitos. Isso inclui NF-e de 13 dígitos em descrições de recolhimento de ISS e em instrumentos de cobrança. O número completo é comparado, sem truncamento. A associação continua condicionada à identificação única da fatura, proximidade temporal e saldo disponível.

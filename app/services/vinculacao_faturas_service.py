@@ -29,12 +29,12 @@ def _numeros_nf(descricao):
     texto = str(descricao or "")
     encontrados = set()
     # Formato de pagamento principal: "INSTR.(S) DE COBRANCA(S) NUM.(S): 1437".
-    for m in re.finditer(r"\bINSTR.{0,80}?\bNUM.{0,10}?(\d{1,10})(?!\d)", texto, re.I):
+    for m in re.finditer(r"\bINSTR.{0,100}?\bNUM.{0,20}?(\d{1,20})(?!\d)", texto, re.I):
         encontrados.add(m.group(1).lstrip("0") or "0")
     # Formatos fiscais: "NF 1437", "N.F. nº 1437", "NOTA FISCAL 1437".
     padroes = (
-        r"\bN\s*\.?\s*F\s*\.?\s*(?:E\s*)?(?:N[º°.]?\s*)?[:\-]?\s*(\d{1,12})\b",
-        r"\bNOTA\s+FISCAL\s*(?:ELETR[ÔO]NICA\s*)?(?:N[º°.]?\s*)?[:\-]?\s*(\d{1,12})\b",
+        r"\bN\s*\.?\s*F\s*\.?\s*(?:E\s*)?(?:N[º°.]?\s*)?[:\-]?\s*(\d{1,20})\b",
+        r"\bNOTA\s+FISCAL\s*(?:ELETR[ÔO]NICA\s*)?(?:N[º°.]?\s*)?[:\-]?\s*(\d{1,20})\b",
     )
     for padrao in padroes:
         encontrados.update(m.group(1).lstrip("0") or "0" for m in re.finditer(padrao, texto, re.I))
@@ -84,7 +84,11 @@ def atualizar_vinculacoes(ug, gestao, ano=None):
         if len(processo) >= 8:
             por_processo.setdefault(processo, []).append(f)
 
-    docs_candidatos = [(doc, _digitos(doc.descricao)) for doc in docs if _digitos(doc.descricao)]
+    docs_candidatos = [
+        (doc, _digitos(f"{doc.descricao or ''} {doc.processo or ''}"))
+        for doc in docs
+        if _digitos(f"{doc.descricao or ''} {doc.processo or ''}")
+    ]
     for processo, grupo_faturas in por_processo.items():
         candidatas_docs = [(doc, desc) for doc, desc in docs_candidatos if processo in desc]
         for doc, _ in candidatas_docs:
@@ -123,6 +127,8 @@ def atualizar_vinculacoes(ug, gestao, ano=None):
 
     # Etapa 2: pagamentos tributários complementares da mesma nota fiscal.
     # As âncoras são documentos já vinculados (manual ou automaticamente).
+    # Números longos de NF-e (inclusive 13 dígitos) são preservados integralmente;
+    # não truncar o identificador para os últimos 10/12 dígitos.
     nf_para_faturas = {}
     nf_datas_ancora = {}
     for f in todas_faturas:

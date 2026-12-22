@@ -1,3 +1,10 @@
+# Changelog
+
+## 0.5.228
+- Corrige a extração de números longos de nota fiscal/instrumento de cobrança (até 20 dígitos), incluindo NF-e com 13 dígitos.
+- A conciliação por processo considera também o campo estruturado `Documento.processo`, além da descrição.
+- Mantém os critérios de unicidade, janela temporal, saldo da fatura e proteção contra mover pagamentos já vinculados.
+
 ## 0.5.227 — 2026-12-22
 - Ampliada a ação “Atualizar vinculação” para reconhecer pagamentos tributários complementares (ISS, INSS, IRRF e recolhimentos/retenções) que indiquem explicitamente o mesmo número de NF/instrumento de cobrança de um pagamento principal já vinculado.
 - A vinculação complementar exige correspondência única da NF com uma fatura, proximidade de até 90 dias em relação ao pagamento-âncora, valor positivo e respeito ao limite do valor da fatura. Casos ambíguos ou que excedam o valor da fatura não são vinculados.
