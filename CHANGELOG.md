@@ -1,4 +1,14 @@
-# ORÇA+ 0.5.219\n\n- Corrigida a ordem de inicialização: a coluna `faturas.pagamentos_automaticos` é criada antes de importar a factory Flask e executar consultas ORM.\n- Incluído `database/preflight_migrations.py`, idempotente e seguro para banco novo ou existente.\n\n# Changelog
+# ORÇA+ 0.5.220
+
+- Corrigido o cálculo de quitação na matriz de competências: um pagamento vinculado não marca automaticamente todo o mês como pago. O percentual considera os valores efetivamente pagos, e a competência só fica integralmente paga quando a soma quitada cobre todas as faturas cadastradas.
+- No modal de lançamentos, o status e a barra de progresso são calculados individualmente por fatura; pagamento parcial ou vínculo existente não equivale a quitação integral. O botão “Pago” registra baixa apenas no lançamento selecionado.
+
+# ORÇA+ 0.5.219
+
+- Corrigida a ordem de inicialização: a coluna `faturas.pagamentos_automaticos` é criada antes de importar a factory Flask e executar consultas ORM.
+- Incluído `database/preflight_migrations.py`, idempotente e seguro para banco novo ou existente.
+
+# Changelog
 
 ## 0.5.218
 - Incluído `deploy.sh` para reconstruir e recriar somente o serviço da aplicação, preservando `.env`, banco de dados e volumes.
