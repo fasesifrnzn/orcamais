@@ -1,3 +1,7 @@
+# ORÇA+ 0.5.221
+
+- Incluídos indicadores visuais de vínculo com pagamento SIAFI e de vinculação automática em cada lançamento do modal “Lançamentos desta competência”. A identificação é individual por fatura e não altera o status de quitação.
+
 # ORÇA+ 0.5.220
 
 - Corrigido o cálculo de quitação na matriz de competências: um pagamento vinculado não marca automaticamente todo o mês como pago. O percentual considera os valores efetivamente pagos, e a competência só fica integralmente paga quando a soma quitada cobre todas as faturas cadastradas.
