@@ -59,7 +59,7 @@
 .cc-details-row[hidden]{display:none}.cc-details-row>td{background:#f8fbf9!important;padding:14px 16px}
 .cc-inline-editor{display:grid;grid-template-columns:minmax(260px,1fr) auto;gap:12px;align-items:end}
 .cc-inline-editor label{display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:650;color:#53685e}
-.cc-inline-editor select{height:36px;width:100%;border:1px solid #d5e0d8;border-radius:7px;padding:0 9px;background:#fff}
+.cc-inline-editor select,.cc-inline-editor input{height:36px;width:100%;box-sizing:border-box;border:1px solid #d5e0d8;border-radius:7px;padding:0 9px;background:#fff}.cc-supplier-search{margin-bottom:6px}.cc-supplier-search::placeholder{color:#8a9990}
 .cc-linked-list{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
 .cc-linked-item{display:inline-flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid #dfe9e2;border-radius:8px;background:#fff;font-size:11px;color:#354b3d}
 .cc-linked-item button{border:0;background:transparent;color:#b42318;padding:0 2px;min-height:0;font-size:15px;line-height:1}
@@ -133,7 +133,7 @@ function ccRender(){
   <tr class="cc-details-row" id="cc-details-${c.id}" hidden><td colspan="7">
    <p class="cc-details-title">Fornecedores associados a ${ccEsc(c.codigo)}</p>
    <div class="cc-linked-list">${vinculados.map(v=>`<span class="cc-linked-item">${ccEsc(v.fornecedor_nome||v.fornecedor_codigo)} <small>(${ccEsc(v.fornecedor_codigo)})</small><button type="button" title="Remover vínculo" aria-label="Remover ${ccEsc(v.fornecedor_nome||v.fornecedor_codigo)}" data-excluir-vinculo="${v.id}">×</button></span>`).join('')||'<span class="cc-muted">Nenhum fornecedor associado.</span>'}</div>
-   <div class="cc-inline-editor"><label>Adicionar fornecedor<select id="cc-fornecedor-${c.id}"><option value="">Selecione um fornecedor...</option>${opcoes.map(f=>`<option value="${ccEsc(f.codigo)}">${ccEsc(f.nome)} — ${ccEsc(f.codigo)}</option>`).join('')}</select></label><button type="button" class="button" data-adicionar-vinculo="${c.id}" ${opcoes.length?'':'disabled'}>Associar fornecedor</button></div>
+   <div class="cc-inline-editor"><label>Adicionar fornecedor<input class="cc-supplier-search" type="search" id="cc-busca-fornecedor-${c.id}" data-busca-fornecedor="${c.id}" placeholder="Pesquisar por nome ou CNPJ"><select id="cc-fornecedor-${c.id}"><option value="">Selecione um fornecedor...</option>${opcoes.map(f=>`<option value="${ccEsc(f.codigo)}">${ccEsc(f.nome)} — ${ccEsc(f.codigo)}</option>`).join('')}</select></label><button type="button" class="button" data-adicionar-vinculo="${c.id}" ${opcoes.length?'':'disabled'}>Associar fornecedor</button></div>
    ${opcoes.length?'':'<small class="cc-muted">Todos os fornecedores disponíveis já estão vinculados.</small>'}
    <hr><p class="cc-details-title">Empenhos vinculados</p>
    <div class="cc-linked-list">${(ccDados.empenhos||[]).filter(e=>Number(e.contrato_id)===Number(c.id)).map(e=>`<span class="cc-linked-item" title="${ccEsc(e.fornecedor_nome)}">${ccEsc(e.numero)} · ${ccEsc(e.fornecedor_nome)} · ${Number(e.valor||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}<button type="button" title="Remover vínculo" data-excluir-empenho="${e.id}">×</button></span>`).join('')||'<span class="cc-muted">Nenhum empenho associado.</span>'}</div>

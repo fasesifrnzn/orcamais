@@ -832,3 +832,14 @@
 - A lista de pagamentos disponíveis prioriza o fornecedor informado na fatura; sem resultados, usa os fornecedores vinculados ao contrato; sem correspondências, amplia para todos os pagamentos elegíveis.
 - Correspondências exatas do número do processo são incluídas mesmo quando o favorecido do documento diverge e vêm pré-selecionadas, limitadas ao saldo restante da fatura.
 - Removidos os dois botões de seleção redundantes da janela; o critério aplicado fica explicitado e o filtro inicial acompanha a prioridade encontrada.
+
+
+## 0.5.212 — Pesquisa de fornecedor por CNPJ em contratos
+- Adicionado campo de pesquisa no gerenciamento de fornecedores de cada contrato.
+- A busca filtra em tempo real por nome ou CNPJ/código do favorecido, aceitando CNPJ com ou sem pontuação.
+- A associação continua usando o código original do fornecedor, sem alterar os vínculos existentes ou o banco de dados.
+
+## 0.5.213 — Auditoria e correção de vínculos de pagamentos
+- O seletor de pagamentos passa a identificar documentos já vinculados a outras faturas dentro do período consultado.
+- Exibe a fatura atualmente responsável pelo vínculo, com fornecedor, competência, processo e contrato.
+- Permite desvincular o documento diretamente no seletor; após a operação, a lista é atualizada e o pagamento pode ser selecionado para a fatura atual.

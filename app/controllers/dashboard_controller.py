@@ -3305,7 +3305,14 @@ def pagamentos_disponiveis_fatura(fatura_id):
     processo_fatura = str(reg.processo or '').strip()
     processo_digitos = re.sub(r'\D', '', processo_fatura)
     docs = q.order_by(Documento.data_emissao.asc()).all()
-    codigos_documentos = [pag.codigo for pag in docs if str(pag.codigo) not in alocados]
+    codigos_documentos = [pag.codigo for pag in docs]
+    # Mapeia o documento já alocado para a fatura responsável, para exibir
+    # os vínculos existentes e permitir corrigir uma associação equivocada.
+    fatura_por_pagamento = {}
+    for f in todos:
+        for cod in (f.pagamentos or []):
+            fatura_por_pagamento.setdefault(str(cod), f)
+    pagamentos_ja_vinculados = []
     impactos_por_documento = {}
     if codigos_documentos:
         impactos_candidatos = EmpenhoImpactado.query.filter(
@@ -3317,8 +3324,6 @@ def pagamentos_disponiveis_fatura(fatura_id):
     candidatos = []
     for pag in docs:
         codigo = str(pag.codigo)
-        if codigo in alocados:
-            continue
         nome_doc = pag.favorecido_nome or ""
         codigo_doc = str(pag.favorecido or "")
         numero_doc = str(pag.numero_documento or pag.codigo).strip().upper()
@@ -3338,6 +3343,22 @@ def pagamentos_disponiveis_fatura(fatura_id):
         vrp = sum(money(i.valor_rp_pago) for i in imps)
         total = vp + vrp
         if total <= 0:
+            continue
+        if codigo in alocados and codigo not in ja_desta:
+            fatura_dona = fatura_por_pagamento.get(codigo)
+            if fatura_dona:
+                pagamentos_ja_vinculados.append({
+                    "codigo": codigo, "documento": str(pag.numero_documento or pag.codigo),
+                    "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
+                    "fornecedor": nome_doc, "descricao": descricao_doc,
+                    "valor_exercicio": vp, "valor_rp": vrp, "total": total,
+                    "fatura_id": fatura_dona.id, "processo_fatura": fatura_dona.processo or "",
+                    "fornecedor_fatura": fatura_dona.fornecedor or "",
+                    "contrato_fatura": fatura_dona.contrato or "",
+                    "competencia_fatura": f"{fatura_dona.mes:02d}/{fatura_dona.ano}"
+                })
+            continue
+        if codigo in alocados:
             continue
         candidatos.append({"codigo": codigo, "documento": str(pag.numero_documento or pag.codigo),
             "data": pag.data_emissao.strftime("%d/%m/%Y") if pag.data_emissao else "",
@@ -3376,7 +3397,9 @@ def pagamentos_disponiveis_fatura(fatura_id):
         "processo": processo_fatura, "competencia": f"{reg.mes:02d}/{reg.ano}",
         "valor_fatura": money(reg.valor), "total_ja_alocado": total_ja_alocado,
         "saldo_disponivel": max(0.0, money(reg.valor) - total_ja_alocado),
-        "pagamentos_ja_alocados": sorted(ja_desta), "pagamentos": disponiveis, "criterio_busca": criterio_busca,
+        "pagamentos_ja_alocados": sorted(ja_desta), "pagamentos": disponiveis,
+        "pagamentos_vinculados_outras_faturas": pagamentos_ja_vinculados,
+        "criterio_busca": criterio_busca,
         "data_pagamento_siafi": reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",
         "observacao": (f"Documentos de todos os favorecidos entre {data_inicial_siafi:%d/%m/%Y} e {data_final_siafi:%d/%m/%Y} (data inicial + 30 dias), ainda não vinculados a outra fatura." if data_inicial_siafi else "Documentos a partir do mês da fatura (inclusive), do fornecedor informado ou sem informação de fornecedor, e não vinculados a outra fatura.")})
 
