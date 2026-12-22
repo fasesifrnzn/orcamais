@@ -2983,11 +2983,12 @@ def pagamentos_disponiveis_fatura(fatura_id):
     alocados = {str(cod) for f in todos for cod in (f.pagamentos or [])}
     ja_desta = {str(cod) for cod in (reg.pagamentos or [])}
     total_ja_alocado = 0.0
-    for cod in ja_desta:
-        doc_atual = Documento.query.filter_by(codigo=cod, fase=FASE_PAGAMENTO, ug=str(c["ug"]), gestao=str(c["gestao"])).first()
-        if doc_atual:
-            imp_atual = EmpenhoImpactado.query.filter_by(codigo_documento=doc_atual.codigo, fase=FASE_PAGAMENTO).all()
-            total_ja_alocado += sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in imp_atual)
+    if ja_desta:
+        impactos_ja_alocados = EmpenhoImpactado.query.filter(
+            EmpenhoImpactado.codigo_documento.in_(list(ja_desta)),
+            EmpenhoImpactado.fase == FASE_PAGAMENTO
+        ).all()
+        total_ja_alocado = sum(money(i.valor_pago) + money(i.valor_rp_pago) for i in impactos_ja_alocados)
     q = Documento.query.filter(Documento.ug == str(c["ug"]), Documento.gestao == str(c["gestao"]), Documento.fase == FASE_PAGAMENTO)
     if data_inicial_siafi:
         # Janela inclusiva de 31 dias: data inicial + 30 dias corridos.
@@ -3008,16 +3009,28 @@ def pagamentos_disponiveis_fatura(fatura_id):
             for v in vinculos_cfg:
                 if v.fornecedor_nome and v.fornecedor_nome not in nomes_aceitos: nomes_aceitos.append(v.fornecedor_nome)
                 if v.fornecedor_codigo: codigos_aceitos.append(str(v.fornecedor_codigo))
+    # Correspondência textual estrita: só sugere vínculo quando o número do
+    # processo da fatura aparece integralmente na descrição do pagamento.
+    processo_fatura = str(reg.processo or '').strip()
+    processo_digitos = re.sub(r'\D', '', processo_fatura)
     docs = q.order_by(Documento.data_emissao.asc()).all()
+    codigos_documentos = [pag.codigo for pag in docs if str(pag.codigo) not in alocados]
+    impactos_por_documento = {}
+    if codigos_documentos:
+        impactos_candidatos = EmpenhoImpactado.query.filter(
+            EmpenhoImpactado.codigo_documento.in_(codigos_documentos),
+            EmpenhoImpactado.fase == FASE_PAGAMENTO
+        ).all()
+        for impacto in impactos_candidatos:
+            impactos_por_documento.setdefault(str(impacto.codigo_documento), []).append(impacto)
     disponiveis = []
     for pag in docs:
-        # Sem fornecedor definido não listar tudo: exige identificação por nome ou código.
-        if not nomes_aceitos and not codigos_aceitos:
-            continue
         nome_doc = pag.favorecido_nome or ""
         codigo_doc = str(pag.favorecido or "")
         numero_doc = str(pag.numero_documento or pag.codigo).strip().upper()
-        descricao_doc = str(pag.descricao or "").upper()
+        descricao_doc = str(pag.descricao or "")
+        descricao_digitos = re.sub(r'\D', '', descricao_doc)
+        corresponde_processo = bool(processo_digitos and len(processo_digitos) >= 8 and processo_digitos in descricao_digitos)
         nome_norm = _normalizar_nome_fornecedor(nome_doc)
         # Pagamentos sem favorecido identificado também devem aparecer para
         # permitir a conferência manual, independentemente do prefixo OB/DR.
@@ -3029,12 +3042,16 @@ def pagamentos_disponiveis_fatura(fatura_id):
             or any(_normalizar_nome_fornecedor(x) == _normalizar_nome_fornecedor(codigo_doc) for x in codigos_aceitos))
         favorecido_banco_brasil = _normalizar_nome_fornecedor(nome_doc) in {"BANCODOBRASILSA", "BANCODOBRASIL"} or str(pag.favorecido or "").replace(".", "").replace("/", "").replace("-", "") == "00000000000191"
         data_siafi_compativel = bool(data_inicial_siafi and pag.data_emissao and data_inicial_siafi <= pag.data_emissao <= data_final_siafi)
-        if not (data_siafi_compativel or corresponde_fornecedor or eh_sem_info or favorecido_banco_brasil):
+        # Sem fornecedor cadastrado, só admite candidato se houver processo exato
+        # ou janela SIAFI explicitamente informada; evita listar a base inteira.
+        if not nomes_aceitos and not codigos_aceitos and not (corresponde_processo or data_siafi_compativel):
+            continue
+        if not (data_siafi_compativel or corresponde_fornecedor or corresponde_processo or eh_sem_info or favorecido_banco_brasil):
             continue
         codigo = str(pag.codigo)
         if codigo in alocados:
             continue
-        imps = EmpenhoImpactado.query.filter_by(codigo_documento=pag.codigo, fase=FASE_PAGAMENTO).all()
+        imps = impactos_por_documento.get(codigo, [])
         vp = sum(money(i.valor_pago) for i in imps)
         vrp = sum(money(i.valor_rp_pago) for i in imps)
         total = vp + vrp
@@ -3045,8 +3062,16 @@ def pagamentos_disponiveis_fatura(fatura_id):
             "fornecedor": pag.favorecido_nome or "", "descricao": pag.descricao or "",
             "tipo_documento": ("DR — fornecedor SEM INFORMACAO" if eh_dr_sem_info else
                                ("Documento — fornecedor SEM INFORMACAO" if eh_sem_info else "OB/Ordem de pagamento")),
-            "valor_exercicio": vp, "valor_rp": vrp, "total": total, "ja_vinculado_a_esta_fatura": codigo in ja_desta})
-    return jsonify({"fatura_id": reg.id, "fornecedor": fornecedor, "competencia": f"{reg.mes:02d}/{reg.ano}",
+            "valor_exercicio": vp, "valor_rp": vrp, "total": total, "ja_vinculado_a_esta_fatura": codigo in ja_desta,
+            "corresponde_processo": corresponde_processo,
+            "processo_identificado": processo_fatura if corresponde_processo else "",
+            "fornecedor_compativel": corresponde_fornecedor})
+    fornecedores_vinculados = []
+    for nome in nomes_aceitos:
+        if nome and nome not in fornecedores_vinculados:
+            fornecedores_vinculados.append(nome)
+    return jsonify({"fatura_id": reg.id, "fornecedor": fornecedor, "fornecedores_vinculados": fornecedores_vinculados,
+        "processo": processo_fatura, "competencia": f"{reg.mes:02d}/{reg.ano}",
         "valor_fatura": money(reg.valor), "total_ja_alocado": total_ja_alocado,
         "saldo_disponivel": max(0.0, money(reg.valor) - total_ja_alocado),
         "pagamentos_ja_alocados": sorted(ja_desta), "pagamentos": disponiveis,

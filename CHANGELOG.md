@@ -1,3 +1,10 @@
+# 0.5.199 — Sugestões de vínculo por processo e fornecedores do contrato
+
+- Modal de seleção de pagamentos passa a exibir os fornecedores associados ao contrato da fatura.
+- API identifica pagamentos cuja descrição contém integralmente o número do processo cadastrado na fatura.
+- Pagamentos com correspondência exata são destacados e podem ser filtrados ou selecionados como sugestão, respeitando o saldo restante.
+- A seleção sugerida não efetiva vínculo automaticamente: o usuário confere e confirma para evitar associação incorreta.
+
 # 0.5.198 — Descrição do pagamento e sugestão automática de vínculo
 
 - Modal de vínculo passa a exibir prioritariamente a descrição do próprio documento de pagamento SIAFI, em vez da descrição do empenho impactado.
