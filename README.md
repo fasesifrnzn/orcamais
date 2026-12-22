@@ -7,11 +7,12 @@
 
 # ORÇA+
 
-**Versão atual: 0.5.154**
+**Versão atual: 0.5.195**
 
 Sistema Flask MVC + SQLAlchemy + MySQL para acompanhamento da execução orçamentária do IFRN.
 
 ## Esta versão
+- Importação multicampi unificada ao mesmo fluxo da importação individual: Dados Abertos oficiais + documentos individuais pela API.
 - Projeção de despesas por contrato para 2027 e 2028, com valores de referência, estimativas mensais e reajuste anual configurável.
 - Totalização separada entre realizado e projetado, respeitando os contratos exibidos após os filtros.
 - Importação e consulta de **um campus por vez**.

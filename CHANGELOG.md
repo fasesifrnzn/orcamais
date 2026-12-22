@@ -1,3 +1,16 @@
+## 0.5.195 — Unificação do fluxo de importação individual e multicampi
+
+- A importação de todos os campi passa a executar a mesma sequência da importação individual: Dados Abertos oficiais e documentos individuais pela API.
+- A seleção por fase (empenho, liquidação, pagamento ou todas) é aplicada à etapa documental, preservando a etapa de consolidação.
+- Falhas transitórias dos Dados Abertos usam o mesmo fallback para a API já utilizado na importação individual.
+- Campus sem documentos retornados ficam identificados como concluídos com alerta, em vez de sucesso silencioso.
+
+## 0.5.194 — Retomada automática do acompanhamento multicampi
+
+- O painel de importação multicampi agora tolera falhas transitórias de rede e respostas HTTP 429/502/503/504 ao consultar o andamento.
+- Em vez de encerrar o acompanhamento no primeiro `Failed to fetch`, tenta reconectar progressivamente por até 60 tentativas, mantendo o identificador do trabalho e os dados já exibidos.
+- Se a conexão não retornar, a mensagem deixa explícito que a importação pode continuar no servidor e orienta a não iniciar uma segunda execução sem conferir o resultado.
+
 ## 0.5.193
 - Corrige a importação multicampi: "Todas" executa diretamente as três fases documentais da API, sem baixar antes os pacotes mensais de Dados Abertos.
 - Exibe atividade durante as chamadas HTTP ao Portal e durante a gravação dos documentos, evitando a falsa impressão de travamento.

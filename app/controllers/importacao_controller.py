@@ -198,31 +198,66 @@ def _executar_job_todos(app, job_id, campi, di, df, fase_somente):
                     progresso=int((indice-1)/max(total,1)*100))
                 service=ExecucaoService(campus["ug"],campus["gestao"])
                 try:
-                    # A opção "Todas" percorre as três fases documentais da API
-                    # (empenho, liquidação e pagamento). Não baixa primeiro os
-                    # pacotes mensais de Dados Abertos: isso duplicava o trabalho,
-                    # podia parar em 403/502 e não importava as fases documentais.
-                    resultado = service.importar_incremental(
+                    # Reproduz o mesmo fluxo da importação individual:
+                    # 1) Dados Abertos oficiais (consolidado/histórico);
+                    # 2) documentos individuais pela API, com filtro de fase.
+                    # Assim, a rotina multicampi não usa uma fonte diferente.
+                    resultado_portal = None
+                    resultado_api = None
+                    try:
+                        resultado_portal = service.importar_portal_aberto(
+                            di, df, forcar=False,
+                            progress_callback=lambda **v: _callback_progresso_campus(
+                                job_id, indice, total, campus["nome"], **v
+                            )
+                        )
+                    except Exception as exc_portal:
+                        texto = str(exc_portal).lower()
+                        fallback = any(token in texto for token in (
+                            "403 client error", "405 client error",
+                            "connectionreseterror", "connection aborted",
+                            "10054", "timed out", "timeout",
+                            "502 bad gateway", "503 service unavailable",
+                            "504 gateway timeout", "429 too many requests"
+                        ))
+                        if not fallback:
+                            raise
+                        db.session.rollback()
+                        _callback_progresso_campus(
+                            job_id, indice, total, campus["nome"],
+                            progresso=5, fase="Dados Abertos",
+                            mensagem="Dados Abertos indisponíveis; seguindo para documentos individuais pela API..."
+                        )
+
+                    resultado_api = service.importar_incremental(
                         di, df, forcar=False, fase_somente=fase_somente,
                         progress_callback=lambda **v: _callback_progresso_campus(
                             job_id, indice, total, campus["nome"], **v
                         )
                     )
+
+                    fases_api = {
+                        k: v for k, v in resultado_api.items()
+                        if k in ("1", "2", "3") and isinstance(v, dict)
+                    }
+                    total_docs = sum(int(v.get("documentos", 0) or 0) for v in fases_api.values())
+                    total_impactos = sum(int(v.get("impactos", 0) or 0) for v in fases_api.values())
                     resumo = {
                         "campus": campus["nome"],
-                        "status": "concluida",
-                        "documentos": sum(
-                            int(x.get("documentos", 0) or 0)
-                            for x in resultado.values() if isinstance(x, dict)
-                        ),
-                        "impactos": sum(
-                            int(x.get("impactos", 0) or 0)
-                            for x in resultado.values() if isinstance(x, dict)
-                        ),
-                        "fases": (
-                            [fase_somente] if fase_somente in (1, 2, 3) else [1, 2, 3]
-                        ),
+                        "status": "concluida" if total_docs else "concluida_com_alerta",
+                        "documentos": total_docs,
+                        "impactos": total_impactos,
+                        "fases": [fase_somente] if fase_somente in (1, 2, 3) else [1, 2, 3],
+                        "fonte_consolidado": resultado_portal,
+                        "fonte_documentos": resultado_api,
                     }
+                    if resultado_portal is None:
+                        resumo["observacao"] = "Dados Abertos indisponíveis; documentos consultados pela API."
+                    if total_docs == 0:
+                        resumo["observacao"] = (
+                            (resumo.get("observacao", "") + " " if resumo.get("observacao") else "")
+                            + "Nenhum documento individual retornado para o período/fase."
+                        )
                     resultados.append(resumo)
                 except Exception as exc:
                     db.session.rollback()

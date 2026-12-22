@@ -47,10 +47,29 @@ window.iniciarImportacaoTodos = async function(){
   },1000);
   while(true){
    await new Promise(resolve=>setTimeout(resolve,1000));
-   const sr=await fetch(`/api/importacao/status/${encodeURIComponent(d.job_id)}`,{headers:{'Accept':'application/json'},cache:'no-store'});
-   const stRaw=await sr.text();let st;try{st=JSON.parse(stRaw)}catch(_){throw Error(`Não foi possível ler o andamento (HTTP ${sr.status}). ${stRaw.slice(0,160)}`)}
-   if(!sr.ok)throw Error(st.erro||`Falha ao consultar andamento (HTTP ${sr.status})`);
-   falhasStatus=0; if(st.atualizado_em!==ultimoEstado){ultimoEstado=st.atualizado_em;ultimoAvanco=Date.now();}
+   let sr, stRaw, st;
+   try {
+    sr=await fetch(`/api/importacao/status/${encodeURIComponent(d.job_id)}`,{headers:{'Accept':'application/json'},cache:'no-store'});
+    stRaw=await sr.text();
+    try{st=JSON.parse(stRaw)}catch(_){
+     if([502,503,504,429].includes(sr.status)) throw Object.assign(new Error(`Portal/servidor temporariamente indisponível (HTTP ${sr.status})`),{transitorio:true});
+     throw Error(`Não foi possível ler o andamento (HTTP ${sr.status}). ${stRaw.slice(0,160)}`);
+    }
+    if(!sr.ok){
+     if([502,503,504,429].includes(sr.status)) throw Object.assign(new Error(st.erro||`Servidor temporariamente indisponível (HTTP ${sr.status})`),{transitorio:true});
+     throw Error(st.erro||`Falha ao consultar andamento (HTTP ${sr.status})`);
+    }
+    falhasStatus=0;
+   }catch(erroConsulta){
+    falhasStatus++;
+    if(falhasStatus>60) throw Error(`A conexão com o painel não foi restabelecida após 60 tentativas. A importação pode continuar no servidor; não inicie outra antes de conferir o resultado. Último erro: ${erroConsulta.message}`);
+    const espera=Math.min(10000,1000*Math.ceil(falhasStatus/2));
+    const detalheAtual=document.getElementById('impTodosDetalhe');
+    if(detalheAtual){let aviso=detalheAtual.querySelector('.imp-reconectando');if(!aviso){aviso=document.createElement('p');aviso.className='imp-reconectando note';detalheAtual.prepend(aviso)}aviso.textContent=`Conexão temporariamente interrompida. Tentando retomar o acompanhamento (${falhasStatus}/60)...`;}
+    await new Promise(resolve=>setTimeout(resolve,espera));
+    continue;
+   }
+   if(st.atualizado_em!==ultimoEstado){ultimoEstado=st.atualizado_em;ultimoAvanco=Date.now();}
    const pct=Math.max(0,Math.min(100,Number(st.progresso)||0));
    const resultados=st.resultados||[];
    const detalhe=document.getElementById('impTodosDetalhe');
