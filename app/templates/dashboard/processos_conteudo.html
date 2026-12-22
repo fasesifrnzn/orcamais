@@ -62,11 +62,33 @@
 .proc-siafi-table .candidate-reason{color:#087443;font-size:10px;font-weight:700}
 .proc-siafi-table .candidate-select{min-height:26px;padding:4px 8px}
 .proc-siafi-table tr:last-child td{border-bottom:0}
+/* Modal de cadastro/edição alinhado ao padrão visual das demais telas. */
+.proc-form-modal{width:min(760px,96vw);padding:0;overflow:hidden;display:flex;flex-direction:column}
+.proc-form-modal .proc-modal-head{padding:22px 24px 16px;margin:0;border-bottom:1px solid #e8eee9;align-items:center}
+.proc-form-modal .proc-modal-head h2{font-size:21px;margin:4px 0 0;letter-spacing:-.02em}
+.proc-form-modal .proc-modal-body{padding:20px 24px;overflow:auto}
+.proc-form-modal .proc-modal-actions{padding:14px 24px;margin:0;border-top:1px solid #e8eee9;background:#fbfcfb}
+.proc-form-modal .proc-form{gap:15px 16px}
+.proc-form-modal .proc-form label{gap:6px;font-size:12px;font-weight:650;color:#52645a}
+.proc-form-modal .proc-form input,.proc-form-modal .proc-form select{height:40px;padding:0 11px;border:1px solid #d5e0d8;border-radius:8px;background:#fff;color:#24372c;font:inherit;font-size:13px;transition:border-color .15s,box-shadow .15s}
+.proc-form-modal .proc-form input:focus,.proc-form-modal .proc-form select:focus{outline:0;border-color:#087443;box-shadow:0 0 0 3px #0874431c}
+.proc-form-modal .proc-form input:disabled,.proc-form-modal .proc-form select:disabled{background:#f3f6f4;color:#87948c;cursor:not-allowed}
+.proc-suap-import{padding:14px 15px;border:1px solid #dce8e0;border-radius:10px;background:#f6faf7}
+.proc-suap-import-head{display:flex;align-items:center;gap:9px;margin-bottom:10px;color:#254333;font-size:13px;font-weight:750}
+.proc-suap-import-head .proc-suap-icon{display:inline-flex;width:28px;height:28px;align-items:center;justify-content:center;border-radius:8px;background:#e2f1e7;color:#087443;font-size:15px}
+.proc-suap-import-row{display:flex;gap:9px;align-items:end}
+.proc-suap-import-row label{flex:1;min-width:0}
+.proc-suap-import-row button{height:40px;white-space:nowrap}
+.proc-form-section-label{grid-column:1/-1;margin:2px 0 -4px;padding-bottom:7px;border-bottom:1px solid #edf1ee;color:#6b7b72;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.proc-form-modal .proc-modal-actions button{min-height:38px;padding:0 16px;border:1px solid #d2ded6;border-radius:8px;background:#fff;color:#315341;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.proc-form-modal .proc-modal-actions button.btn-primary{background:#087443;border-color:#087443;color:#fff}
+.proc-form-modal .proc-modal-actions button:hover{filter:brightness(.97)}
+.proc-form-modal .proc-close{border:1px solid #d5e0d8!important;background:#fff!important;color:#53665b!important;font-size:20px!important}
 .proc-modal-actions{align-items:center}
 .proc-modal-actions .proc-hint{margin-right:auto}
 @media(max-width:700px){.proc-siafi-box{padding:14px}.proc-siafi-table{min-width:720px}.proc-siafi-toolbar{align-items:stretch;flex-direction:column}}
 
-@media(max-width:700px){.proc-form{grid-template-columns:1fr}.proc-form .wide{grid-column:auto}}
+@media(max-width:700px){.proc-form{grid-template-columns:1fr}.proc-form .wide{grid-column:auto}.proc-form-modal .proc-modal-head{padding:17px 18px 13px}.proc-form-modal .proc-modal-body{padding:16px 18px}.proc-form-modal .proc-modal-actions{padding:12px 18px}.proc-form-modal .proc-form-section-label{grid-column:1}.proc-suap-import-row{align-items:stretch;flex-direction:column}.proc-suap-import-row button{width:100%}}
 
 /* Matriz de processos responsiva: prioriza exibir todas as ações sem rolagem horizontal. */
 .proc-table{width:100%;min-width:0;table-layout:fixed;font-size:clamp(9px,.68vw,11px)}
@@ -100,26 +122,29 @@
  <div class="proc-table-wrap"><button id="proc-add-inline" class="proc-add-inline" type="button" title="Adicionar linha" aria-label="Adicionar linha">+</button><table class="proc-table"><thead><tr><th class="col-check"><input type="checkbox" id="proc-selecionar-todos" title="Selecionar todos"></th><th class="col-process" data-sort="processo">Processo ↕</th><th class="col-desc" data-sort="descricao">Descrição ↕</th><th class="col-month" data-sort="competencia">Competência ↕</th><th class="col-contract" data-sort="contrato">Contrato ↕</th><th class="col-provider" data-sort="fornecedor">Fornecedor ↕</th><th class="col-empenho" data-sort="empenho">Empenho ↕</th><th class="col-value" data-sort="valor">Valor ↕</th><th class="col-status" data-sort="status">Situação ↕</th><th class="col-siafi" data-sort="siafi">Pagamento SIAFI ↕</th><th class="col-actions">Ações</th></tr></thead><tbody id="proc-linhas"></tbody></table></div>
 </section>
 <datalist id="proc-contratos"></datalist>
-<div class="proc-modal" id="proc-modal"><div class="proc-modal-box"><h2 id="proc-modal-titulo">Novo processo</h2><form id="proc-form" class="proc-form">
+<div class="proc-modal" id="proc-modal"><div class="proc-modal-box proc-form-modal" role="dialog" aria-modal="true" aria-labelledby="proc-modal-titulo">
+ <header class="proc-modal-head"><div><span class="proc-kicker">CADASTRO E ACOMPANHAMENTO</span><h2 id="proc-modal-titulo">Adicionar processo</h2></div><button type="button" id="proc-modal-fechar" class="proc-close" aria-label="Fechar">×</button></header>
+ <div class="proc-modal-body"><form id="proc-form" class="proc-form">
  <input type="hidden" id="proc-id">
- <div class="wide" style="padding:12px;border:1px solid #dce8e0;border-radius:10px;background:#f7fbf8">
-  <strong style="display:block;margin-bottom:6px">Importar dados do SUAP pelo HTML</strong>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
-   <label style="flex:1;min-width:260px">Link do processo no SUAP<input id="proc-suap-url" type="url" placeholder="https://suap.ifrn.edu.br/processo_eletronico/processo/500613/"></label>
-   <button type="button" id="proc-suap-ler" class="btn btn-primary">Ler processo</button>
-  </div>
-  <div id="proc-suap-status" class="proc-hint" style="margin-top:7px">Requer a extensão ORÇA+ SUAP instalada no navegador e sessão ativa no SUAP.</div>
-  <div id="proc-suap-preview" style="display:none;margin-top:9px;padding:9px;background:#fff;border:1px solid #e3e9e5;border-radius:8px;max-height:220px;overflow:auto;white-space:pre-wrap;font-size:11px"></div>
+ <div class="wide proc-suap-import">
+  <div class="proc-suap-import-head"><span class="proc-suap-icon">↗</span><span>Importar dados do SUAP</span></div>
+  <div class="proc-suap-import-row"><label>Link do processo no SUAP<input id="proc-suap-url" type="url" placeholder="https://suap.ifrn.edu.br/processo_eletronico/processo/500613/"></label><button type="button" id="proc-suap-ler" class="btn btn-primary">Ler processo</button></div>
+  <div id="proc-suap-status" class="proc-hint" style="margin-top:8px">Requer a extensão ORÇA+ SUAP instalada no navegador e sessão ativa no SUAP.</div>
+  <div id="proc-suap-preview" style="display:none;margin-top:9px;padding:9px;background:#fff;border:1px solid #e3e9e5;border-radius:8px;max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11px"></div>
  </div>
- <label class="wide">Número do processo<input id="proc-processo" required maxlength="200"></label>
- <label class="wide">Descrição<input id="proc-descricao" maxlength="1000"></label>
+ <div class="proc-form-section-label">Identificação do processo</div>
+ <label class="wide">Número do processo<input id="proc-processo" required maxlength="200" placeholder="Ex.: 23058.000000.2026-00"></label>
+ <label class="wide">Descrição<input id="proc-descricao" maxlength="1000" placeholder="Descrição resumida do objeto"></label>
+ <div class="proc-form-section-label">Competência e contratação</div>
  <label>Mês<select id="proc-mes">{% for m in range(1,13) %}<option value="{{m}}" {% if m==1 %}selected{% endif %}>{{"%02d"|format(m)}} - {{["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"][m-1]}}</option>{% endfor %}</select></label>
  <label>Ano<input id="proc-ano-form" type="number" min="2000" max="2100" value="{{ano_atual}}" required></label>
  <label>Código do contrato<select id="proc-contrato"><option value="">Selecione o contrato...</option></select></label>
  <label>Fornecedor<select id="proc-fornecedor" disabled><option value="">Selecione primeiro o contrato...</option></select></label>
  <label class="wide">Número do empenho<select id="proc-empenho" disabled><option value="">Selecione primeiro o contrato...</option></select></label>
- <label>Valor (R$)<input id="proc-valor" inputmode="decimal" value="0,00" required></label>
- </form><div class="proc-modal-actions"><button type="button" id="proc-cancelar">Cancelar</button><button type="submit" form="proc-form" class="btn btn-primary">Salvar processo</button></div></div></div>
+ <label>Valor (R$)<input id="proc-valor" inputmode="decimal" value="0,00" required placeholder="0,00"></label>
+ </form></div>
+ <footer class="proc-modal-actions"><button type="button" id="proc-cancelar">Cancelar</button><button type="submit" form="proc-form" class="btn btn-primary">Salvar processo</button></footer>
+ </div></div>
 
 <div class="proc-modal" id="proc-siafi-modal"><div class="proc-modal-box proc-siafi-box">
  <div class="proc-modal-head"><div><span class="proc-kicker">CONCILIAÇÃO DE PAGAMENTO</span><h2>Vincular pagamento no SIAFI</h2><p id="proc-siafi-resumo"></p></div><button type="button" id="proc-siafi-cancelar" class="proc-close" aria-label="Fechar">×</button></div>
@@ -220,7 +245,7 @@
  $('proc-add-inline').onclick=()=>{
   if(editingRow?.classList.contains('proc-row-new')){cancelInlineRow(editingRow);return}
   addInlineRow();
- };$('proc-cancelar').onclick=()=>fechar('proc-modal');$('proc-siafi-cancelar').onclick=()=>fechar('proc-siafi-modal');$('proc-siafi-modal').addEventListener('click',e=>{if(e.target.id==='proc-siafi-modal')fechar('proc-siafi-modal')});
+ };$('proc-cancelar').onclick=()=>fechar('proc-modal');$('proc-modal-fechar').onclick=()=>fechar('proc-modal');$('proc-modal').addEventListener('click',e=>{if(e.target.id==='proc-modal')fechar('proc-modal')});$('proc-siafi-cancelar').onclick=()=>fechar('proc-siafi-modal');$('proc-siafi-modal').addEventListener('click',e=>{if(e.target.id==='proc-siafi-modal')fechar('proc-siafi-modal')});
 
  // Integração com a extensão do navegador: a extensão lê o DOM do SUAP e devolve os dados via postMessage.
  let suapImportTimeout=null;

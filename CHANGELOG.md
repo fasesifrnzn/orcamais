@@ -1,3 +1,7 @@
+## 0.5.226 — 2026-12-22
+- Reformulado o modal de cadastro/edição de processos para seguir o padrão visual do ORÇA+: cabeçalho institucional, hierarquia de conteúdo, campos padronizados, seção de importação SUAP e rodapé consistente.
+- Incluídos controles de fechamento no cabeçalho e ao clicar no fundo do modal, sem alterar o fluxo de gravação.
+
 ## 0.5.225 — 2026-12-22
 - A tela de seleção de pagamentos agora apresenta primeiro os documentos já vinculados à própria fatura, com valores de exercício, RP e total.
 - Incluída ação para desvincular individualmente um pagamento da fatura atual. O documento permanece no SIAFI e retorna à lista de pagamentos elegíveis após a atualização.
