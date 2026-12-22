@@ -1,4 +1,4 @@
-# Changelog
+# ORÇA+ 0.5.219\n\n- Corrigida a ordem de inicialização: a coluna `faturas.pagamentos_automaticos` é criada antes de importar a factory Flask e executar consultas ORM.\n- Incluído `database/preflight_migrations.py`, idempotente e seguro para banco novo ou existente.\n\n# Changelog
 
 ## 0.5.218
 - Incluído `deploy.sh` para reconstruir e recriar somente o serviço da aplicação, preservando `.env`, banco de dados e volumes.
