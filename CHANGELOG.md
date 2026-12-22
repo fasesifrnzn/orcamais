@@ -1,3 +1,10 @@
+# 0.5.198 — Descrição do pagamento e sugestão automática de vínculo
+
+- Modal de vínculo passa a exibir prioritariamente a descrição do próprio documento de pagamento SIAFI, em vez da descrição do empenho impactado.
+- A busca textual identifica números completos de processos cadastrados na descrição do pagamento.
+- Quando um único processo/fatura disponível é identificado, fornecedor e competência são pré-selecionados automaticamente. O usuário ainda confirma o vínculo para evitar associação financeira silenciosa ou ambígua.
+- Quando há múltiplas correspondências, o sistema informa a ambiguidade e mantém a seleção manual.
+
 ## 0.5.197 — Carga inicial leve da tela de faturas
 
 - A matriz inicial de faturas consulta somente dados persistidos no MySQL e recebe totais/indicadores, sem serializar a lista completa de pagamentos de cada fatura.
