@@ -88,56 +88,11 @@ def ensure_schema():
     # legado de segurança, mas deixam de ser utilizadas pela aplicação.
     inspector_norm = inspect(db.engine)
     tabelas = set(inspector_norm.get_table_names())
-    if "contratos_gerenciais" in tabelas:
-        with db.engine.connect() as conn:
-            legado_categorias = conn.execute(text("SELECT id, ug, gestao, codigo, descricao, cor FROM contratos_gerenciais ORDER BY id")).mappings().all()
-        for old in legado_categorias:
-            codigo = str(old.get("codigo") or "").strip()
-            if not codigo:
-                continue
-            atual = Categoria.query.filter_by(ug=str(old.get("ug") or ""), gestao=str(old.get("gestao") or ""), codigo=codigo).first()
-            if not atual:
-                # Preserva o ID legado sempre que estiver livre, para manter
-                # vínculos de fornecedores existentes durante a migração.
-                conflito = Categoria.query.get(old.get("id"))
-                atual = Categoria(id=old.get("id") if not conflito else None,
-                    ug=str(old.get("ug") or ""), gestao=str(old.get("gestao") or ""),
-                    codigo=codigo, descricao=old.get("descricao"), cor=old.get("cor"))
-                db.session.add(atual)
-        db.session.flush()
-
-    if "faturas_cadastro" in tabelas:
-        with db.engine.connect() as conn:
-            legado_faturas = conn.execute(text("SELECT * FROM faturas_cadastro ORDER BY id")).mappings().all()
-        for old in legado_faturas:
-            if FaturaCadastro.query.get(old.get("id")):
-                continue
-            codigo = str(old.get("contrato") or "").strip()
-            categoria = None
-            if codigo:
-                categoria = Categoria.query.filter_by(ug=str(old.get("ug") or ""), gestao=str(old.get("gestao") or ""), codigo=codigo).first()
-                if not categoria:
-                    categoria = Categoria(ug=str(old.get("ug") or ""), gestao=str(old.get("gestao") or ""), codigo=codigo, cor=old.get("cor_contrato"))
-                    db.session.add(categoria)
-                    db.session.flush()
-            pagamentos = old.get("pagamentos") or []
-            if isinstance(pagamentos, str):
-                try:
-                    pagamentos = json.loads(pagamentos)
-                except Exception:
-                    pagamentos = []
-            db.session.add(FaturaCadastro(
-                id=old.get("id"), ug=str(old.get("ug") or ""), gestao=str(old.get("gestao") or ""),
-                processo=old.get("processo") or "", categoria=categoria,
-                fornecedor=old.get("fornecedor") or "", descricao=old.get("descricao"),
-                mes=int(old.get("mes") or 1), ano=int(old.get("ano") or 2026),
-                valor=old.get("valor") or 0, pagamentos=pagamentos,
-                data_pagamento_siafi=old.get("data_pagamento_siafi"),
-                suap_autorizado_em=old.get("suap_autorizado_em"), suap_autorizado_por=old.get("suap_autorizado_por"),
-                siafi_documento_pagamento=old.get("siafi_documento_pagamento"), siafi_pago_em=old.get("siafi_pago_em"),
-                origem=old.get("origem") or "manual", chave_importacao=old.get("chave_importacao"),
-                criado_em=old.get("criado_em") or datetime.utcnow(), atualizado_em=old.get("atualizado_em") or datetime.utcnow()))
-        db.session.commit()
+    # IMPORTANTE: as tabelas legadas contratos_gerenciais e faturas_cadastro
+    # são mantidas apenas para auditoria/rollback. Não importar registros delas
+    # durante a inicialização: isso ressuscitava cadastros que o usuário havia
+    # excluído das tabelas atuais. A migração de dados legados é histórica e não
+    # pode funcionar como sincronização recorrente em cada deploy.
 
     # Atualiza a FK dos vínculos de fornecedores para apontar para categorias.
     # A estrutura antiga permanece preservada para auditoria/rollback.

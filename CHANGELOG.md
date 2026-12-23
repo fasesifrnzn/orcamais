@@ -1,3 +1,8 @@
+## 0.5.237
+- Corrige a restauração indevida de registros excluídos: tabelas legadas `faturas_cadastro` e `contratos_gerenciais` deixam de ser reimportadas a cada inicialização.
+- Mantém as tabelas legadas intactas para auditoria/rollback; não apaga, limpa ou sobrescreve dados no banco.
+- O deploy continua recriando somente o contêiner da aplicação, preservando banco, volumes, vínculos e alterações feitas pelos usuários.
+
 # Changelog
 
 ## 0.5.236
