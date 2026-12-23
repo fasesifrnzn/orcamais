@@ -788,17 +788,36 @@
  const normalizarCabecalhoColado=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
  const interpretarTextoColado=texto=>{
    const linhas=String(texto||'').replace(/\r\n?/g,'\n').split('\n').filter(l=>l.trim()!=='');
-   if(linhas.length<2)throw Error('Cole pelo menos a linha dos cabeçalhos e uma linha de dados.');
+   if(!linhas.length)throw Error('Cole as linhas copiadas do Excel.');
    const matriz=linhas.map(l=>l.split('\t').map(v=>v.trim()));
    const cab=matriz[0].map(normalizarCabecalhoColado);
-   const aliases={processo:['PROCESSO','NUMERO PROCESSO','N PROCESSO'],descricao:['DESCRICAO','OBJETO','DESCRICAO DO PROCESSO'],mes:['MES','COMPETENCIA MES'],ano:['ANO','EXERCICIO'],contrato:['CONTRATO','CODIGO CONTRATO','COD CONTRATO'],fornecedor:['FORNECEDOR','FAVORECIDO','CREDOR'],valor:['VALOR','VALOR R','VALOR R$','VALOR DA FATURA']};
+   const aliases={processo:['PROCESSO','NUMERO PROCESSO','N PROCESSO','Nº PROCESSO','NUM PROCESSO'],descricao:['DESCRICAO','OBJETO','DESCRICAO DO PROCESSO','DESCRICAO DO PAGAMENTO'],mes:['MES','COMPETENCIA MES','MES REFERENCIA','MES DE REFERENCIA','COMPETENCIA'],ano:['ANO','EXERCICIO','ANO REFERENCIA','EXERCICIO FINANCEIRO'],contrato:['CONTRATO','CODIGO CONTRATO','COD CONTRATO','CATEGORIA'],fornecedor:['FORNECEDOR','FAVORECIDO','CREDOR'],valor:['VALOR','VALOR R','VALOR R$','VALOR DA FATURA','VALOR TOTAL','VALOR DO PROCESSO','VALOR (R$)']};
    const indices={};
    Object.entries(aliases).forEach(([campo,opcoes])=>{indices[campo]=cab.findIndex(h=>opcoes.map(normalizarCabecalhoColado).includes(h));});
-   const ausentes=['mes','ano','valor'].filter(k=>indices[k]<0);
-   if(ausentes.length)throw Error('Não reconheci os cabeçalhos obrigatórios: MÊS, ANO e VALOR. Copie também a linha de cabeçalhos do Excel.');
+   let primeiraLinhaDados=1;
    const mesmap={JAN:1,JANEIRO:1,FEV:2,FEVEREIRO:2,MAR:3,MARCO:3,ABR:4,ABRIL:4,MAI:5,MAIO:5,JUN:6,JUNHO:6,JUL:7,JULHO:7,AGO:8,AGOSTO:8,SET:9,SETEMBRO:9,OUT:10,OUTUBRO:10,NOV:11,NOVEMBRO:11,DEZ:12,DEZEMBRO:12};
+   const mesValido=v=>{const t=normalizarCabecalhoColado(v).replace(/ /g,'');const n=Number(t);return Number.isInteger(n)&&n>=1&&n<=12||!!mesmap[t];};
+   const anoValido=v=>/^20\d{2}$/.test(String(v||'').trim());
+   const valorValido=v=>{const t=String(v??'').replace(/R\$/gi,'').replace(/\s/g,'');if(!t)return false;const n=t.includes(',')?Number(t.replace(/\./g,'').replace(',','.')):Number(t);return Number.isFinite(n)&&n>=0;};
+   // Se o usuário copiou somente as linhas, infere MÊS/ANO/VALOR pelo conteúdo.
+   // A coluna de valor é escolhida entre as colunas numéricas restantes, priorizando
+   // a última coluna monetária (layout usual da aba PAGAMENTOS).
+   if(indices.mes<0||indices.ano<0||indices.valor<0){
+     const amostra=matriz.slice(0,Math.min(matriz.length,12));
+     const largura=Math.max(...amostra.map(r=>r.length));
+     const pontMes=Array.from({length:largura},(_,c)=>amostra.filter(r=>mesValido(r[c])).length);
+     const pontAno=Array.from({length:largura},(_,c)=>amostra.filter(r=>anoValido(r[c])).length);
+     const pontValor=Array.from({length:largura},(_,c)=>amostra.filter(r=>valorValido(r[c])).length);
+     if(indices.mes<0)indices.mes=pontMes.indexOf(Math.max(...pontMes));
+     if(indices.ano<0)indices.ano=pontAno.indexOf(Math.max(...pontAno));
+     if(indices.valor<0){const candidatas=pontValor.map((n,c)=>({n,c})).filter(x=>x.n>0&&x.c!==indices.mes&&x.c!==indices.ano);indices.valor=candidatas.length?candidatas[candidatas.length-1].c:-1;}
+     const temCabecalho=indices.mes>=0&&indices.ano>=0&&indices.valor>=0&&[indices.mes,indices.ano,indices.valor].some(c=>['MES','ANO','VALOR','VALOR R','VALOR R$','VALOR TOTAL','EXERCICIO'].includes(cab[c]));
+     if(!temCabecalho){primeiraLinhaDados=0;indices.processo=matriz[0].findIndex(v=>/^\d{5}\.\d{6}\.\d{4}-\d{2}$/.test(v));if(indices.descricao<0&&matriz[0].length>1)indices.descricao=indices.processo===0?1:1;if(indices.contrato<0&&indices.ano>=0&&indices.ano+1<largura)indices.contrato=indices.ano+1;}
+   }
+   const ausentes=['mes','ano','valor'].filter(k=>indices[k]<0);
+   if(ausentes.length)throw Error('Não consegui identificar MÊS, ANO e VALOR. Copie as linhas com as colunas originais da aba PAGAMENTOS (com ou sem cabeçalho) e confira se Mês, Ano e Valor estão presentes.');
    let ignoradas=0;const registros=[];
-   for(const row of matriz.slice(1)){
+   for(const row of matriz.slice(primeiraLinhaDados)){
      try{
        const get=k=>indices[k]>=0?(row[indices[k]]??'').trim():'';
        const mesTxt=get('mes');let mes=Number(mesTxt);if(!Number.isInteger(mes)||mes<1||mes>12)mes=mesmap[normalizarCabecalhoColado(mesTxt).replace(/ /g,'')];

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.235
+- Corrige a importação por colagem do Excel para aceitar dados com cabeçalhos reconhecidos por aliases ampliados e também linhas copiadas sem a linha de cabeçalho, inferindo Mês, Ano e Valor pelo conteúdo das colunas.
+- Mantém a prévia editável e a validação antes da gravação; quando a inferência não é segura, apresenta orientação específica em vez de rejeitar automaticamente os dados.
+
+
 ## 0.5.234
 - Adicionada importação por colagem direta de células copiadas do Excel no modal da aba PAGAMENTOS.
 - Reconhecimento de colunas por cabeçalho, independentemente da ordem, com prévia editável e validação antes de gravar.

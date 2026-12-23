@@ -197,3 +197,7 @@ A rotina de atualização reconhece números de NF/instrumento de cobrança com 
 ## Versão 0.5.231
 
 Esta versão corrige a consistência de valores de pagamentos vinculados. Quando os impactos financeiros não existem ou estão todos zerados, o valor do documento SIAFI é apresentado como referência operacional e marcado como não confirmado por impactos. O mesmo cálculo é usado no seletor e na validação de alocação. A listagem de faturas diferencia liquidações SIAFI de cadastros manuais/importados, melhora a extração do processo e sinaliza possíveis duplicidades entre origens para conferência humana; não exclui registros automaticamente. O tooltip de descrição dos pagamentos passa a ser renderizado fora da área rolável do modal.
+
+
+## Importação por colagem do Excel (0.5.235)
+A importação aceita cabeçalhos reconhecidos por nomes alternativos e também linhas de dados copiadas sem a linha de cabeçalho, inferindo mês, ano e valor pelo conteúdo. Recomenda-se copiar as colunas originais da aba PAGAMENTOS e conferir a prévia antes de confirmar.
