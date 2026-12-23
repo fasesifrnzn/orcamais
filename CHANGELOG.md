@@ -1,3 +1,9 @@
+## 0.5.239 - Autocomplete de natureza da despesa
+- Campo Natureza da despesa no Gerenciamento de contratos passa a oferecer autocomplete com opções padronizadas de naturezas usuais da classificação orçamentária federal.
+- Mantém a possibilidade de pesquisar digitando código ou descrição e preserva classificações já cadastradas.
+- A seleção grava a descrição padronizada no contrato; o gráfico agrupa faturas pela mesma classificação selecionada, evitando variações de escrita entre contratos classificados pela lista.
+- Não altera dados existentes nem exige migração de banco.
+
 ## 0.5.238 - Natureza da despesa por contrato no dashboard
 - Adicionado campo Natureza da despesa ao Gerenciamento de contratos, com gravação no cadastro do contrato.
 - Criada migração automática e idempotente para `categorias.natureza_despesa`, sem apagar ou reescrever dados existentes.
