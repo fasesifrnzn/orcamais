@@ -17,11 +17,28 @@ def _digitos(valor):
     return re.sub(r"\D", "", str(valor or ""))
 
 
-def _valor_pagamento(codigo):
+def _valor_pagamento(codigo, documento=None):
+    """Retorna o valor utilizável para conciliação de um documento de pagamento.
+
+    Os impactos do empenho são a fonte preferencial. Em alguns documentos de
+    recolhimento (por exemplo, DR de ISS), porém, a API não fornece impactos ou
+    os fornece zerados, embora o documento SIAFI tenha valor próprio. Nesses
+    casos usa-se Documento.valor como fallback para a conciliação, sem alterar
+    os impactos financeiros nem afirmar que houve pagamento confirmado por NE.
+    """
     impactos = EmpenhoImpactado.query.filter_by(
         codigo_documento=str(codigo), fase=FASE_PAGAMENTO
     ).all()
-    return sum((Decimal(str(i.valor_pago or 0)) + Decimal(str(i.valor_rp_pago or 0)) for i in impactos), Decimal("0.00"))
+    total_impactos = sum(
+        (Decimal(str(i.valor_pago or 0)) + Decimal(str(i.valor_rp_pago or 0)) for i in impactos),
+        Decimal("0.00"),
+    )
+    if total_impactos > 0:
+        return total_impactos
+    if documento is None:
+        documento = Documento.query.filter_by(codigo=str(codigo), fase=FASE_PAGAMENTO).first()
+    valor_documento = Decimal(str((documento.valor if documento else 0) or 0))
+    return valor_documento if valor_documento > 0 else total_impactos
 
 
 def _numeros_nf(descricao):
@@ -119,11 +136,11 @@ def atualizar_vinculacoes(ug, gestao, ano=None):
                     stats["conflitos"] += 1
                 continue
             fatura = elegiveis[0]
-            valor = _valor_pagamento(codigo)
+            valor = _valor_pagamento(codigo, doc)
             if valor <= 0:
                 continue
             atual = [str(x) for x in (fatura.pagamentos or [])]
-            total_atual = sum((_valor_pagamento(x) for x in atual), Decimal("0.00"))
+            total_atual = sum((_valor_pagamento(x, docs_por_codigo.get(str(x))) for x in atual), Decimal("0.00"))
             if total_atual + valor > Decimal(str(fatura.valor or 0)) + Decimal("0.02"):
                 stats["conflitos"] += 1
                 continue
@@ -176,11 +193,11 @@ def atualizar_vinculacoes(ug, gestao, ano=None):
             # O recolhimento deve ocorrer próximo ao pagamento principal da mesma NF.
             if not datas_ancora or min(abs((doc.data_emissao - d).days) for d in datas_ancora) > 90:
                 continue
-        valor = _valor_pagamento(codigo)
+        valor = _valor_pagamento(codigo, doc)
         if valor <= 0:
             continue
         atual = [str(x) for x in (fatura.pagamentos or [])]
-        total_atual = sum((_valor_pagamento(x) for x in atual), Decimal("0.00"))
+        total_atual = sum((_valor_pagamento(x, docs_por_codigo.get(str(x))) for x in atual), Decimal("0.00"))
         if total_atual + valor > Decimal(str(fatura.valor or 0)) + Decimal("0.02"):
             stats["conflitos"] += 1
             continue

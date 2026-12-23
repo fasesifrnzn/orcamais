@@ -1,3 +1,16 @@
+# Changelog
+
+## 0.5.234
+- Adicionada importação por colagem direta de células copiadas do Excel no modal da aba PAGAMENTOS.
+- Reconhecimento de colunas por cabeçalho, independentemente da ordem, com prévia editável e validação antes de gravar.
+- Mantida a importação existente por arquivo XLSX.
+
+## 0.5.233 — 2026-12-22
+- Aperfeiçoa a conciliação automática de recolhimentos fiscais complementares: quando os impactos financeiros do documento de pagamento não existem ou estão zerados, utiliza o valor próprio do documento SIAFI como referência para verificar saldo e permitir a associação à fatura.
+- Mantém os impactos financeiros como fonte prioritária quando apresentam valor positivo; o fallback não altera os registros de impactos nem os dados originais do SIAFI.
+- Aplica a mesma regra no cálculo do valor já alocado, evitando que documentos complementares válidos sejam ignorados ou que o saldo seja calculado de forma inconsistente.
+- Preserva vínculos existentes, a validação de saldo da fatura, a identificação por nota fiscal e os critérios de segurança contra associação ambígua.
+
 ## 0.5.232 — 2026-12-22
 - Corrige a identificação de pagamentos tributários complementares quando a descrição do pagamento principal lista várias notas/instrumentos de cobrança: todos os números informados antes dos campos de contrato/processo passam a ser considerados, e não apenas o primeiro.
 - Mantém os critérios de segurança existentes: correspondência única da NF com a fatura, proximidade temporal, valor positivo, saldo disponível e preservação de vínculos existentes.
