@@ -10,7 +10,8 @@ class Categoria(db.Model):
     descricao = db.Column(db.String(255), nullable=True)  # legado, mantido para compatibilidade
     numero_contrato = db.Column(db.String(100), nullable=True)
     tipo_contrato = db.Column(db.String(50), nullable=True)
-    natureza_despesa = db.Column(db.String(300), nullable=True)
+    natureza_despesa = db.Column(db.String(300), nullable=True)  # legado, mantido sem uso no gráfico
+    acao_orcamentaria = db.Column(db.String(400), nullable=True)
     cor = db.Column(db.String(7), nullable=True, default='#e4eee8')
     mes_renovacao = db.Column(db.Integer, nullable=True)
     reajuste_percentual = db.Column(db.Numeric(7, 3), nullable=False, default=5.0)

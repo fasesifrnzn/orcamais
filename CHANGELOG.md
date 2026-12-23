@@ -1,3 +1,10 @@
+## 0.5.240 - Classificação de contratos por ação orçamentária
+- Substitui o campo operacional de natureza da despesa por seleção/autocomplete das ações existentes em `orcamentos.categoria` para o campus/gestão.
+- Persiste a ação no cadastro do contrato (`categorias.acao_orcamentaria`); mantém o campo antigo de natureza apenas como legado, sem apagá-lo nem reutilizá-lo no gráfico.
+- Faturas cadastradas herdam a ação orçamentária do contrato associado.
+- Gráfico do Dashboard compara, por ação, o orçamento cadastrado no exercício com o total das faturas cadastradas para os contratos classificados naquela ação.
+- Migração idempotente adiciona somente uma coluna nullable; não altera nem exclui faturas, contratos, orçamentos ou classificações anteriores.
+
 ## 0.5.239 - Autocomplete de natureza da despesa
 - Campo Natureza da despesa no Gerenciamento de contratos passa a oferecer autocomplete com opções padronizadas de naturezas usuais da classificação orçamentária federal.
 - Mantém a possibilidade de pesquisar digitando código ou descrição e preserva classificações já cadastradas.

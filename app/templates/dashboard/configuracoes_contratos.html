@@ -3,22 +3,7 @@
 {% block content %}
 <section class="page-header"><div><h1>Configuração de contratos</h1><p>Gerencie códigos, número e tipo dos contratos, cores e fornecedores vinculados diretamente nesta tela.</p></div></section>
 <section class="toolbar cc-campus-bar"><div class="field"><label>Campus</label><select id="ccCampus">{% for u in unidades %}<option value="{{u.slug}}" {% if u.slug=='natal-zona-norte' %}selected{% endif %} {% if not u.ug %}disabled{% endif %}>{{u.nome}}</option>{% endfor %}</select></div><div class="actions"><button class="button" onclick="ccCarregar()">Atualizar</button></div></section>
-<datalist id="ccNaturezasDespesa">
- <option value="3.3.90.14 — Diárias - pessoal civil"></option>
- <option value="3.3.90.30 — Material de consumo"></option>
- <option value="3.3.90.33 — Passagens e despesas com locomoção"></option>
- <option value="3.3.90.35 — Serviços de consultoria"></option>
- <option value="3.3.90.36 — Outros serviços de terceiros - pessoa física"></option>
- <option value="3.3.90.37 — Locação de mão de obra"></option>
- <option value="3.3.90.39 — Outros serviços de terceiros - pessoa jurídica"></option>
- <option value="3.3.90.40 — Serviços de tecnologia da informação e comunicação - PJ"></option>
- <option value="3.3.90.47 — Obrigações tributárias e contributivas"></option>
- <option value="3.3.90.49 — Auxílio-transporte"></option>
- <option value="3.3.90.92 — Despesas de exercícios anteriores"></option>
- <option value="4.4.90.51 — Obras e instalações"></option>
- <option value="4.4.90.52 — Equipamentos e material permanente"></option>
- <option value="4.4.90.40 — Serviços de tecnologia da informação e comunicação - PJ"></option>
-</datalist>
+<datalist id="ccAcoesOrcamentarias"></datalist>
 <section class="card cc-main-card">
  <div class="cc-create">
   <div><h2>Novo código de contrato</h2><p>O código será cadastrado uma única vez para o campus selecionado.</p></div>
@@ -36,7 +21,7 @@
   <button class="button" type="button" onclick="ccAbrirTipos()">Gerenciar tipos de contratos</button>
  </div>
  <div class="cc-table-heading"><div><h2>Contratos cadastrados</h2><span id="ccTotal" class="cc-muted">Carregando...</span></div><span class="cc-muted">Os fornecedores podem ser incluídos ou removidos na própria linha do contrato.</span></div>
- <div class="cc-year-control"><label>Exercício para configurar disponibilidade <input id="ccAnoVigencia" type="number" min="2000" max="2100" value="2026"></label><small>Contrato inativo no exercício não aparece na aba de faturas desse ano, mas seu histórico permanece preservado.</small></div><div class="table-wrapper cc-table-wrap"><table class="cc-table"><thead><tr><th>Código, nome e fornecedores associados</th><th>Número do contrato</th><th>Tipo de contrato</th><th>Natureza da despesa</th><th>Renovação</th><th>Cor</th><th>Disponibilidade no exercício</th><th class="cc-action-col">Ação</th></tr></thead><tbody id="ccContratos"><tr><td colspan="6">Carregando contratos...</td></tr></tbody></table></div>
+ <div class="cc-year-control"><label>Exercício para configurar disponibilidade <input id="ccAnoVigencia" type="number" min="2000" max="2100" value="2026"></label><small>Contrato inativo no exercício não aparece na aba de faturas desse ano, mas seu histórico permanece preservado.</small></div><div class="table-wrapper cc-table-wrap"><table class="cc-table"><thead><tr><th>Código, nome e fornecedores associados</th><th>Número do contrato</th><th>Tipo de contrato</th><th>Ação orçamentária</th><th>Renovação</th><th>Cor</th><th>Disponibilidade no exercício</th><th class="cc-action-col">Ação</th></tr></thead><tbody id="ccContratos"><tr><td colspan="6">Carregando contratos...</td></tr></tbody></table></div>
  <div id="ccTiposModal" class="cc-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="ccTiposModalTitle">
   <section class="cc-modal">
    <header><div><h2 id="ccTiposModalTitle">Gerenciar tipos de contratos</h2><p>Adicione, edite ou exclua classificações. Alterações de nome também atualizam os contratos associados.</p></div><button type="button" class="cc-modal-close" onclick="ccFecharTipos()" aria-label="Fechar">×</button></header>
@@ -93,7 +78,7 @@ function ccEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'
 function ccCampus(){return document.getElementById('ccCampus').value}
 function ccUrl(){return '?campus='+encodeURIComponent(ccCampus())+'&ano='+encodeURIComponent(document.getElementById('ccAnoVigencia')?.value||new Date().getFullYear())}
 async function ccCarregar(){
- try{let r=await fetch('/api/configuracoes/contratos'+ccUrl()),d=await r.json();if(!r.ok)throw Error(d.erro||'Erro');ccDados=d;ccRenderTipos();ccRender();document.getElementById('ccStatus').textContent='Configuração carregada.'}
+ try{let r=await fetch('/api/configuracoes/contratos'+ccUrl()),d=await r.json();if(!r.ok)throw Error(d.erro||'Erro');ccDados=d;document.getElementById('ccAcoesOrcamentarias').innerHTML=(d.acoes_orcamentarias||[]).map(a=>`<option value="${ccEsc(a)}"></option>`).join('');ccRenderTipos();ccRender();document.getElementById('ccStatus').textContent='Configuração carregada.'}
  catch(e){document.getElementById('ccStatus').textContent='Erro: '+e.message}
 }
 function ccRenderTipos(){
@@ -153,7 +138,7 @@ function ccRender(){
    <td><div class="cc-contract-code">${ccEsc(c.codigo)}</div><input class="cc-inline-meta cc-contract-name" type="text" maxlength="255" placeholder="Nome/descrição do contrato" value="${ccEsc(c.descricao||'')}" data-descricao-id="${c.id}" aria-label="Nome do contrato ${ccEsc(c.codigo)}"><div class="cc-supplier-line">${chips}${extra}<button type="button" class="cc-manage-toggle" data-toggle="${c.id}">${vinculados.length?'Gerenciar fornecedores':'Adicionar fornecedor'} (${vinculados.length})</button></div></td>
    <td><input class="cc-inline-meta" type="text" maxlength="100" placeholder="Número do contrato" value="${ccEsc(c.numero_contrato||'')}" data-numero-id="${c.id}" aria-label="Número do contrato ${ccEsc(c.codigo)}"></td>
    <td><select class="cc-inline-meta" data-tipo-id="${c.id}" aria-label="Tipo do contrato ${ccEsc(c.codigo)}"><option value="">Selecione...</option>${(ccDados.tipos_contrato||[]).map(t=>`<option value="${ccEsc(t)}" ${c.tipo_contrato===t?'selected':''}>${ccEsc(t)}</option>`).join('')}</select></td>
-   <td><input class="cc-inline-meta" type="text" list="ccNaturezasDespesa" autocomplete="off" maxlength="300" placeholder="Digite o código ou selecione uma natureza" value="${ccEsc(c.natureza_despesa||'')}" data-natureza-id="${c.id}" aria-label="Natureza da despesa do contrato ${ccEsc(c.codigo)}"></td>
+   <td><input class="cc-inline-meta" type="text" list="ccAcoesOrcamentarias" autocomplete="off" maxlength="400" placeholder="Selecione uma ação do orçamento" value="${ccEsc(c.acao_orcamentaria||'')}" data-acao-id="${c.id}" aria-label="Ação orçamentária do contrato ${ccEsc(c.codigo)}"></td>
    <td><select class="cc-inline-meta" data-mes-renovacao-id="${c.id}" aria-label="Mês de renovação ${ccEsc(c.codigo)}"><option value="">Não informado</option>${['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'].map((m,i)=>`<option value="${i+1}" ${Number(c.mes_renovacao)===i+1?'selected':''}>${m}</option>`).join('')}</select></td>
    <td><label class="cc-color-control" title="Cor usada para identificar este contrato"><input type="color" value="${ccEsc(c.cor||'#e4eee8')}" data-cor-id="${c.id}"><small>${ccEsc(c.cor||'#e4eee8')}</small></label></td>
    <td><select class="cc-inline-meta" data-vigencia-id="${c.id}" aria-label="Disponibilidade no exercício ${ccEsc(document.getElementById('ccAnoVigencia').value)}"><option value="1" ${c.ativo_exercicio!==false?'selected':''}>Disponível</option><option value="0" ${c.ativo_exercicio===false?'selected':''}>Inativo</option></select></td><td><div class="cc-row-actions"><button type="button" class="button danger small cc-delete" data-excluir-contrato="${c.id}">Excluir</button></div></td>
@@ -245,7 +230,7 @@ document.getElementById('ccContratos').addEventListener('change',e=>{
  const fornecedorEmpenho=e.target.closest('select[id^="cc-fornecedor-empenho-"]');if(fornecedorEmpenho){const id=fornecedorEmpenho.id.replace('cc-fornecedor-empenho-','');ccCarregarEmpenhosDisponiveis(id);return;}
  const input=e.target.closest('[data-cor-id]');if(input){ccAlterarCor(Number(input.dataset.corId),input.value);return}
  const descricao=e.target.closest('[data-descricao-id]');if(descricao){ccSalvarMetadado(Number(descricao.dataset.descricaoId),{descricao:descricao.value});return} const numero=e.target.closest('[data-numero-id]');if(numero){ccSalvarMetadado(Number(numero.dataset.numeroId),{numero_contrato:numero.value});return}
- const tipo=e.target.closest('[data-tipo-id]');if(tipo){ccSalvarMetadado(Number(tipo.dataset.tipoId),{tipo_contrato:tipo.value});return;} const natureza=e.target.closest('[data-natureza-id]');if(natureza){ccSalvarMetadado(Number(natureza.dataset.naturezaId),{natureza_despesa:natureza.value});return;}
+ const tipo=e.target.closest('[data-tipo-id]');if(tipo){ccSalvarMetadado(Number(tipo.dataset.tipoId),{tipo_contrato:tipo.value});return;} const acao=e.target.closest('[data-acao-id]');if(acao){ccSalvarMetadado(Number(acao.dataset.acaoId),{acao_orcamentaria:acao.value});return;}
  const mes=e.target.closest('[data-mes-renovacao-id]');if(mes){ccSalvarMetadado(Number(mes.dataset.mesRenovacaoId),{mes_renovacao:mes.value});return;}const vig=e.target.closest('[data-vigencia-id]');if(vig){const exercicio=Number(document.getElementById('ccAnoVigencia').value);fetch(`/api/configuracoes/contratos/${vig.dataset.vigenciaId}/vigencia`+ccUrl(),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({exercicio,ativo:vig.value==='1'})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.erro||'Falha ao salvar vigência');document.getElementById('ccStatus').textContent=`Disponibilidade atualizada para ${exercicio}.`;}).catch(err=>alert(err.message));}
 });
 document.getElementById('ccCampus').addEventListener('change',ccCarregar);document.getElementById('ccAnoVigencia').addEventListener('change',ccCarregar);document.getElementById('ccConfirmarExcluir').addEventListener('click',ccConfirmarExclusao);
