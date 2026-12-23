@@ -1,3 +1,9 @@
+## 0.5.238 - Natureza da despesa por contrato no dashboard
+- Adicionado campo Natureza da despesa ao Gerenciamento de contratos, com gravação no cadastro do contrato.
+- Criada migração automática e idempotente para `categorias.natureza_despesa`, sem apagar ou reescrever dados existentes.
+- Faturas cadastradas passam a disponibilizar a natureza definida no contrato associado.
+- Adicionado gráfico no Dashboard de pagamentos com a distribuição do valor das faturas por natureza da despesa.
+
 ## 0.5.237
 - Corrige a restauração indevida de registros excluídos: tabelas legadas `faturas_cadastro` e `contratos_gerenciais` deixam de ser reimportadas a cada inicialização.
 - Mantém as tabelas legadas intactas para auditoria/rollback; não apaga, limpa ou sobrescreve dados no banco.

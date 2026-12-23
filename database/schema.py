@@ -26,9 +26,14 @@ def ensure_schema():
                 print("[MIGRAÇÃO 0.5.154] categorias.reajuste_percentual: criada com padrão de 5%.", flush=True)
             else:
                 print("[MIGRAÇÃO 0.5.154] categorias.reajuste_percentual: já existe.", flush=True)
+            if "natureza_despesa" not in cols:
+                conn.execute(text("ALTER TABLE categorias ADD COLUMN natureza_despesa VARCHAR(300) NULL"))
+                print("[MIGRAÇÃO 0.5.238] categorias.natureza_despesa: criada.", flush=True)
+            else:
+                print("[MIGRAÇÃO 0.5.238] categorias.natureza_despesa: já existe.", flush=True)
         # Confere com nova inspeção para não depender de cache de metadados.
         cols_finais_categoria = {c["name"] for c in inspect(db.engine).get_columns("categorias")}
-        ausentes_categoria = {"mes_renovacao", "reajuste_percentual"} - cols_finais_categoria
+        ausentes_categoria = {"mes_renovacao", "reajuste_percentual", "natureza_despesa"} - cols_finais_categoria
         if ausentes_categoria:
             raise RuntimeError(
                 "Migração de categorias incompleta; colunas ausentes: "

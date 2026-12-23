@@ -1324,6 +1324,7 @@ def api_configuracoes_contratos():
         faturas_no_ano = {x[0] for x in db.session.query(FaturaCadastro.categoria_id).filter(FaturaCadastro.ug == str(c["ug"]), FaturaCadastro.gestao == str(c["gestao"]), FaturaCadastro.ano == exercicio, FaturaCadastro.categoria_id.isnot(None)).distinct().all()}
     contratos_json = [{"id": x.id, "codigo": x.codigo, "descricao": x.descricao,
                        "numero_contrato": x.numero_contrato, "tipo_contrato": x.tipo_contrato,
+                       "natureza_despesa": x.natureza_despesa or "",
                        "mes_renovacao": x.mes_renovacao, "reajuste_percentual": float(x.reajuste_percentual or 5), "cor": cores_contratos.get(x.codigo, "#DCEAFE"),
                        "ativo_exercicio": vigencias.get(x.id, True), "ordem_tipo": next((t.ordem for t in tipos_cadastrados if t.nome == x.tipo_contrato), 0)}
                       for x in contratos if not (request.args.get("filtrar_vigencia") == "1" and exercicio) or vigencias.get(x.id, True) or x.id in faturas_no_ano]
@@ -1561,9 +1562,15 @@ def api_atualizar_contrato_gerencial(contrato_id):
         if len(tipo) > 80:
             return jsonify({"erro": "O tipo de contrato deve ter até 80 caracteres."}), 400
         item.tipo_contrato = tipo or None
+    if "natureza_despesa" in data:
+        natureza = str(data.get("natureza_despesa") or "").strip()
+        if len(natureza) > 300:
+            return jsonify({"erro": "A natureza da despesa deve ter até 300 caracteres."}), 400
+        item.natureza_despesa = natureza or None
     db.session.commit()
     return jsonify({"ok": True, "id": item.id, "cor": item.cor,
-                    "numero_contrato": item.numero_contrato, "tipo_contrato": item.tipo_contrato, "mes_renovacao": item.mes_renovacao, "reajuste_percentual": float(item.reajuste_percentual or 5)})
+                    "numero_contrato": item.numero_contrato, "tipo_contrato": item.tipo_contrato,
+                    "natureza_despesa": item.natureza_despesa or "", "mes_renovacao": item.mes_renovacao, "reajuste_percentual": float(item.reajuste_percentual or 5)})
 
 
 @dashboard_bp.delete("/api/configuracoes/contratos/<int:contrato_id>")
@@ -3214,7 +3221,7 @@ def api_faturas():
             "status_deducao":"Pago" if (reg.pagamentos or []) or reg.pagamento_manual else ("Pagamento parcial" if total_ex+total_rp+total_ded>0 else "Não pago"),
             "empenhos":[],"pagamentos":lista_pag,"pagamentos_quantidade":len(lista_pag) if not resumo else len(reg.pagamentos or []),
             "pagamentos_automaticos":[str(x) for x in (reg.pagamentos_automaticos or [])],
-            "total_pago_calculado":total_ex+total_rp+total_ded,"sem_impacto":False,"cadastro_id":reg.id,"contrato":reg.contrato,"origem":reg.origem,"data_pagamento_siafi":reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",
+            "total_pago_calculado":total_ex+total_rp+total_ded,"sem_impacto":False,"cadastro_id":reg.id,"contrato":reg.contrato,"natureza_despesa":(reg.categoria.natureza_despesa if reg.categoria else "") or "Não classificada","origem":reg.origem,"data_pagamento_siafi":reg.data_pagamento_siafi.isoformat() if reg.data_pagamento_siafi else "",
             "pagamento_manual":bool(reg.pagamento_manual),"pagamento_manual_em":reg.pagamento_manual_em.isoformat(sep=" ") if reg.pagamento_manual_em else "","pagamento_manual_por":reg.pagamento_manual_por or "",
             "origem_registro":"Cadastro manual/importado", "situacao_identificacao_processo":"identificado" if reg.processo else "não informado no cadastro"})
     # Sinaliza possíveis duplicidades entre liquidações SIAFI e cadastros manuais.

@@ -75,6 +75,7 @@
   <div class="pp-legend" id="ppOrcLegenda"></div>
   <p class="pp-note" id="ppOrcNota">Os dados serão consultados exclusivamente no banco local.</p>
  </section>
+ <section class="pp-card pp-analysis"><div class="pp-section-head"><div><h2>Faturas por natureza da despesa</h2><p class="pp-sub">Classificação definida no Gerenciamento de contratos; cada fatura herda a natureza do contrato associado.</p></div></div><div id="ppNaturezaChart" class="pp-chart"></div></section>
  <section class="pp-card"><h2>Faturas cadastradas</h2><p class="pp-sub">Lançamentos que compõem os indicadores deste painel.</p><div class="pp-table-wrap"><table class="pp-table"><thead><tr><th>Competência</th><th>Contrato</th><th>Fornecedor</th><th>Processo</th><th>Descrição</th><th class="pp-num">Valor</th><th class="pp-num">Pago</th><th class="pp-num">Saldo</th><th>Situação</th></tr></thead><tbody id="ppTabela"></tbody></table></div></section>
 </div>
 {% endblock %}
@@ -93,7 +94,7 @@ function render(){
  const valor=soma(filtrados,f=>n(f.valor_fatura)),pago=soma(filtrados,valorPago),pendente=soma(filtrados,saldo),qtd=filtrados.length,contratosAtivos=new Set(filtrados.map(f=>f.contrato||'Sem contrato')).size;
  $('ppKpis').innerHTML=[['Valor cadastrado',moeda(valor),'Soma dos lançamentos de faturas'],['Valor pago/alocado',moeda(pago),'Pagamentos e baixas associados às faturas'],['Saldo pendente',moeda(pendente),'Valor cadastrado ainda não baixado'],['Faturas cadastradas',qtd,'Quantidade de registros no exercício'],['Contratos envolvidos',contratosAtivos,'Contratos presentes nos lançamentos']].map(x=>`<div class="pp-kpi"><span>${x[0]}</span><strong>${x[1]}</strong><small>${x[2]}</small></div>`).join('');
  const tipoAtual=$('ppTipoFiltro').value,serie=calcularSerieFaturas().filter(g=>!tipoAtual||g.tipo===tipoAtual),mensal=Array.from({length:12},(_,i)=>filtrados.filter(f=>mesesFatura(f).mes===i+1).reduce((s,f)=>s+n(f.valor_fatura),0));
- trendFaturas(mensal,serie);donutFaturas(filtrados);renderTabela(filtrados);
+ trendFaturas(mensal,serie);donutFaturas(filtrados);renderNaturezaChart(filtrados);renderTabela(filtrados);
  $('ppStatus').textContent=`${qtd} cadastros de faturas · ${dados?.campus||'Campus selecionado'} · exercício ${$('ppAno').value}. Indicadores calculados a partir da tabela de faturas.`;
 }
 function trendFaturas(real,serie){
@@ -108,6 +109,12 @@ function donutFaturas(arr){
  const grupos={Paga:0,Parcial:0,Pendente:0};arr.forEach(f=>grupos[situacao(f)]+=n(f.valor_fatura));
  const total=Object.values(grupos).reduce((s,v)=>s+v,0),p1=total?grupos.Paga/total*100:0,p2=total?(grupos.Paga+grupos.Parcial)/total*100:0;
  $('ppComposicao').innerHTML=`<div class="pp-donut" style="background:conic-gradient(#087b4b 0 ${p1}%,#d69a32 ${p1}% ${p2}%,#dce4de ${p2}% 100%)"><div class="pp-center"><strong>${Math.round(p1)}%</strong><span>Quitado</span></div></div><div class="pp-legend-list">${[['Paga','#087b4b'],['Parcial','#d69a32'],['Pendente','#dce4de']].map(([k,c])=>`<div class="pp-legend-row"><span><i class="pp-dot" style="background:${c}"></i>${k}</span><b>${moeda(grupos[k])}</b></div>`).join('')}</div>`;
+}
+function renderNaturezaChart(arr){
+ const grupos=new Map();arr.forEach(f=>{const nome=String(f.natureza_despesa||"Não classificada").trim()||"Não classificada";grupos.set(nome,(grupos.get(nome)||0)+n(f.valor_fatura));});
+ const itens=[...grupos.entries()].sort((a,b)=>b[1]-a[1]);const el=$("ppNaturezaChart");if(!itens.length){el.innerHTML='<div class="pp-empty">Não há faturas para classificar neste exercício.</div>';return;}
+ const max=Math.max(1,...itens.map(x=>x[1])),largura=760,linha=42,altura=Math.max(90,itens.length*linha+18),margem=260,barra=largura-margem-100;
+ el.innerHTML=`<svg viewBox="0 0 ${largura} ${altura}" role="img" aria-label="Valor de faturas por natureza da despesa">${itens.map(([nome,valor],i)=>{const y=18+i*linha,w=valor/max*barra;return `<text x="${margem-10}" y="${y+16}" text-anchor="end" fill="#52645a" font-size="12">${esc(nome.length>42?nome.slice(0,39)+'…':nome)}</text><rect x="${margem}" y="${y}" width="${Math.max(2,w)}" height="22" rx="4" fill="#16804c"><title>${esc(nome)}: ${moeda(valor)}</title></rect><text x="${margem+w+8}" y="${y+16}" fill="#52645a" font-size="11">${moeda(valor)}</text>`}).join('')}</svg>`;
 }
 function renderTabela(arr){
  const rows=[...arr].sort((a,b)=>{const x=mesesFatura(a),y=mesesFatura(b);return y.ano-x.ano||y.mes-x.mes});
