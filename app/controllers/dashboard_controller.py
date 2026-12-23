@@ -1772,12 +1772,9 @@ def api_dashboard_pagamentos_orcamento():
     filtros_multiplos = request.args.get("filtros_multiplos") == "1"
 
     def tipo_orcamento(texto):
-        t = str(texto or "").lower()
-        if "20rg" in t: return "20RG"
-        if "20rl" in t: return "20RL"
-        if any(x in t for x in ("assistência", "assistencia", "auxílio estudante", "auxilio estudante")): return "Assistência"
-        if "20rl" in t.replace(" ", ""): return "20RL"
-        return "Outros"
+        # A chave do cruzamento passa a ser a ação orçamentária cadastrada,
+        # preservando código e descrição exatamente como constam no orçamento.
+        return str(texto or '').strip() or 'Não vinculada a uma ação' 
 
     def periodo(d):
         return d.strftime("%Y-%m") if agrupamento == "mensal" else d.strftime("%Y")
@@ -1798,9 +1795,17 @@ def api_dashboard_pagamentos_orcamento():
             Documento.codigo.in_(codigos_empenho) if codigos_empenho else False,
         ).all() if codigos_empenho else []
         docs_por_codigo = {str(d.codigo): d for d in docs_empenho}
-        tipos_disponiveis = set()
+        contratos_cfg = Categoria.query.filter_by(ug=ug, gestao=gestao).all()
+        acao_por_contrato = {str(x.codigo).strip(): (str(x.acao_orcamentaria or '').strip() or 'Não vinculada a uma ação') for x in contratos_cfg}
+        acoes_disponiveis = set()
         contratos_disponiveis = set()
         acumulado_faturas = {}
+        acumulado_por_acao = {}
+        orcamentos_acao = {}
+        for row in Orcamento.query.filter(Orcamento.ug == ug, Orcamento.gestao == gestao, Orcamento.ano >= inicio.year, Orcamento.ano <= fim.year).all():
+            nome_acao = str(row.categoria or '').strip()
+            if nome_acao:
+                orcamentos_acao[nome_acao] = orcamentos_acao.get(nome_acao, Decimal('0')) + Decimal(str(row.valor or 0))
         def periodo_fatura(ano, mes):
             return f"{ano:04d}-{mes:02d}" if agrupamento == "mensal" else f"{ano:04d}"
         cursor = date(inicio.year, inicio.month, 1)
@@ -1816,20 +1821,23 @@ def api_dashboard_pagamentos_orcamento():
             if data_ref < date(inicio.year, inicio.month, 1) or data_ref > date(fim.year, fim.month, 1): continue
             contrato = str(fat.contrato or "Sem contrato cadastrado").strip()
             doc_emp = docs_por_codigo.get(str(fat.empenho_codigo or ""))
-            rubrica = (doc_emp.acao if doc_emp else None) or (doc_emp.categoria_gerencial if doc_emp else None) or (doc_emp.plano_orcamentario if doc_emp else None)
-            tipo = tipo_orcamento(rubrica)
-            tipos_disponiveis.add(tipo); contratos_disponiveis.add(contrato)
-            if (filtros_multiplos and not tipos_filtro) or (tipos_filtro and tipo.lower() not in tipos_filtro): continue
+            rubrica = acao_por_contrato.get(contrato) or ((doc_emp.acao if doc_emp else None) or (doc_emp.categoria_gerencial if doc_emp else None) or (doc_emp.plano_orcamentario if doc_emp else None)) or 'Não vinculada a uma ação'
+            acao = str(rubrica).strip() or 'Não vinculada a uma ação'
+            acoes_disponiveis.add(acao); contratos_disponiveis.add(contrato)
+            if (filtros_multiplos and not tipos_filtro) or (tipos_filtro and acao.lower() not in tipos_filtro): continue
             if (filtros_multiplos and not contratos_filtro) or (contratos_filtro and contrato.lower() not in contratos_filtro): continue
             chave = periodo_fatura(int(fat.ano), mes)
-            acumulado_faturas[chave] = acumulado_faturas.get(chave, Decimal("0")) + Decimal(str(fat.valor or 0))
-        dados_faturas = [{"periodo": k, "tipos": {"Faturas": {"valor_total": round(float(acumulado_faturas.get(k, 0)), 2)}}} for k in periodos_faturas]
+            valor_fatura = Decimal(str(fat.valor or 0))
+            acumulado_faturas[chave] = acumulado_faturas.get(chave, Decimal("0")) + valor_fatura
+            acumulado_por_acao.setdefault(chave, {})[acao] = acumulado_por_acao.setdefault(chave, {}).get(acao, Decimal('0')) + valor_fatura
+        dados_faturas = [{"periodo": k, "acoes": {a: {"despesa": round(float(acumulado_por_acao.get(k, {}).get(a, 0)), 2), "orcamento": round(float(orcamentos_acao.get(a, 0)), 2)} for a in acoes_disponiveis}} for k in periodos_faturas]
         total_faturas = round(sum(float(v) for v in acumulado_faturas.values()), 2)
         return jsonify({"campus": c["nome"], "origem": origem, "agrupamento": agrupamento,
             "inicio": inicio.isoformat(), "fim": fim.isoformat(), "periodos": dados_faturas,
-            "tipos_orcamento": sorted(tipos_disponiveis), "contratos": sorted(contratos_disponiveis),
+            "tipos_orcamento": sorted(acoes_disponiveis), "acoes_orcamentarias": sorted(acoes_disponiveis), "contratos": sorted(contratos_disponiveis),
+            "orcamentos_por_acao": {a: round(float(v), 2) for a, v in orcamentos_acao.items()},
             "totais": {"valor_total": total_faturas},
-            "nota": "Origem Faturas: soma do valor das faturas cadastradas pela competência, filtrada pelos contratos e pela classificação orçamentária identificada no empenho associado. Não representa liquidação ou pagamento SIAFI."})
+            "nota": "Origem Faturas: despesas agrupadas pela ação orçamentária configurada no contrato. O orçamento é a dotação cadastrada para a mesma ação; valores não classificados permanecem em 'Não vinculada a uma ação'."})
 
     anos = range(inicio.year, fim.year + 1)
     orc_rows = Orcamento.query.filter(
@@ -1862,7 +1870,9 @@ def api_dashboard_pagamentos_orcamento():
 
     vinc_emp = ContratoEmpenho.query.filter_by(ug=ug, gestao=gestao).all()
     contrato_por_empenho = {str(v.empenho_codigo): v.contrato_id for v in vinc_emp}
-    contratos = {x.id: x.codigo for x in ContratoGerencial.query.filter_by(ug=ug, gestao=gestao).all()}
+    contratos_cfg = ContratoGerencial.query.filter_by(ug=ug, gestao=gestao).all()
+    contratos = {x.id: x.codigo for x in contratos_cfg}
+    acao_por_contrato = {str(x.codigo).strip(): (str(x.acao_orcamentaria or '').strip() or 'Não vinculada a uma ação') for x in contratos_cfg}
     vinc_fornec = VinculoFornecedorContrato.query.filter_by(ug=ug, gestao=gestao).all()
     contratos_por_fornecedor = {}
     for v in vinc_fornec:
@@ -1906,9 +1916,9 @@ def api_dashboard_pagamentos_orcamento():
 
     for doc in empenhos:
         if not doc.data_emissao: continue
-        tipo = tipo_orcamento(doc.acao or doc.categoria_gerencial or doc.plano_orcamentario)
-        if (filtros_multiplos and not tipos_filtro) or (tipos_filtro and tipo.lower() not in tipos_filtro): continue
         contrato = contrato_doc(doc)
+        tipo = tipo_orcamento(acao_por_contrato.get(contrato) or doc.acao or doc.categoria_gerencial or doc.plano_orcamentario)
+        if (filtros_multiplos and not tipos_filtro) or (tipos_filtro and tipo.lower() not in tipos_filtro): continue
         if (filtros_multiplos and not contratos_filtro) or (contratos_filtro and contrato.lower() not in contratos_filtro): continue
         garantir((periodo(doc.data_emissao), tipo))["empenhado"] += Decimal(str(doc.valor or 0))
 
@@ -1925,9 +1935,9 @@ def api_dashboard_pagamentos_orcamento():
         impactos_doc = impactos_map.get((int(doc.fase), str(doc.codigo)), [])
         for imp in impactos_doc:
             emp = emp_map.get(str(imp.empenho_codigo))
-            tipo = tipo_orcamento((emp.acao if emp else None) or doc.acao or (emp.plano_orcamentario if emp else None))
-            if (filtros_multiplos and not tipos_filtro) or (tipos_filtro and tipo.lower() not in tipos_filtro): continue
             contrato = contrato_doc(doc, imp)
+            tipo = tipo_orcamento(acao_por_contrato.get(contrato) or (emp.acao if emp else None) or doc.acao or (emp.plano_orcamentario if emp else None))
+            if (filtros_multiplos and not tipos_filtro) or (tipos_filtro and tipo.lower() not in tipos_filtro): continue
             if (filtros_multiplos and not contratos_filtro) or (contratos_filtro and contrato.lower() not in contratos_filtro): continue
             item = garantir((periodo(doc.data_emissao), tipo))
             if int(doc.fase) == FASE_LIQUIDACAO:

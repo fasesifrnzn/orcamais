@@ -1,3 +1,12 @@
+# Changelog
+
+## 0.5.241 — Cruzamento por ação orçamentária e gráficos minimalistas
+- Filtro do gráfico Orçamento × contratos × despesas substituído por ação orçamentária, usando a classificação configurada em cada contrato.
+- Séries de faturas passam a agrupar despesas pela ação do contrato e a comparar com a dotação cadastrada para a mesma ação.
+- Incluída série projetada (real + estimativa) pontilhada quando houver estimativa para competências sem fatura real.
+- Alinhamento à esquerda dos itens dos filtros múltiplos e suavização das linhas e marcadores dos gráficos.
+- Nenhuma migração ou alteração destrutiva de banco de dados.
+
 ## 0.5.240 - Classificação de contratos por ação orçamentária
 - Substitui o campo operacional de natureza da despesa por seleção/autocomplete das ações existentes em `orcamentos.categoria` para o campus/gestão.
 - Persiste a ação no cadastro do contrato (`categorias.acao_orcamentaria`); mantém o campo antigo de natureza apenas como legado, sem apagá-lo nem reutilizá-lo no gráfico.
