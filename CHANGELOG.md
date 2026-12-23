@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.236
+- Corrige o critério “Média mensal dos últimos 12 meses”: considera sempre os 12 meses completos anteriores e divide a soma por 12; meses sem lançamentos contam como zero.
+- Corrige o critério “Média mensal do exercício anterior”: usa os meses com valores positivos do ano imediatamente anterior ao exercício de referência e divide apenas pela quantidade desses meses.
+- Atualiza os rótulos das telas de configuração para explicitar o uso do exercício anterior.
+- Não altera nem remove faturas, lançamentos, vínculos ou quaisquer dados existentes no banco.
+
 ## 0.5.235
 - Corrige a importação por colagem do Excel para aceitar dados com cabeçalhos reconhecidos por aliases ampliados e também linhas copiadas sem a linha de cabeçalho, inferindo Mês, Ano e Valor pelo conteúdo das colunas.
 - Mantém a prévia editável e a validação antes da gravação; quando a inferência não é segura, apresenta orientação específica em vez de rejeitar automaticamente os dados.

@@ -1217,7 +1217,7 @@ def _sincronizar_empenhos_fornecedores_contrato(c, contrato_id=None, fornecedor_
 
 
 def _referencia_media_ultimos_12_meses(c, contrato_id, hoje=None):
-    """Média dos totais mensais dos últimos 12 meses completos com faturas reais."""
+    """Média dos 12 meses completos anteriores; meses sem lançamento contam como zero."""
     hoje = hoje or date.today()
     indice_inicio = hoje.year * 12 + (hoje.month - 1) - 12
     ano_inicio, mes_zero = divmod(indice_inicio, 12)
@@ -1231,10 +1231,10 @@ def _referencia_media_ultimos_12_meses(c, contrato_id, hoje=None):
         chave = (int(reg.ano), int(reg.mes))
         if chave in chaves:
             totais[chave] = totais.get(chave, Decimal("0")) + Decimal(str(reg.valor or 0))
-    valores = [totais[k] for k in chaves if k in totais and totais[k] > 0]
-    if not valores:
-        return None, 0
-    return (sum(valores, Decimal("0")) / Decimal(len(valores))).quantize(Decimal("0.01")), len(valores)
+    # O denominador é sempre 12, mesmo quando há meses sem lançamento.
+    soma = sum((totais.get(chave, Decimal("0")) for chave in chaves), Decimal("0"))
+    media = (soma / Decimal("12")).quantize(Decimal("0.01"))
+    return media, 12
 
 
 @dashboard_bp.get("/api/configuracoes/contratos")
@@ -1683,20 +1683,24 @@ def api_salvar_valor_referencia_contrato(contrato_id):
             meses_considerados = 1
         elif criterio == "media_12_meses":
             valor, meses_considerados = _referencia_media_ultimos_12_meses(c, contrato.id)
-            if valor is None:
-                return jsonify({"erro": "Não há faturas reais nos últimos 12 meses para calcular a média."}), 409
         else:
-            chaves = [(exercicio, m) for m in range(1, 13)]
-            registros = FaturaCadastro.query.filter_by(ug=str(c["ug"]), gestao=str(c["gestao"]), categoria_id=contrato.id).filter(
-                FaturaCadastro.ano.in_([a for a, _ in chaves])
+            # A referência é cadastrada para o exercício informado, mas usa
+            # exclusivamente os meses com valor positivo do exercício anterior.
+            exercicio_base = exercicio - 1
+            chaves = [(exercicio_base, m) for m in range(1, 13)]
+            registros = FaturaCadastro.query.filter_by(
+                ug=str(c["ug"]), gestao=str(c["gestao"]), categoria_id=contrato.id,
+                ano=exercicio_base
             ).all()
             totais = {}
             for reg in registros:
                 chave = (int(reg.ano), int(reg.mes))
-                if chave in chaves: totais[chave] = totais.get(chave, Decimal("0")) + Decimal(str(reg.valor or 0))
-            valores = [totais[k] for k in chaves if k in totais and totais[k] > 0]
+                if chave in chaves:
+                    totais[chave] = totais.get(chave, Decimal("0")) + Decimal(str(reg.valor or 0))
+            valores = [totais[k] for k in chaves if totais.get(k, Decimal("0")) > 0]
             meses_considerados = len(valores)
-            if not valores: return jsonify({"erro": "Não há faturas registradas no exercício para calcular a média. Use valor fixo ou cadastre lançamentos."}), 409
+            if not valores:
+                return jsonify({"erro": f"Não há meses com valores registrados em {exercicio_base} para calcular a média."}), 409
             valor = (sum(valores, Decimal("0")) / Decimal(meses_considerados)).quantize(Decimal("0.01"))
     reg = ContratoValorReferencia.query.filter_by(contrato_id=contrato.id, exercicio=exercicio).first()
     if not reg:
